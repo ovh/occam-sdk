@@ -1,0 +1,17 @@
+# The k8s-node recipe (oCCAM lot K8S-2, 2026-10-20): started by
+# occam-k8s-net-refresh.path when the agent rewrote the network secret.
+# Restarts occam-k8s-wg only if it runs (try-restart): its `run` reads
+# `k8s_join.py net-config` once at its start, then forgets every peer of
+# occam-wg0 and admits them again on their EATs (data-plane/occam-k8s-wg,
+# node.Start), so pod traffic between nodes waits for that one pass (10 s).
+# Written 2026-10-20; never run on a node.
+[Unit]
+Description=oCCAM k8s-node: occam-k8s-wg restarted on a new network secret
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl try-restart occam-k8s-wg.service
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-k8s-net-refresh
+SyslogLevel=notice

@@ -1,0 +1,524 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:occam:schema:k8s-allowlist:v1",
+  "title": "occam-k8s-allowlist/v1",
+  "type": "object",
+  "description": "The containers a confidential Kubernetes node admits (oCCAM, K8S-5a): read by the NRI plugin occam-nri from the node's measured root, /etc/occam-k8s/k8s-allowlist.json.",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "occam-k8s-allowlist/v1",
+      "description": "The format's name and version."
+    },
+    "layout": {
+      "$ref": "#/$defs/layout"
+    },
+    "containers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entry"
+      },
+      "description": "The containers the node admits; every other container is refused."
+    },
+    "secret_volumes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/secret_volume"
+      },
+      "description": "Optional (K8S-7): the pod secret volumes the node releases through the Secrets Store CSI provider occam, each mounted by at least one entry's csi mount. The Kubernetes server names nothing of a secret volume but its id (the pod's csi volume names it: volumeAttributes.secretVolume of the driver secrets.occam.ovhcloud.com, K8S-7b; no SecretProviderClass is read): its secrets, their files and modes are these."
+    }
+  },
+  "required": [
+    "containers",
+    "layout",
+    "schema"
+  ],
+  "$defs": {
+    "layout": {
+      "type": "object",
+      "description": "What the node's kubelet and containerd add to every container. Facts about their on-disk layout, composed from their documentation and not captured on a node (K8S-ENG-07).",
+      "additionalProperties": false,
+      "properties": {
+        "kubelet_root": {
+          "type": "string",
+          "description": "The kubelet's root directory (--root-dir), absolute and clean.",
+          "pattern": "^/"
+        },
+        "sandbox_roots": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^/"
+          },
+          "description": "The directories under which containerd keeps a pod sandbox's files, one directory per sandbox id: its root directory's (hostname, resolv.conf) and its state directory's (shm).",
+          "minItems": 1
+        },
+        "default_mounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mount"
+          },
+          "description": "Mounts the runtime and the kubelet give every container, merged into every entry: kinds runtime, sandbox and kubelet only."
+        },
+        "default_env_from_server": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[^=]+$"
+          },
+          "description": "Environment names whose value the Kubernetes server or the kubelet chooses (HOSTNAME, the service variables), merged into every entry's env_from_server."
+        },
+        "default_sysctls": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The sysctls the runtime sets on every container, merged into every entry's sysctls; an entry may not name one of them again."
+        }
+      },
+      "required": [
+        "default_env_from_server",
+        "default_mounts",
+        "default_sysctls",
+        "kubelet_root",
+        "sandbox_roots"
+      ]
+    },
+    "entry": {
+      "type": "object",
+      "description": "One container the node admits. Every field the Kubernetes server can alter is compared exactly; an absent field is an error, never false or empty.",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The entry's id, unique in the file; the admission ticket names it.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "container_name": {
+          "type": "string",
+          "description": "The container's name in its pod, a DNS label.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+        },
+        "image_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The image's manifest digest as NRI reports it."
+        },
+        "image_config_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Optional: the image's configuration digest, compared when given."
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The process's arguments, entrypoint and command merged, compared exactly and in order.",
+          "minItems": 1
+        },
+        "working_dir": {
+          "type": "string",
+          "description": "The process's working directory (OCI process.cwd: the pod's workingDir, else the image's, else /), an absolute clean path compared exactly by the OCI hook. NRI's container does not carry it.",
+          "pattern": "^/"
+        },
+        "env": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[^=]+="
+          },
+          "description": "NAME=VALUE pairs compared exactly, each name once (the image's own variables included)."
+        },
+        "env_from_server": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[^=]+$"
+          },
+          "description": "Names whose value the server chooses, each present at most once, with any value; never also in env."
+        },
+        "user": {
+          "$ref": "#/$defs/user"
+        },
+        "host_network": {
+          "type": "boolean",
+          "description": "Whether the container shares the node's network namespace."
+        },
+        "host_pid": {
+          "type": "boolean",
+          "description": "Whether the container shares the node's pid namespace."
+        },
+        "host_ipc": {
+          "type": "boolean",
+          "description": "Whether the container shares the node's ipc namespace."
+        },
+        "share_process_namespace": {
+          "type": "boolean",
+          "description": "Whether the container joins its pod's pid namespace (shareProcessNamespace)."
+        },
+        "privileged": {
+          "type": "boolean",
+          "description": "Whether the container is privileged: true relaxes the devices, the writable /sys, the capabilities and the masked and read-only paths."
+        },
+        "no_new_privileges": {
+          "type": "boolean",
+          "description": "The process's no_new_privileges (checked by the OCI hook)."
+        },
+        "read_only_root_filesystem": {
+          "type": "boolean",
+          "description": "Whether the root filesystem is read-only (checked by the OCI hook)."
+        },
+        "service_account_token": {
+          "type": "boolean",
+          "description": "Whether the kubelet's service account token volume (kube-api-access-xxxxx at /var/run/secrets/kubernetes.io/serviceaccount, read-only) is mounted; false refuses any."
+        },
+        "seccomp": {
+          "$ref": "#/$defs/seccomp"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/capabilities"
+        },
+        "apparmor_profile": {
+          "type": "string",
+          "description": "The process's AppArmor profile, compared exactly (checked by the OCI hook); empty for none."
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/device"
+          },
+          "description": "The container's device nodes, compared as a set (not when privileged)."
+        },
+        "cdi_devices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The CDI devices, compared as a set."
+        },
+        "sysctls": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The entry's sysctls beyond layout.default_sysctls, compared exactly with them."
+        },
+        "mounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mount"
+          },
+          "description": "The entry's mounts beyond layout.default_mounts, compared as a set by destination; never the service account directory."
+        }
+      },
+      "required": [
+        "apparmor_profile",
+        "args",
+        "working_dir",
+        "capabilities",
+        "cdi_devices",
+        "container_name",
+        "devices",
+        "env",
+        "env_from_server",
+        "host_ipc",
+        "host_network",
+        "host_pid",
+        "id",
+        "image_digest",
+        "mounts",
+        "no_new_privileges",
+        "privileged",
+        "read_only_root_filesystem",
+        "seccomp",
+        "service_account_token",
+        "share_process_namespace",
+        "sysctls",
+        "user"
+      ]
+    },
+    "mount": {
+      "type": "object",
+      "description": "One mount of a container, by what it is rather than by the runtime's source path.",
+      "additionalProperties": false,
+      "properties": {
+        "destination": {
+          "type": "string",
+          "description": "The path in the container, absolute and clean.",
+          "pattern": "^/"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "runtime",
+            "sandbox",
+            "kubelet",
+            "configMap",
+            "secret",
+            "projected",
+            "downwardAPI",
+            "emptyDir",
+            "hostPath",
+            "csi"
+          ],
+          "description": "What the mount is, read back from its source."
+        },
+        "name": {
+          "type": "string",
+          "description": "Required for the volume kinds (the volume's name), csi (the pod volume's name), sandbox (hostname, resolv.conf or shm) and kubelet (etc-hosts or termination-log); absent otherwise."
+        },
+        "path": {
+          "type": "string",
+          "description": "Required for hostPath: the node path, absolute and clean, never reaching a protected root (the oCCAM agent's, the runtime's, the kubelet's, NRI's, /proc, /sys, /dev); absent otherwise. The oCCAM agent's pod socket directory, /run/occam-pod, is admitted as itself only, read-only and with private propagation (K8S-6), never a path under it."
+        },
+        "type": {
+          "type": "string",
+          "description": "Required for runtime: the filesystem type (proc, sysfs, tmpfs, devpts, mqueue, cgroup, cgroup2); absent otherwise."
+        },
+        "propagation": {
+          "type": "string",
+          "enum": [
+            "private",
+            "host-to-container",
+            "bidirectional"
+          ],
+          "description": "Optional, private when absent."
+        },
+        "read_only": {
+          "type": "boolean",
+          "description": "Whether the mount is read-only; configMap, secret, projected, downwardAPI and csi must be true."
+        },
+        "secret_volume": {
+          "type": "string",
+          "description": "Required for csi (K8S-7): the id of a secret volume of the file; absent otherwise. A csi mount is read-only, with private propagation, never in layout.default_mounts."
+        }
+      },
+      "required": [
+        "destination",
+        "kind",
+        "read_only"
+      ]
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "The five capability sets of the OCI process (checked by the OCI hook; not when privileged).",
+      "additionalProperties": false,
+      "properties": {
+        "bounding": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CAP_[A-Z0-9_]+$"
+          },
+          "description": "The bounding set, compared as a set."
+        },
+        "effective": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CAP_[A-Z0-9_]+$"
+          },
+          "description": "The effective set, compared as a set."
+        },
+        "permitted": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CAP_[A-Z0-9_]+$"
+          },
+          "description": "The permitted set, compared as a set."
+        },
+        "inheritable": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CAP_[A-Z0-9_]+$"
+          },
+          "description": "The inheritable set, compared as a set."
+        },
+        "ambient": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^CAP_[A-Z0-9_]+$"
+          },
+          "description": "The ambient set, compared as a set."
+        }
+      },
+      "required": [
+        "ambient",
+        "bounding",
+        "effective",
+        "inheritable",
+        "permitted"
+      ]
+    },
+    "seccomp": {
+      "type": "object",
+      "description": "The container's seccomp profile.",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "runtime-default",
+            "localhost",
+            "unconfined"
+          ],
+          "description": "The seccomp profile's kind."
+        },
+        "ref": {
+          "type": "string",
+          "description": "Required for localhost (the profile's reference), absent otherwise."
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "user": {
+      "type": "object",
+      "description": "The container process's user.",
+      "additionalProperties": false,
+      "properties": {
+        "uid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The process's uid."
+        },
+        "gid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The process's gid."
+        },
+        "additional_gids": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "description": "The supplementary gids, compared as a set."
+        }
+      },
+      "required": [
+        "additional_gids",
+        "gid",
+        "uid"
+      ]
+    },
+    "device": {
+      "type": "object",
+      "description": "One device node of the container.",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The device node's path in the container.",
+          "pattern": "^/"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "c",
+            "b",
+            "u",
+            "p"
+          ],
+          "description": "The device's type."
+        },
+        "major": {
+          "type": "integer",
+          "description": "Its major number."
+        },
+        "minor": {
+          "type": "integer",
+          "description": "Its minor number."
+        }
+      },
+      "required": [
+        "major",
+        "minor",
+        "path",
+        "type"
+      ]
+    },
+    "secret_volume": {
+      "type": "object",
+      "description": "One pod secret volume (K8S-7): the secrets it carries, by their names, files and modes, and the namespaces and service accounts that only narrow who receives it.",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "Unique in the file; the pod's csi volume's volumeAttributes.secretVolume (the driver secrets.occam.ovhcloud.com, K8S-7b) and a csi mount's secret_volume."
+        },
+        "secrets": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/secret_file"
+          },
+          "description": "1 to 8 secrets, each stored by the service as <image id>-pod-<name>."
+        },
+        "namespaces": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional: when present, the pod's namespace (the server's, declared) must be one of these DNS-1123 labels. It only narrows."
+        },
+        "service_accounts": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional: when present, the pod's \"<namespace>/<name>\" must be one of these. It only narrows."
+        }
+      },
+      "required": [
+        "id",
+        "secrets"
+      ]
+    },
+    "secret_file": {
+      "type": "object",
+      "description": "One secret of a secret volume.",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "description": "Its name in the service, unique in the volume (stored as <image id>-pod-<name>)."
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "description": "Its file in the volume, unique, never occam-secret-volume.json (the marker the provider writes)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "0400",
+            "0440",
+            "0444"
+          ],
+          "description": "Its file's mode, read-only."
+        }
+      },
+      "required": [
+        "mode",
+        "name",
+        "path"
+      ]
+    }
+  }
+}

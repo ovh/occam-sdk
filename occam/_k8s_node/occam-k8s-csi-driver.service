@@ -1,0 +1,83 @@
+# The k8s-node recipe (oCCAM lot K8S-7b, K8S-SEC-01, K8S-SEC-03, K8S-UNT-04,
+# Q-K-18): the oCCAM node CSI driver secrets.occam.ovhcloud.com. Measured with
+# the node's dm-verity root, its binary at /usr/lib/occam-k8s/occam-csi-driver
+# (built from data-plane/occam-nri/cmd/occam-csi-driver, its SHA-256 in the
+# recipe's manifest). Written 2026-10-20; never started on a node, never
+# registered with a kubelet.
+#
+# What it does. The kubelet mounts a pod's inline csi volume of the driver
+# secrets.occam.ovhcloud.com by calling this driver's CSI node service on
+# /var/lib/kubelet/plugins/secrets.occam.ovhcloud.com/csi.sock, which the
+# driver registers itself on /var/lib/kubelet/plugins_registry (no
+# node-driver-registrar). The driver mounts a tmpfs at the kubelet's target
+# path, asks the Secrets Store CSI provider occam (K8S-7) on
+# /run/secrets-store-csi-providers/occam.sock, checks its answer against the
+# marker, writes the files, remounts the tmpfs read-only, and unmounts it when
+# the pod stops. It reads no Kubernetes API and writes no API object: no
+# SecretProviderClass, no Secret, no status object. It replaces the upstream
+# Secrets Store CSI driver, which no flag keeps from copying a mounted file
+# into a Secret (its secretObjects synchronisation, v1.6.1) and which a
+# DaemonSet of the untrusted server would run: this unit is part of the
+# measured root, replaced only by a new node image.
+#
+# Why it runs as root with two capabilities: CAP_SYS_ADMIN to mount and
+# unmount the tmpfs, CAP_DAC_OVERRIDE to connect to the provider's socket,
+# which is 0600 and belongs to the provider's dynamic user
+# (occam-k8s-csi-provider.service, unchanged). Nothing else: no network at
+# all (AF_UNIX only, IPAddressDeny=any), no new privileges, no namespace.
+#
+# Why it has NO directive that gives it a mount namespace of its own. The
+# tmpfs must be mounted in the host's mount namespace, where the kubelet and
+# containerd see it and bind it into the pod's containers. systemd.exec(5),
+# version 255 (Ubuntu 24.04's): PrivateMounts= runs the processes in their
+# own mount namespace "with all mount propagation from the processes towards
+# the host's main file system namespace turned off", and "Other file system
+# namespace unit settings - PrivateMounts=, PrivateTmp=, PrivateDevices=,
+# ProtectSystem=, ProtectHome=, ReadOnlyPaths=, InaccessiblePaths=,
+# ReadWritePaths=, ... - also enable file system namespacing in a fashion
+# equivalent to this option"; ReadWritePaths= and its kind "will disconnect
+# propagation of mounts from the unit's processes to the host"; PrivateDevices=
+# "will disconnect propagation of mounts from the service to the host";
+# LogNamespace= is "implemented through Linux mount namespacing". So none of
+# PrivateTmp, PrivateDevices, PrivateMounts, PrivateNetwork, PrivateUsers,
+# PrivateIPC, ProtectSystem, ProtectHome, ProtectKernelTunables,
+# ProtectKernelModules, ProtectKernelLogs, ProtectControlGroups, ProtectProc,
+# ProcSubset, ProtectHostname, ProtectClock, ReadOnlyPaths, ReadWritePaths,
+# InaccessiblePaths, ExecPaths, NoExecPaths, TemporaryFileSystem, BindPaths,
+# BindReadOnlyPaths, RootDirectory, RootImage, MountFlags, MountAPIVFS,
+# DynamicUser (which implies ProtectSystem=strict and PrivateTmp=),
+# RuntimeDirectory with a dynamic user, LogsDirectory, StateDirectory,
+# CacheDirectory, ConfigurationDirectory or LogNamespace is set here; the
+# SDK's test_the_driver_unit_shares_the_hosts_mount_namespace holds that list.
+# Read in the manual, never observed on a node (K8S-3).
+#
+# BindsTo=occam-agent.service: no agent, no driver. Before
+# occam-k3s-agent.service, which wants it, so that the kubelet finds its
+# registration socket at its start. Enabled by nothing else.
+[Unit]
+Description=oCCAM k8s-node: the CSI driver secrets.occam.ovhcloud.com (asks the provider occam, never the Kubernetes API)
+After=occam-agent.service occam-k8s-csi-provider.service
+Before=occam-k3s-agent.service
+BindsTo=occam-agent.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/occam-k8s/occam-csi-driver --kubelet-root /var/lib/kubelet --provider-socket /run/secrets-store-csi-providers/occam.sock
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE
+AmbientCapabilities=
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0077
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-csi-driver
+SyslogLevel=notice

@@ -1,0 +1,134 @@
+# The k8s-node recipe (oCCAM lot K8S-1): the k3s agent of a confidential
+# Kubernetes node, model A (the node is the enclave). Measured with the node's
+# dm-verity root. Written 2026-10-16; never started on a node.
+#
+# Not enabled: occam-k3s-agent.path starts it once the oCCAM agent has written
+# the join secret (K8S-IMG-06). Bound to occam-agent.service (BindsTo=): when
+# the agent stops - a revocation (exit 79), a retired policy (exit 77), a crash
+# - systemd stops k3s too, and occam-k8s-fence.service, which k3s requires,
+# kills every pod's cgroup and this unit's own on its way down (K8S-REV-01).
+# Requires occam-k8s-storage.service too: containerd's root on /data, since
+# k3s's overlayfs snapshotter refuses the image's overlay root.
+# KillMode=process, as k3s's own unit: stopping k3s leaves its containerd
+# shims and the containers running, so that a k3s restart while the agent runs
+# finds them again; it is the fence, not this unit, that kills them when the
+# agent stops, so nothing of Kubernetes outlives the agent.
+#
+# TimeoutStopSec=10: the fence runs only once this unit has stopped (it is
+# ordered before k3s, so after it on the way down), and the user's decision of
+# 2026-10-16 counts the fence's 60 s from the agent's stop. k3s gets 10 s
+# after its SIGTERM, then SIGKILL, and the fence's own wait is the other 50 s
+# (occam-k8s-fence.sh, WAIT); the pods it then kills ran on meanwhile, within
+# those 60 s. A k3s still alive 10 s after its SIGKILL (a process in an
+# uninterruptible sleep) is the one case past 60 s: 70 s at most.
+#
+# The cluster CA (K8S-JOIN-02, Q-K-10; held for the join only, and only when
+# the token's hash names that CA): k3s's token check is skipped when the
+# server's certificate is already trusted by the host's roots
+# (pkg/clientaccess/token.go:392-408, validateCAHash, and :454-481,
+# getCACerts, at v1.37.1+k3s1). So k3s is given the join secret's CA as its
+# only roots (SSL_CERT_FILE, and SSL_CERT_DIR naming a directory that does
+# not exist), and the token must carry a CA hash (K10<64 hex>::...,
+# token.go:29-30, 223-257). Until k3s v1.37 the join then reached a server
+# that the stored CA certifies, OR one the stored CA does not certify whose
+# /cacerts bundle had the token's hash: getCACerts first tries the given roots (:461), and
+# on a failure downloads /cacerts unverified (:467), then checks the server
+# with that bundle (:475) and compares its hash to the token's
+# (validateCACerts, :155-158; hashCA, :166-196, the raw bytes of a
+# one-certificate file or the root's DER of a bundle, only a certificate
+# with keyCertSign after the first counted since v1.37). Since k3s v1.37
+# (k3s-io/k3s #14705, read at v1.37.1+k3s1 on 2026-10-30) that check of the
+# server trusts, of the bundle, only the root whose hash is the token's and
+# the CAs it issued (appendCertsFromPEM, :413-449), no longer every
+# certificate of it: a server the token's CA does not certify is refused
+# there too. `occam-k8s register` holds the token's hash to the stored CA
+# before it stores anything (K8S-13a).
+# What the node trusts after the join is not that CA alone either: k3s
+# downloads /v1-k3s/server-ca.crt from that server at every start and writes
+# the body as sent to /var/lib/rancher/k3s/agent/server-ca.crt
+# (pkg/agent/config/config.go:275-285, 474-475), the root of the kubeconfigs
+# of the kubelet, kube-proxy and k3s's controller (:747, :757, :767). The
+# server chooses that bundle and may add a CA of its own. Since K8S-2
+# (2026-10-20) the node holds it twice: before k3s, exec-k3s reads the
+# server's /cacerts over TLS verified against the stored CA alone and refuses
+# a server that CA does not certify, or a bundle wider than the stored CA
+# (pkg/server/handlers/router.go:69 and handlers.go:36-50: the same file the
+# authenticated /v1-k3s/server-ca.crt serves, router.go:42), then removes the
+# previous server-ca.crt; after, occam-k8s-ca-check.path, which this unit
+# wants and starts after, runs `k8s_join.py ca-check` on the file k3s wrote.
+# A refusal of trust starts occam-k8s-refuse.service, which kills k3s and
+# every pod, and k3s stays stopped until the agent restarts. The window
+# between k3s's write and the check is not measured; no container runs
+# without the NRI allowlist meanwhile. The CA the server authenticates itself
+# with to the kubelet (client-ca.crt) is not held. A refusal that stops k3s
+# for good exits 78; one that may pass (the server unreachable) exits 1 and
+# is restarted 5 s later; each says its kind on the console
+# (docs/operations/k8s-node.md, the refusals).
+# containerd gets the system's roots back for registries through
+# CONTAINERD_SSL_CERT_*, which k3s hands to containerd without the prefix
+# (pkg/agent/containerd/containerd.go:82-108). Written from those sources,
+# not observed (K8S-3 observes it).
+#
+# Requires occam-k8s-net.service too (lot K8S-10, 2026-10-17): k3s reads its
+# node IP from occam-wg0 at its start (--flannel-iface, pkg/util/net.go:
+# 259-305) and flannel's configuration from the file that unit writes, and
+# the node's egress rules must be loaded before any pod runs. Without the
+# oCCAM network, no k3s. occam-k8s-wg.service, which keeps the mesh's peers,
+# is wanted, not required: it restarts on its own and k3s needs no peer to
+# start.
+#
+# Requires= and After= the module latch (K8S-9, K8S-HARD-03): before k3s
+# starts, occam-k8s-modules-latch.service loads the modules k3s, the CNI,
+# kube-proxy, the network policy and WireGuard need, then sets
+# kernel.modules_disabled=1 until the next boot; k3s does not start when it
+# fails. Never after k3s: k3s's READY waits on the Kubernetes server, which is
+# untrusted and could hold a latch ordered after it off for ever (the review
+# of 2026-10-18). RemainAfterExit= keeps it active, so a restart of k3s does
+# not run it again (and the kernel could not undo it anyway). k3s's own
+# modprobe lines below then find their modules loaded already.
+[Unit]
+Description=oCCAM k8s-node: k3s agent (joins only with the join secret the oCCAM agent claimed)
+After=occam-agent.service occam-k8s-fence.service occam-k8s-storage.service occam-k8s-modules-latch.service network-online.target occam-k8s-net.service
+Wants=network-online.target occam-k8s-wg.service
+# The server-ca.crt k3s writes, held to the pinned cluster CA (K8S-2).
+Wants=occam-k8s-ca-check.path
+After=occam-k8s-ca-check.path
+BindsTo=occam-agent.service
+Requires=occam-k8s-fence.service occam-k8s-storage.service occam-k8s-modules-latch.service
+Requires=occam-k8s-net.service
+# The pod socket's CRI reader (K8S-6, K8S-POD-03): started with k3s, bound to it.
+Wants=occam-k8s-cri-reader.service
+# The Secrets Store CSI provider occam (K8S-7): started with k3s, bound to
+# the agent; the driver that calls it is K8S-7b's.
+Wants=occam-k8s-csi-provider.service
+# The oCCAM node CSI driver secrets.occam.ovhcloud.com (K8S-7b): started
+# with k3s and before it, bound to the agent, so that the kubelet finds its
+# registration socket at its start.
+Wants=occam-k8s-csi-driver.service
+
+[Service]
+Type=notify
+RuntimeDirectory=occam-k3s
+RuntimeDirectoryMode=0700
+Environment=SSL_CERT_FILE=/run/occam-k3s/cluster-ca.pem
+Environment=SSL_CERT_DIR=/run/occam-k3s/no-other-roots
+Environment=CONTAINERD_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+Environment=CONTAINERD_SSL_CERT_DIR=/etc/ssl/certs
+ExecStartPre=-/sbin/modprobe br_netfilter
+ExecStartPre=-/sbin/modprobe overlay
+ExecStart=/usr/bin/python3 -I /usr/lib/occam-k8s/k8s_join.py exec-k3s
+KillMode=process
+TimeoutStopSec=10
+Delegate=yes
+LimitNOFILE=1048576
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+TimeoutStartSec=0
+Restart=always
+RestartSec=5
+RestartPreventExitStatus=78
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-k3s-agent
+SyslogLevel=notice

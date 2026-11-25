@@ -1,0 +1,320 @@
+---
+title: "Install and authenticate"
+excerpt: "Install occam-sdk 1.1.0, obtain a client_credentials token for your tenant, and create the tenant key that never leaves your machine"
+updated: 2026-11-16
+status: built
+---
+
+# Install and authenticate
+
+> **Status: built.** Verified: `occam-sdk` installed with `pip` into a
+> virtual environment outside the repository on an AMD SEV-SNP host and an
+> Intel TDX host, an `OccamClient` authenticated with `client_credentials`
+> against the live control plane, and the tenant key created on a separate
+> machine, as this page describes. The current release is 1.1.0: its test
+> suite passes, and its wheel, installed in a fresh virtual environment,
+> passes the SDK's end-to-end checks against the live service.
+
+**This page is for** the tenant's first hour: install the SDK, get a token
+for your tenant, and create the P-256 key that signs what you approve and
+never leaves your machine.
+
+## Before you start
+
+- Python **3.10 or later** with the `venv` module. On Ubuntu, `python3 -m
+  venv` needs the distribution's package (`sudo apt install
+  python3.13-venv`, or the version your `python3` is): it was missing on a
+  stock Ubuntu 25.10.
+- From the operator: the **endpoint**, your **tenant id**, and an **OAuth
+  client id and secret** bound to your tenant
+  ([README](README.md#what-you-need-before-you-start)). This kit writes the
+  endpoint `https://<domain>` throughout: replace it with the one you were
+  given.
+- One of: a checkout of the repository at the signed tag
+  `occam-sdk-v1.1.0`, the release, or the wheel
+  `occam_sdk-1.1.0-py3-none-any.whl` and its SHA-256: the release's own
+  (SHA-256 `6efc8924c2de9e83823c58c79895f8acb049affcb3293e150297bb22e041d009`),
+  or one built from that checkout with `python -m build`.
+  Nothing is on a public index ([Not yet available](#not-yet-available)).
+- For the example scripts the kit runs (`examples/onboard_tenant.py`,
+  `examples/withdraw_measurement.py` and the others): the checkout, or the
+  sdist `occam_sdk-1.1.0.tar.gz` (SHA-256
+  `8d9e2866b917c0d994993a4a27acca70c4c8b96a21191ef5745ea854bec6bed8`). The
+  wheel does not carry them.
+
+## 1. Install the SDK
+
+The SDK has one dependency, `cryptography>=50.0.1`; `OccamClient` uses the
+standard library only. Until it is published on PyPI, `pip install occam-sdk` finds nothing, or
+someone else's package of that name: install it one of these ways, and from
+nowhere else.
+
+**From a wheel you were handed** - check its SHA-256 first:
+
+```bash
+# your machine
+sha256sum occam_sdk-1.1.0-py3-none-any.whl          # Windows: Get-FileHash occam_sdk-1.1.0-py3-none-any.whl
+# 6efc8924c2de9e83823c58c79895f8acb049affcb3293e150297bb22e041d009 for the release
+python3 -m venv .venv && . .venv/bin/activate       # Windows: py -m venv .venv; .venv\Scripts\activate
+python -m pip install 'occam_sdk-1.1.0-py3-none-any.whl[image]'
+```
+
+**From a checkout of the repository:**
+
+```bash
+# your machine, at the repository root
+python3 -m venv .venv && . .venv/bin/activate
+python -m pip install './clients/occam-sdk-python[image]'
+```
+
+The `image` extra adds `sev-snp-measure` 0.0.13, which `occam-image verify`
+uses to recompute an SEV-SNP launch measurement with code that shares
+nothing with oCCAM ([Build a cVM (Confidential VM) image](10-build-a-confidential-vm-image.md)).
+Leave it out if you will not build images: everything else works without it.
+
+**Expected output:**
+
+```bash
+python -c "import occam; print(occam.__version__)"   # 1.1.0
+occam-image --help                                   # build, register, profiles, weights, releaser, verify
+occam-credential --help                              # issue, renew, resign, list, revoke, require, policy
+occam-firmware --help                                # list, fetch, verify (publish is the operator's)
+occam-share-releaser --help                          # the reference share releaser
+occam-k8s --help                                     # a pool of confidential Kubernetes nodes (chapter 11)
+occam-k8s-controller --help                          # the Kubernetes node of a revoked enclave
+occam-ci-proxy --help                                # confidential inference (chapter 12)
+occam-dp-bundle --help                               # the decision plane's launch bundle (chapter 4)
+occam-release-log --help                             # the release log (chapter 4)
+```
+
+**Build a wheel to hand to someone else.** The release's own wheel and sdist
+come from the operator; to build one from a checkout:
+
+```bash
+# any machine with the checkout
+python -m pip install build
+python -m build --outdir dist clients/occam-sdk-python
+# dist/occam_sdk-<version>-py3-none-any.whl   dist/occam_sdk-<version>.tar.gz
+```
+
+The wheel carries `LICENSE` and the image builder's assets
+(`occam/_image_assets/`), so `occam-image` works without a checkout, the
+Kubernetes node recipe (`occam/_k8s_node/`), the NRI plugin's allowlist
+schema (`occam/_k8s_schema/`) and the confidential inference node recipe
+(`occam/_inference_node/`). The sdist carries `examples/`, `README.md` and
+`CHANGELOG.md`, and **no tests**: they read fixtures under `control-plane/` and `tools/`.
+Run the tests from the repository:
+
+```bash
+# the checkout
+cd clients/occam-sdk-python && python -m pytest tests -q     # every test passes on the release's tree (a few skip)
+```
+
+**Which version against which service.** Use 1.1.0 against the deployed
+service. It **breaks some callers of 1.0.0**: a whole secret is stored
+only with `acknowledge_operator_access=True`, a secret's name is 1 to 192
+characters of `A-Z a-z 0-9 . _ -`, `occam.inference_node apply` needs
+`--policy-signer` (or `--no-api-keys`), `occam-k8s` signs its secrets with
+your key (`--key` on `join rotate`, `net set`, `pod-secret put`;
+`--policy-signer` on `node-image build`), and every image id and measurement
+moves (the SDK's CHANGELOG, *1.1.0*, lists them first). Earlier builds of
+1.1.0 were handed out: a wheel of 1.1.0 whose SHA-256 is not the one above
+lacks fixes this release carries (among them, in `occam-ci-proxy`, a streamed
+answer cut inside the HTTP transfer handed to your application as a complete
+one): replace it. A release older than 0.3.0 (the git tag
+`occam-sdk-v0.2.0`) **does not work against the deployed service** (its v1
+signatures are refused, its 64-hex SEV-SNP values match nothing): do not
+install from it.
+
+Three roles, and your share releaser. Only the tenant facing the API (the
+third row) needs an oCCAM credential:
+
+| You are | Import | Needs |
+|---|---|---|
+| a Relying Party | `occam.verify`, `occam.signer_evidence`, `occam.relying_party_nonce` | nothing: public `GET`s |
+| the tenant, on your own machine | `occam.tenant_signing`, `occam.secret_split`, `occam.secret_wrap`, `occam.enrolment_credential`, `occam.tdx_measurement`, `occam.tdx_image` | your tenant key (signing only) |
+| the tenant, against the API | `occam.OccamClient`, `occam.enable_signed_policies` (with your tenant key), and the `occam-image register` and `occam-credential` commands | an OAuth client for your tenant |
+| your share releaser | `occam-share-releaser` / `occam.share_releaser` | your kept shares; no oCCAM credential |
+
+## 2. Authenticate to the API
+
+The operator gives you an endpoint, your tenant id and a **confidential
+OAuth client** whose service account carries your `tenant_id` claim. The
+deployment's own such client is `occam-automation`, the SDK's default
+`client_id`. A client the operator made for you is named `occam-<your tenant>` - the
+`onboarding.json` handed over with the secret file says which - and every
+`OccamClient` and every `--client-id` of the SDK's tools must name it.
+
+```python
+from pathlib import Path
+from occam import OccamClient
+
+client = OccamClient(
+    "https://<domain>",       # the endpoint you were given
+    client_secret=Path("client_secret").read_text().strip(),  # a 0600 file, never in source
+    client_id="occam-acme",                           # the id you were given; occam-automation by default
+)
+client.authenticate()                                 # fails now, with AuthError, on a wrong secret
+print(client.list_tenants())                          # your tenant, and only yours
+```
+
+**Expected output:** a list holding one dictionary, your tenant
+(`id`, `name`, `region`, …). An `AuthError` here means the token endpoint
+refused; nothing reached the API.
+
+What happens:
+
+- `OccamClient` posts `grant_type=client_credentials` to
+  `{endpoint}/auth/realms/occam/protocol/openid-connect/token` (override
+  it with `token_url=`), keeps the token, and renews it **60 seconds before**
+  it expires. `authenticate()` obtains it at once rather than at the first
+  call. If you already hold a token, `access_token=` uses it as is and never
+  renews it: when it expires, calls answer `401`.
+- Keep the secret in a file only you can read (`chmod 600`), as the
+  repository's tools do (`--client-secret-file`). `client_secret` also falls
+  back to the `OCCAM_CLIENT_SECRET` environment variable, which exports the
+  secret to every child process; prefer the file. With neither, the first call
+  raises `AuthError`.
+- `username=` and `password=` switch to the OAuth password grant, for an
+  authorization server that offers it; `OCCAM_CLIENT_SECRET` is never sent
+  with it. An oCCAM deployment's own clients do not: the
+  dashboard's client `occam-dashboard` signs a person in on Keycloak's login
+  page (the authorization code flow with PKCE) and refuses the password grant
+  (`unauthorized_client`), and the operator's tools use their own confidential
+  client. Yours is `client_credentials`.
+- `verify_tls=False` exists for labs only. The API writes your whitelist, so
+  a control plane whose certificate you do not check is one whose answers
+  you cannot believe. A control plane under a private CA is checked against
+  that CA instead: `ca_cert="ca.pem"`;
+  on the command line `--ca-cert ca.pem`, which `occam-image register` and
+  `releaser` and `occam-share-releaser` take.
+
+**What a tenant-scoped identity can do.** `api-gw` confines every request to
+the `tenant_id` in your token. The `tenant_id=` parameter the SDK methods
+take is **ignored** for you: you act on your own tenant. An administrator
+token (role `occam-admin`) must pass `tenant_id` on every write, or gets
+`400`; a measurement removal without it is refused the same way. Creating and deleting tenants are
+administrator-only (`403` otherwise). The SDK covers the tenant's own audit
+log and certificates; it does not cover the operator surfaces (KMS, PKI
+administration, collateral, audit purge).
+
+The token call is the same as this, which is useful when the SDK says
+`AuthError` and you want the raw answer:
+
+```bash
+# your machine; tr drops the file's final newline, which curl would otherwise send
+OCCAM=https://<domain>
+tr -d '\r\n' < client_secret | curl -s -X POST "$OCCAM/auth/realms/occam/protocol/openid-connect/token" \
+  -d grant_type=client_credentials -d client_id=occam-acme \
+  --data-urlencode client_secret@-                      # your client id, as above
+```
+
+Keycloak answers `invalid_client` for a wrong secret and
+`unauthorized_client` for a client that exists but may not use this grant.
+The SDK puts that body into the `AuthError` message.
+
+## 3. Create your tenant key
+
+One ECDSA P-256 key signs your enrolment whitelist (gate 2), your policy set
+and, later, the rotation to its successor. **It must never leave your
+machine.** The property it buys, that oCCAM cannot widen what you approved,
+holds only if oCCAM never holds it.
+
+```python
+# your machine, not the control plane
+# tenant.pass: the key's password, one line, 0600 - e.g. `openssl rand -base64 24 > tenant.pass`
+import os
+from pathlib import Path
+from occam import tenant_signing as ts
+
+key = ts.generate_key()
+fd = os.open("tenant.pem", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "wb") as fh:
+    fh.write(ts.private_key_pem(key, password=Path("tenant.pass").read_text().strip().encode()))
+
+print("public key (SEC1, 130 hex):", ts.public_sec1_hex(key))
+print("signer thumbprint (RFC 7638):", ts.signer_thumbprint(key))
+```
+
+- **On Windows the `0o600` above does nothing**: `os.open` ignores POSIX
+  modes there, and the file inherits your profile directory's ACL (Git Bash
+  shows it `-rw-r--r--`). Restrict it yourself, and prefer an encrypted PEM
+  there more than anywhere:
+
+  ```powershell
+  icacls tenant.pem /inheritance:r /grant:r "$($env:USERNAME):(R,W)"
+  ```
+- `private_key_pem(key, password=None)` writes PKCS#8, encrypted when you give
+  a password. `load_key_file("tenant.pem", password=...)` reads it back and
+  refuses anything that is not P-256.
+- The **thumbprint** is what each Relying Party pins. It is the `signer`
+  that `GET /api/v1/policies/signature` returns and that every result's
+  `policy` claim carries once signed policies are on.
+- **Do not register the key yet.** Registering it (`PUT /whitelist/key`)
+  switches your tenant to signed policies at once, and every attestation is
+  refused until a policy-set signature exists.
+  [Enrol your enclave](03-enrol-your-enclave.md) does it in the order that
+  refuses nothing.
+- **Losing it** means you can no longer sign or rotate. A rotation must be
+  signed by the outgoing key. The only way out is to ask the operator to
+  clear the key, which is precisely the intervention gate 2 makes visible.
+- The same operations exist on the command line through
+  `tools/sign-whitelist.py` (`genkey`, `pubkey`, `sign-set`,
+  `sign-policies`, `sign-rotation`), a thin wrapper over
+  `occam.tenant_signing`.
+
+**Where the key lives is your decision.** A file on your machine is what the
+SDK supports. Never keep it on a machine oCCAM runs on, the control-plane
+server included: that is the opposite of the property.
+
+**Expected output:** a `tenant.pem` readable by you only, a 130-hex public
+key starting `04`, and a 43-character base64url thumbprint. Write the
+thumbprint down: your Relying Parties and your share releaser pin it.
+
+## Errors and refusals
+
+| What you see | Cause | Fix |
+|---|---|---|
+| `pip` finds no `occam-sdk`, or installs an unrelated package | the SDK is not yet on PyPI | install from the wheel or the checkout, as in step 1 |
+| `python3 -m venv` fails on Debian or Ubuntu, naming `ensurepip` (the distribution's message) | the distribution's `venv` package is missing | `sudo apt install python3.<minor>-venv` |
+| `occam-image verify` says `SKIP expected measurement` on SEV-SNP | installed without the `image` extra | reinstall with `[image]` |
+| `AuthError: no client secret: pass client_secret (…) or set OCCAM_CLIENT_SECRET.` | no secret given | pass `client_secret=` read from your `0600` file |
+| `AuthError: the authorization server answered 401: {"error":"invalid_client"…}` | wrong client secret | ask the operator for the right one |
+| `AuthError: … unauthorized_client …` | the client exists and may not use `client_credentials` | the operator enables its service account |
+| `AuthError: the authorization server is unreachable: …` | wrong endpoint or `token_url` | the default is `{endpoint}/auth/realms/occam/protocol/openid-connect/token` |
+| `ValueError: the password grant needs both username and password` | one of the two given | pass both, or neither |
+| `ApiError 401`, `OCCAM_ERR_002` | an `access_token=` that expired (it is never renewed), or a token from another realm | let the SDK obtain tokens itself |
+| `ApiError 403`, `OCCAM_ERR_004`, on `create_tenant` / `delete_tenant` | a tenant-scoped identity | tenants are created by the operator |
+| `ApiError 503` with `Retry-After` on every call | Keycloak unreachable and no cached signing keys at api-gw | retry after the delay; tell the operator |
+
+Every message, with its source, is on [Troubleshooting](07-troubleshooting.md).
+
+## Security notes
+
+- The client secret writes your whitelist and your secrets: keep it in a
+  `0600` file, pass it with `client_secret=`, and prefer that to
+  `OCCAM_CLIENT_SECRET`, which every child process inherits.
+- `verify_tls=False` disables certificate checking on every call; use it in
+  a lab only.
+- The tenant key is the root of gate 2 and of your signed policies. Encrypt
+  it (`private_key_pem(key, password=…)`), keep the password in a separate
+  `0600` file, and keep both off every machine oCCAM runs on.
+- If someone else built the wheel, compare its SHA-256 with a value they
+  gave you through another channel before installing it.
+
+## Related pages
+
+- [Enrol your enclave](03-enrol-your-enclave.md) - the next step
+- [SDK reference](06-api-reference.md) - `OccamClient` and `tenant_signing`
+  in full
+- [API reference](../attestation-service/reference/api-reference.md) - who
+  may call what
+
+## Not yet available
+
+- **A published package.** The SDK is on no index: 1.1.0 is a private
+  release, the signed tag `occam-sdk-v1.1.0` and the wheel built from it,
+  handed over with its SHA-256.
+- **Signing with a key held in your own KMS or HSM.** The SDK signs with a
+  PEM file only. Recorded in [Known gaps](../as-built/known-gaps.md), not
+  scheduled.

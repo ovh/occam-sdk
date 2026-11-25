@@ -1,0 +1,27 @@
+# The k8s-node recipe (oCCAM lot K8S-2, K8S-JOIN-02, 2026-10-20): the CA
+# bundle k3s writes at each start, held to the cluster CA the join secret
+# pins. k3s fetches /v1-k3s/server-ca.crt from the server and writes the body
+# as sent to /var/lib/rancher/k3s/agent/server-ca.crt, the root of the
+# kubelet's kubeconfig (pkg/agent/config/config.go:275-285 and 474-475 at
+# v1.37.1+k3s1); the server chooses it. `k8s_join.py exec-k3s` removes the
+# previous file before k3s starts, so k3s's write is a creation; this unit then
+# starts occam-k8s-ca-check.service, which refuses a bundle the pin does not
+# hold and fences the node.
+#
+# PathChanged= watches the file with IN_CLOSE_WRITE, IN_CREATE, IN_MOVED_TO
+# among others, and an absent file through its parent directories, a creation
+# or a removal triggering it too (systemd v255 src/core/path.c:42, 193-197,
+# 226-230). Not enabled: wanted by occam-k3s-agent.service, and ordered
+# before it, so the watch is in place before k3s writes. Bound to the agent.
+# The window between k3s's write and the check (an inotify event, then a
+# Python start) is not measured; no container runs without the NRI plugin's
+# allowlist meanwhile (K8S-UNT-02). Written 2026-10-20; never run on a node.
+[Unit]
+Description=oCCAM k8s-node: the server-ca.crt k3s writes, watched (held to the pinned cluster CA)
+BindsTo=occam-agent.service
+After=occam-agent.service
+Before=occam-k3s-agent.service
+
+[Path]
+PathChanged=/var/lib/rancher/k3s/agent/server-ca.crt
+Unit=occam-k8s-ca-check.service

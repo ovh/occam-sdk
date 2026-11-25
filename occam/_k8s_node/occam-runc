@@ -1,0 +1,48 @@
+#!/bin/sh
+# The k8s-node recipe's runtime guard (oCCAM lot K8S-9, K8S-HARD-01): the
+# runc binary containerd's runc runtime is given (BinaryName in
+# 50-occam-k8s.toml), installed at /usr/lib/occam-k8s/occam-runc. POSIX sh;
+# measured with the node's dm-verity root. Written 2026-10-17; never run
+# under containerd.
+#
+# It refuses every `runc exec` and hands every other invocation to k3s's own
+# runc, unchanged. An exec into a running container is how the kubelet runs
+# an exec probe and an exec lifecycle hook (postStart, preStop): CRI
+# ExecSync (pkg/kubelet/kuberuntime/kuberuntime_container.go:1355 at
+# v1.37.1-k3s1), which containerd's shim turns into `runc exec`; NRI never
+# sees it and no OCI hook runs on it, so the Kubernetes server, which is not
+# trusted, could otherwise run any command in an admitted container. It also
+# refuses `kubectl exec` and `kubectl cp` (and `crictl exec` on the node,
+# root included). A workload uses httpGet, tcpSocket or grpc probes, which
+# run nothing in the container.
+#
+# go-runc writes runc's global options (--root, --log, --log-format,
+# --systemd-cgroup) before the subcommand, so every argument is read, not the
+# first one only; an argument that is exactly `exec` is refused. No other
+# argument the shim writes is ever `exec`: the CRI's container ids are 64
+# hexadecimal characters, its paths absolute. Nothing here parses runc's
+# command line beyond that (K8S-ENG-02).
+#
+# The real runc is the one k3s extracts from its own pinned binary
+# (cmd/k3s/main.go:218-235, 310-319 at v1.37.1+k3s1: <data-dir>/data/current
+# /bin, which k3s puts first on containerd's PATH); a node where it is not
+# there runs no container, with a FATAL line, rather than one through
+# another runc. Read in those sources, not observed (K8S-3 observes it).
+#
+# OCCAM_K8S_RUNC exists for the recipe's tests only (as the fence's and the
+# storage step's overrides); no unit sets it.
+REAL=${OCCAM_K8S_RUNC:-/var/lib/rancher/k3s/data/current/bin/runc}
+
+for a in "$@"; do
+    if [ "$a" = exec ]; then
+        printf '%s\n' "occam-runc: runc exec refused on an oCCAM node (K8S-HARD-01): no exec probe, exec lifecycle hook, kubectl exec or cp; use httpGet, tcpSocket or grpc probes" >&2
+        exit 1
+    fi
+done
+
+if [ ! -x "$REAL" ]; then
+    printf '%s\n' "occam-runc: FATAL: k3s's runc is not at $REAL: no container runs" >&2
+    exit 1
+fi
+
+exec "$REAL" "$@"

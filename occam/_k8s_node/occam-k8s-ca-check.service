@@ -1,0 +1,20 @@
+# The k8s-node recipe (oCCAM lot K8S-2, K8S-JOIN-02, 2026-10-20): started by
+# occam-k8s-ca-check.path whenever k3s writes server-ca.crt. `k8s_join.py
+# ca-check` reads the file (twice, a second apart, until two reads agree: k3s
+# may still be writing it) and requires each of its certificates to be one
+# the join secret pins (/run/occam/k8s-join/cluster-ca.pem, pinned by
+# exec-k3s since the agent started). Otherwise it says
+# `occam-k8s: refused [server-ca-written]: ...` on the console, records the
+# refusal, exits 78 and starts occam-k8s-refuse.service, which kills k3s and
+# every pod; k3s then stays stopped until the agent restarts.
+# Written 2026-10-20; never run on a node.
+[Unit]
+Description=oCCAM k8s-node: server-ca.crt held to the pinned cluster CA
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/occam-k8s/k8s_join.py ca-check
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-k8s-ca-check
+SyslogLevel=notice

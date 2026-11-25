@@ -1,0 +1,86 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "occam-sdk"
+version = "1.1.0"
+description = "Python SDK for oCCAM - verify attestation results, sign what the tenant approves, drive the control plane"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+# A copy of the repository's LICENSE: PEP 639 takes paths inside the project
+# directory only, and a wheel without its licence text is not redistributable
+# as Apache-2.0 requires.
+license-files = ["LICENSE"]
+keywords = ["attestation", "sev-snp", "tdx", "confidential-computing", "eat", "jwt"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Security :: Cryptography",
+]
+
+# One dependency: ES256 verification, the AMD certificate chain (RSA-PSS,
+# verified with `verify_directly_issued_by`), the tenant's signatures and
+# ML-KEM-768 for X-Wing. 50.0.1 is the first version without the known
+# advisories of the 45 line (GHSA-g6cj-pr64-35w5 among them) and the first
+# whose wheels carry ML-KEM. The admin client uses the standard library only:
+# an SDK that imposes an HTTP client imposes its versions on every project
+# that installs it.
+dependencies = ["cryptography>=50.0.1"]
+
+# `pip install 'occam-sdk[image]'`: what `occam-image verify` and
+# `occam-dp-bundle` need to recompute an SEV-SNP launch measurement on your
+# own machine, the same version the image builder container pins.
+[project.optional-dependencies]
+image = ["sev-snp-measure==0.0.13"]
+# Empty: HPKE with X-Wing is `occam.hpke_xwing`, over `cryptography`. Kept so
+# that `pip install 'occam-sdk[ci]'` still installs.
+ci = []
+
+[project.urls]
+Homepage = "https://github.com/ovh/occam-sdk"
+Documentation = "https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/README.md"
+Changelog = "https://github.com/ovh/occam-sdk/blob/main/CHANGELOG.md"
+
+[project.scripts]
+# Build, verify and register a confidential VM image, and serve its keys.
+occam-image = "occam.image:main"
+# The tenant's enrolment credentials, issued on its own machine.
+occam-credential = "occam.credential_cli:main"
+# The firmware launch measurements are computed against: listed, fetched and
+# verified from the control plane (and published by its operator).
+occam-firmware = "occam.firmware:main"
+# Serve the customer's share of split secrets to attested enclaves only.
+occam-share-releaser = "occam.share_releaser:main"
+# Cordon and drain the Kubernetes node of a revoked enclave, through kubectl.
+occam-k8s-controller = "occam.k8s_controller:main"
+# A pool of confidential Kubernetes nodes: node image, registration,
+# credentials, nodes, status, upgrade.
+occam-k8s = "occam.k8s:main"
+# The confidential inference proxy: an OpenAI-compatible API on 127.0.0.1
+# that verifies the inference VM before sending a request.
+occam-ci-proxy = "occam.ci_proxy:main"
+# Fetch and verify the decision plane's launch bundle and recompute its
+# measurement (needs the `image` extra).
+occam-dp-bundle = "occam.dp_bundle:main"
+# Fetch the release log from its published copy and verify it.
+occam-release-log = "occam.release_log:main"
+
+[tool.setuptools.packages.find]
+include = ["occam*"]
+
+# Data only (no __init__.py), generated from the repository: the image
+# builder's Docker context, guest scripts and launch profiles; the Kubernetes
+# node and inference recipes' files, copied into the customer's QCOW2; the
+# NRI plugin's allowlist schema, applied before an allowlist is signed.
+[tool.setuptools.package-data]
+occam = ["_image_assets/*.txt", "_image_assets/*.sh", "_image_assets/builder/*",
+         "_image_assets/profiles/*.json", "_k8s_node/*",
+         "_k8s_schema/*.json", "_inference_node/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,38 @@
+# The k8s-node recipe (oCCAM lot K8S-9, K8S-HARD-03): kernel.modules_disabled=1
+# before k3s starts, its modules and the CNI's, kube-proxy's, the network
+# policy's and WireGuard's loaded first (modules.conf); a one-way latch until
+# the next boot. Measured with the node's root. Written 2026-10-17; never
+# started on a node.
+#
+# Not enabled: pulled in by occam-k3s-agent.service's Requires= and ordered
+# BEFORE it (Before= here, After= there), so the latch holds before k3s, its
+# containerd or its kubelet runs anything, and k3s does not start when it
+# fails. It was ordered after k3s until the review of 2026-10-18 found the
+# latch then waiting on k3s's READY, which k3s sends only once the Kubernetes
+# server answers /readyz and accepts its Node's patch (pkg/agent/run.go:157-175
+# and 365-400 at v1.37.1+k3s1, TimeoutStartSec=0 on k3s's unit): an untrusted
+# server could hold the latch off for ever while the kubelet, started on
+# containerd's readiness alone (pkg/daemons/agent/agent.go:35-45), ran pods
+# that could have the kernel load a module on demand. Nothing of the latch
+# waits on the server now. k3s's own modprobe calls (its unit's ExecStartPre
+# lines, pkg/agent/syssetup/setup.go:20-43) find their modules loaded, which
+# modprobe answers 0, and a failure there is only a warning to k3s.
+#
+# RemainAfterExit=yes: a restart of k3s (a revocation's exit and the agent's
+# restart, a crash) does not run it again, and no ExecStop undoes it (none
+# can: the kernel refuses to clear the value). No BindsTo= the agent: the
+# latch holds no secret, and nothing in it is undone when the agent stops.
+# No k3s, no latch: a node without its join secret runs nothing of
+# Kubernetes.
+[Unit]
+Description=oCCAM k8s-node: kernel.modules_disabled=1 before k3s starts (one-way until the next boot)
+Before=occam-k3s-agent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /usr/lib/occam-k8s/occam-k8s-modules-latch.sh latch
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-k8s-modules-latch
+SyslogLevel=notice

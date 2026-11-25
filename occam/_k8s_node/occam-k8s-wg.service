@@ -1,0 +1,51 @@
+# The k8s-node recipe (oCCAM lot K8S-10): the WireGuard mesh kept to the
+# peers this node admitted on their EAT (K8S-NET-01, -02). Measured with the
+# node's dm-verity root. Written 2026-10-17; never started on a node.
+#
+# `occam-k8s-wg run` (data-plane/occam-k8s-wg): waits for k3s's kubeconfigs,
+# asks its own EAT on the agent's admission socket (/run/occam/k8s-wg.sock,
+# POST /wg-attest: the nonce binds this node's name, its WireGuard key and the
+# cluster), announces {key, endpoint, EAT} in its Node's annotation
+# occam.ovhcloud.com/wg (transport only), reads the Nodes every 10 s, has the
+# agent verify each peer's EAT (POST /wg-verify-peer) and sets in the kernel
+# only the peers admitted; every other peer of occam-wg0 is removed. It holds
+# no oCCAM identity and verifies nothing itself: the agent does.
+#
+# Not enabled: wanted by occam-k3s-agent.service. Bound to the agent and to
+# occam-k8s-net.service. The socket is the group occam-k8s's (the drop-in
+# 50-occam-k8s-socket.conf), hence SupplementaryGroups=. Root with the same
+# bounded capabilities as occam-k8s-net.service: it rereads the secrets
+# through net-config, sets peers and reloads the egress rules every 300 s.
+# No ProtectSystem=strict here, unlike occam-k8s-net.service: `k3s kubectl`
+# is k3s's multi-call binary, which may write its data directory under
+# /var/lib/rancher (not read in k3s's sources for this lot: left open rather
+# than guessed).
+# Since K8S-2 (2026-10-20) occam-k8s-net-refresh.path, wanted here, restarts
+# this unit when the agent rewrites the network secret at a refresh: the new
+# decision-plane and peer lines are taken then, the cluster-cidr and registry
+# lines at the agent's next start (`k8s_join.py net-config` keeps those of
+# its first read since occam-k8s-net started).
+[Unit]
+Description=oCCAM k8s-node: WireGuard peers admitted on attestation, by this node
+After=occam-k8s-net.service occam-k3s-agent.service
+BindsTo=occam-agent.service occam-k8s-net.service
+Wants=occam-k8s-net-refresh.path
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/occam-k8s/occam-k8s-wg run
+Restart=always
+RestartSec=5
+SupplementaryGroups=occam-k8s
+RuntimeDirectory=occam-k8s-wg
+RuntimeDirectoryMode=0700
+Environment=HOME=/run/occam-k8s-wg
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-k8s-wg
+SyslogLevel=notice

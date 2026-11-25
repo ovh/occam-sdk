@@ -1,0 +1,49 @@
+# The k8s-node recipe (oCCAM lot K8S-10): the WireGuard mesh's interface,
+# flannel's configuration and the node's egress rules, before k3s starts.
+# Measured with the node's dm-verity root. Written 2026-10-17; never started
+# on a node.
+#
+# `occam-k8s-wg up` (data-plane/occam-k8s-wg): reads what
+# `k8s_join.py net-config` prints (the join secret and the network secret the
+# oCCAM agent claimed), makes occam-wg0 with a private key born here and never
+# written to a file, writes /run/occam-k8s-net/flannel-net-conf.json (flannel
+# host-gw on occam-wg0, the cluster's pod network) and loads the nftables
+# table inet occam_k8s (K8S-NET-04) in one transaction. A failure stops it, and
+# k3s, which requires it, does not start: no node joins without its mesh and
+# its rules.
+#
+# Not enabled: pulled in by occam-k3s-agent.service's Requires=. Bound to the
+# agent (BindsTo=): when the agent stops, `down` removes occam-wg0, and the
+# rules STAY (a node that stops never opens its egress). The wireguard module
+# is loaded by the ExecStartPre= line, with full privileges ('+'), before
+# kernel.modules_disabled (K8S-9) could close module loading: that lot orders
+# its lock after this unit.
+#
+# Root, its capabilities bounded: CAP_NET_ADMIN (the link, WireGuard's
+# netlink, nftables) and CAP_DAC_READ_SEARCH (the agent's secrets in
+# /run/occam/secrets and /etc/occam/agent.env, read by net-config).
+[Unit]
+Description=oCCAM k8s-node: the WireGuard mesh's interface and the egress rules (before k3s)
+After=occam-agent.service network-online.target
+Wants=network-online.target
+BindsTo=occam-agent.service
+Before=occam-k3s-agent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=occam-k8s-net
+RuntimeDirectoryMode=0755
+ExecStartPre=+/sbin/modprobe wireguard
+ExecStart=/usr/lib/occam-k8s/occam-k8s-wg up
+ExecStop=/usr/lib/occam-k8s/occam-k8s-wg down
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-k8s-net
+SyslogLevel=notice

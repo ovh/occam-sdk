@@ -1,0 +1,23 @@
+# The k8s-node recipe (oCCAM lot K8S-1): containerd's root on the image's
+# /data volume before k3s starts, since the overlay root cannot hold the
+# overlayfs snapshotter's upper directories and k3s refuses to start on it
+# (occam-k8s-storage.sh says why, with the sources). Measured with the node's
+# root. Written 2026-10-17; never started on a node.
+#
+# Not enabled: pulled in by occam-k3s-agent.service's Requires=. No ExecStop:
+# the bind stays until the node shuts down, since containerd's shims and their
+# snapshot mounts outlive a k3s restart (KillMode=process) and the fence, not
+# this unit, stops them. No BindsTo= the agent: the bind holds no secret, and
+# k3s is bound to the agent on its own.
+[Unit]
+Description=oCCAM k8s-node: containerd's root on /data (not on the overlay root)
+Before=occam-k3s-agent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /usr/lib/occam-k8s/occam-k8s-storage.sh mount
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-k8s-storage
+SyslogLevel=notice

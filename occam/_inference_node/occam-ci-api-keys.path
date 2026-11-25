@@ -1,0 +1,11 @@
+# The inference recipe (oCCAM lot CI-2c, 2026-10-27): the agent's copy of the
+# API key list watched; a change (the hourly refresh renaming a new list over
+# it, or removing it on a refused claim) starts occam-ci-api-keys.service,
+# which copies it for the gateway's group or removes the copy. Wanted by the
+# gateway's unit: measured with the image.
+[Unit]
+Description=oCCAM confidential inference: watch the API key list the agent claims
+
+[Path]
+PathChanged=/run/occam/secrets/ci-api-keys
+Unit=occam-ci-api-keys.service

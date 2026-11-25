@@ -1,0 +1,22 @@
+# The inference recipe (oCCAM lot CI-2c, 2026-10-27): the list of API key
+# fingerprints the agent claimed (an application secret, 0400, the agent's)
+# copied for the gateway's group by occam-ci-api-keys.sh, as root, since the
+# gateway runs as a dynamic user that cannot read the agent's file. Started
+# before the gateway (occam-ci-gateway.service wants it) and again by
+# occam-ci-api-keys.path whenever the agent's file changes. The gateway reads
+# the copy again at its next request after a change: no restart, its HPKE key
+# kept. Installed by `python -m occam.inference_node apply` before
+# `occam-image build`: measured with the image.
+[Unit]
+Description=oCCAM confidential inference: the API key list copied for the gateway's group
+After=occam-agent.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/occam-ci/occam-ci-api-keys.sh
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+StandardOutput=journal+console
+SyslogIdentifier=occam-ci-api-keys

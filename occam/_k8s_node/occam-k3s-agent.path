@@ -1,0 +1,15 @@
+# The k8s-node recipe (oCCAM lot K8S-1, K8S-IMG-06): k3s starts only once the
+# oCCAM agent has written the join secret it claimed as the application secret
+# <image id>-k8s-join (`occam-image build --secret k8s-join=...`). The same
+# model as the builder's occam-weights.path: the file lives in the agent's
+# RuntimeDirectory (/run/occam), so it disappears whenever the agent stops,
+# and this unit starts k3s again when the agent writes it again.
+[Unit]
+Description=oCCAM k8s-node: the join secret written by the oCCAM agent
+
+[Path]
+PathExists=/run/occam/secrets/k8s-join
+Unit=occam-k3s-agent.service
+
+[Install]
+WantedBy=multi-user.target

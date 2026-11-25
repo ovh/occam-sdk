@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="occam-board" content="1840x4920">
+<title>oCCAM keys: what each one does and where it is kept</title>
+<!--
+  The source of product-documentation/architecture/occam-keys.png, the map of
+  every key of the product (lot KEYS-DIAG, the user's request of 2026-10-22).
+  Shown by docs/architecture/keys.md and by
+  product-documentation/attestation-service/reference/keys-and-trust.md.
+  Render it again after an edit:
+      python tools/render-architecture-diagram.py --diagram keys
+  Drawn in the visual language of occam-attestation-architecture.html.
+  Every key name is written as the code builds it (occam_shared::types::KeyRef,
+  and REGION_<region>_AGENT_SIGN in deployment/2_DEPLOY_OCCAM.sh); C17 of
+  python tools/test-architecture-diagram.py holds the names drawn to those
+  formats, the board to the PNG, and the two pages that show it.
+  The hardware facts are the vendors', cited in #sources.
+  Section 8 (how a key travels today) follows a disk key or secret from where
+  it is kept to the cVM, per key mode, as the code does it today: the release
+  in api-gw (rest/secrets.rs), the OKMS decrypt (kms_client.rs), the wrap
+  (secret_wrap.rs), the share releaser (occam.share_releaser). Its fourth
+  row, the key mode okms (docs/architecture/okms-key-mode.md and
+  okms-key-mode-agent.md), is BUILT, NOT DEPLOYED: tested against a fake OKMS
+  only, never observed, waiting for OKMS's attested release; drawn dashed so
+  that it is never read as the path of today. C17 holds that label.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.board{position:relative;width:1840px;height:4920px;background:#FFFFFF;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#12161F}
+.abs{position:absolute}
+.title{font-family:'Space Grotesk',system-ui,sans-serif;font-size:40px;line-height:48px;font-weight:700;letter-spacing:-0.01em}
+.lead{font-size:18px;line-height:26px;color:#3D4656}
+.sec{position:absolute;font-family:'Space Grotesk',system-ui,sans-serif;font-size:15px;line-height:24px;font-weight:600;letter-spacing:0.06em;color:#3D4656}
+.leg{position:absolute;height:36px;box-sizing:border-box;padding:0 14px 0 10px;display:flex;align-items:center;gap:10px;background:#FFFFFF;border:1px solid #D5DAE1;border-radius:10px;font-size:13px;line-height:18px;color:#3D4656;white-space:nowrap}
+.leg i{display:block;width:14px;height:14px;border-radius:4px}
+.col{position:absolute;box-sizing:border-box;padding:12px 16px;background:#FFFFFF;border:1px solid #D5DAE1;border-top:4px solid #D5DAE1;border-radius:12px}
+.colh{font-size:12px;line-height:16px;letter-spacing:0.08em;font-weight:600}
+.colsub{margin-top:2px;font-size:12px;line-height:16px;color:#5B6472}
+.row{margin-top:10px;padding-top:9px;border-top:1px solid #ECEDF0;font-size:13px;line-height:18px;color:#12161F}
+.row b{font-weight:600}
+.kn{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tag{flex:none;padding:0 7px;border-radius:6px;background:#ECEDF0;font-size:11px;line-height:17px;font-weight:600;color:#3D4656;white-space:nowrap}
+.tag.enc{background:#E7EDFB;color:#1E429F}
+.by{display:block;margin-top:2px;font-size:12px;line-height:16px;font-weight:600;color:#2C5BD6}
+.by.t{color:#0B5F59}
+.by.o{color:#B4510E}
+.what{display:block;margin-top:2px;font-size:12px;line-height:17px;color:#3D4656}
+.colfoot{margin-top:10px;font-size:12px;line-height:16px;font-style:italic;color:#5B6472}
+.key,.lit{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12.5px;font-weight:600;color:#12161F}
+.lit{font-weight:500;font-size:12px}
+.card{position:absolute;box-sizing:border-box;padding:14px 18px;background:#FFFFFF;border:1px solid #D5DAE1;border-radius:12px;font-size:13px;line-height:18px;color:#3D4656}
+.card .k{display:block;font-size:11px;line-height:16px;letter-spacing:0.08em;font-weight:600}
+.card .n{display:block;margin-top:2px;font-size:16px;line-height:22px;font-weight:600;color:#12161F}
+.slot{position:absolute;height:44px;box-sizing:border-box;padding:0 12px;display:flex;align-items:center;justify-content:center;background:#232A38;border:1px solid #8FD3C8;border-radius:10px;font-size:13px;line-height:18px;color:#FFFFFF;white-space:nowrap}
+.slot-faint{border:1px dashed #3D4656;color:#8A919C}
+.panel-label{position:absolute;font-size:11px;line-height:16px;letter-spacing:0.08em;font-weight:600;color:#8FD3C8}
+.panel-text{position:absolute;font-size:13px;line-height:18px;color:#D9DEE7}
+.panel-text b{color:#FFFFFF;font-weight:600}
+.pill{position:absolute;box-sizing:border-box;padding:2px 6px;background:#FFFFFF;border:1px solid #C9CFD8;border-radius:8px;font-size:11px;line-height:14px;font-weight:600;color:#344054;text-align:center}
+.lane{position:absolute;box-sizing:border-box;border-radius:14px}
+.laneh{position:absolute;box-sizing:border-box;padding:8px 14px;background:#FFFFFF;border:1px solid #D5DAE1;border-top:4px solid #D5DAE1;border-radius:12px}
+.laneh .colh{display:block}
+.rowlab{position:absolute;box-sizing:border-box;height:28px;padding:0 14px;display:flex;align-items:center;gap:12px;background:#FFFFFF;border:1px solid #C9CFD8;border-radius:8px;font-size:13px;line-height:18px;color:#3D4656;white-space:nowrap}
+.rowlab b{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;letter-spacing:0.06em;font-weight:600;color:#12161F}
+.tcard{position:absolute;box-sizing:border-box;padding:12px 14px;background:#FFFFFF;border:1px solid #D5DAE1;border-radius:12px;font-size:12.5px;line-height:17px;color:#3D4656}
+.tcard b{color:#12161F;font-weight:600}
+.tcard .who{display:block;margin-bottom:4px;font-size:11px;line-height:15px;letter-spacing:0.06em;font-weight:600}
+.tcard.faint{background:#F7F8FA;border-style:dashed;color:#5B6472}
+.flag{display:inline-block;margin:6px 4px 0 0;padding:0 7px;border-radius:6px;font-size:10.5px;line-height:17px;font-weight:700;letter-spacing:0.04em;white-space:nowrap}
+.flag.clear{background:#FDE8E7;color:#B42318;border:1px solid #F4B4AE}
+.flag.op{background:#FCEBDD;color:#B4510E;border:1px solid #F1C29C}
+.flag.safe{background:#E3F4F1;color:#0B5F59;border:1px solid #A7DCD3}
+.flag.built{background:#FFFFFF;color:#5B6472;border:1px dashed #5B6472}
+.tcard.built{border-style:dashed}
+.rowlab.built{border-style:dashed}
+.rowlab .flag{margin:0}
+.step{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-right:4px;border-radius:9px;background:#344054;color:#FFFFFF;font-size:11px;line-height:18px;font-weight:700;vertical-align:1px}
+.spill{position:absolute;width:22px;height:22px;box-sizing:border-box;border-radius:11px;background:#344054;color:#FFFFFF;font-size:11px;line-height:22px;font-weight:700;text-align:center}
+</style>
+</head>
+<body>
+<div class="board">
+
+<div class="abs title" style="left: 64px; top: 56px; width: 1712px">oCCAM keys: what each one does and where it is kept</div>
+<div class="abs lead" style="left: 64px; top: 112px; width: 1712px">Every key the product builds or relies on, by where it lives, named as the code builds it: <code class="lit">&lt;region&gt;</code> in lower case, <code class="lit">&lt;tid8&gt;</code> the tenant id's first 8 hex digits, <code class="lit">&lt;id&gt;</code> an image's id.</div>
+
+<div class="sec" style="left: 64px; top: 168px; width: 400px">WHERE A KEY LIVES</div>
+<div class="leg" style="left: 64px; top: 200px"><i style="background: #2C5BD6"></i>OVHcloud KMS of the region</div>
+<div class="leg" style="left: 330px; top: 200px"><i style="background: #5B6472"></i>PostgreSQL, sealed under a KMS key</div>
+<div class="leg" style="left: 628px; top: 200px"><i style="background: #0E7C74"></i>TEE memory only, never stored</div>
+<div class="leg" style="left: 896px; top: 200px"><i style="background: #B4510E"></i>The customer's side, never oCCAM</div>
+<div class="leg" style="left: 1176px; top: 200px"><i style="background: #161B26"></i>The silicon, never exported</div>
+<div class="leg" style="left: 1414px; top: 200px"><i style="background: #8A919C"></i>Kubernetes Secrets of the operator</div>
+
+<!-- ============ 1. OKMS ============ -->
+<div class="sec" style="left: 64px; top: 268px; width: 1712px">1 · IN THE OVHcloud KMS OF THE REGION (OKMS): THE PRIVATE HALF NEVER LEAVES IT</div>
+<div class="abs" style="left: 64px; top: 304px; width: 1712px; height: 616px; box-sizing: border-box; background: #E7EDFB; border: 2px solid #2C5BD6; border-radius: 20px"></div>
+
+<div class="col" data-col="okms-region" style="left: 88px; top: 328px; width: 552px; height: 568px; border-top-color: #2C5BD6">
+<div class="colh" style="color: #2C5BD6">REGIONAL KEYS, SHARED BY EVERY TENANT</div><div class="colsub">one set per region, created at the first start</div>
+<div class="row"><div class="kn"><code class="key">REGION_&lt;region&gt;_ROOT_PKI</code><span class="tag">EC P-256</span></div><span class="by">enrollment-svc · created by api-gw or enrollment-svc</span><span class="what">The regional PKI root, self-signed, 3650 days: signs every tenant CA. The anchor a Relying Party pins and the ingress checks agent certificates against. Rotated to <code class="key">REGION_&lt;region&gt;_E&lt;n&gt;_ROOT_PKI</code> (S-ROOTROT, built).</span></div>
+<div class="row"><div class="kn"><code class="key">REGION_&lt;region&gt;_JWT_SIGN</code><span class="tag">EC P-256</span></div><span class="by">api-gw</span><span class="what">Signs Attestation Results in okms mode (the api-gw pods) and is accepted as a machine credential; in tee mode only the second job.</span></div>
+<div class="row"><div class="kn"><code class="key">REGION_&lt;region&gt;_AGENT_SIGN</code><span class="tag">EC P-256</span></div><span class="by">the deploy script, 2_DEPLOY_OCCAM.sh</span><span class="what">Signs the agent package's checksums; the installer pins the SHA-256 of its public half. No service uses it.</span></div>
+<div class="row"><div class="kn"><code class="key">REGION_&lt;region&gt;_PCK_ENC</code><span class="tag">AES-256</span></div><span class="by">verifier-svc</span><span class="what">Wraps the data key of each cached VCEK entry (envelope: OKMS only ever sees 32 bytes).</span></div>
+<div class="row"><div class="kn"><code class="key">REGION_&lt;region&gt;_RIM_ENC</code><span class="tag">AES-256</span></div><span class="by">created by api-gw</span><span class="what">Created and reserved; read by nothing.</span></div>
+<div class="colfoot">Legacy name of the root, before 2026-09-22: <code class="lit">R_&lt;region&gt;_ROOT_PKI</code>, still resolved where it is the only one.</div>
+</div>
+
+<div class="col" data-col="okms-tenant" style="left: 656px; top: 328px; width: 552px; height: 568px; border-top-color: #1E429F">
+<div class="colh" style="color: #1E429F">TENANT KEYS, ONE SET PER TENANT</div><div class="colsub">created with the tenant, <code class="lit">POST /api/v1/tenants</code>, in the tenant's region</div>
+<div class="row"><div class="kn"><code class="key">T_&lt;region&gt;_&lt;tid8&gt;_PKI</code><span class="tag">EC P-256</span></div><span class="by">enrollment-svc</span><span class="what">The tenant CA of epoch 1, 1825 days, signed by the regional root: signs the tenant's agent mTLS certificates.</span></div>
+<div class="row"><div class="kn"><code class="key">T_&lt;region&gt;_&lt;tid8&gt;_E&lt;n&gt;_PKI</code><span class="tag">EC P-256</span></div><span class="by">enrollment-svc, on POST /api/v1/pki/rotate</span><span class="what">The tenant CA of epoch n from 2: a rotation creates the next epoch's key, never new material under an old name.</span></div>
+<div class="row"><div class="kn"><code class="key">T_&lt;region&gt;_&lt;tid8&gt;_ENC</code><span class="tag">AES-256</span></div><span class="by">api-gw · policy-engine · enrollment-svc · audit-svc</span><span class="what">Seals whitelists, stored secrets and held shares, enclave measurements; wraps the tenant's audit data key.</span></div>
+<div class="row"><div class="kn"><code class="key">T_&lt;region&gt;_&lt;tid8&gt;_HMAC</code><span class="tag">oct 256</span></div><span class="by">audit-svc</span><span class="what">Wraps the audit chain key; audit-svc computes the HMAC-SHA256 chain of the tenant's audit log itself.</span></div>
+<div class="row"><div class="kn"><code class="key">T_&lt;region&gt;_&lt;tid8&gt;_WLMAC</code><span class="tag">oct 256</span></div><span class="by">api-gw writes · enrollment-svc verifies</span><span class="what">Wraps the gate-1 whitelist MAC key: a measurement written into PostgreSQL by hand does not enrol.</span></div>
+<div class="colfoot">Read only, for rows sealed before 2026-09-22: <code class="lit">T_&lt;tid8&gt;_ENC</code>, <code class="lit">T_&lt;tid8&gt;_HMAC</code>, <code class="lit">T_&lt;tid8&gt;_WLMAC</code>.</div>
+</div>
+
+<div class="col" data-col="okms-system" style="left: 1224px; top: 328px; width: 528px; height: 276px; border-top-color: #B4510E">
+<div class="colh" style="color: #B4510E">THE REGION'S SYSTEM TENANT: NEVER DELETE</div><div class="colsub">tenant <code class="lit">00000000-0000-0000-0000-000000000001</code>, <code class="lit">__system__</code></div>
+<div class="row"><div class="kn"><code class="key">T_&lt;region&gt;_00000000_ENC</code><span class="tag">AES-256</span></div><div class="kn" style="margin-top: 4px"><code class="key">T_&lt;region&gt;_00000000_HMAC</code><span class="tag">oct 256</span></div><span class="by">created by api-gw at start · audit-svc</span><span class="what">Seal and chain the audit entries that concern no tenant: an administrator's session, the air-gap switch, a regional key rotated or deleted. The <code class="lit">_ENC</code> key also wraps a purged tenant's archived audit keys, so its history stays readable. An audited action writes its entry first, so without these two keys those actions stop (503 OCCAM_ERR_016). Two keys, not four: nothing enrols under it.</span></div>
+</div>
+
+<div class="col" data-col="okms-access" style="left: 1224px; top: 620px; width: 528px; height: 276px; border-top-color: #5B6472">
+<div class="colh" style="color: #3D4656">HOW THE SERVICES USE THEM</div><div class="colsub">a key's name in, an operation out</div>
+<div class="row"><b>Over mTLS</b>, with the client certificate of Secret <code class="lit">occam-okms-mtls</code>: whoever holds it can use every key of this section.</div>
+<div class="row"><b>Sign, encrypt, decrypt</b>: OKMS performs the operation; a service holds only the key's name, built in one place, <code class="lit">KeyRef</code>.</div>
+<div class="row"><b>The registry</b> <code class="lit">kms_keys</code> in PostgreSQL: one row per key, its name, OKMS id, type (EC or oct), scope (region or tenant). No material. No key is rotated in place (audit H6).</div>
+</div>
+
+<!-- ============ 2. PKI ============ -->
+<div class="sec" style="left: 64px; top: 952px; width: 1712px">2 · CERTIFICATES: WHO CERTIFIES WHOM</div>
+<div class="card" style="left: 64px; top: 992px; width: 352px; height: 132px; border-top: 4px solid #2C5BD6"><span class="k" style="color: #2C5BD6">REGIONAL ROOT CA</span><span class="n">One per region</span><code class="key">REGION_&lt;region&gt;_ROOT_PKI</code><br>self-signed, 3650 days; pinned by the Relying Party and by Traefik</div>
+<div class="card" style="left: 464px; top: 992px; width: 392px; height: 132px; border-top: 4px solid #1E429F"><span class="k" style="color: #1E429F">TENANT CA, ONE PER EPOCH</span><span class="n">One per tenant</span><code class="key">T_&lt;region&gt;_&lt;tid8&gt;_PKI</code>, then <code class="key">_E&lt;n&gt;_PKI</code><br>1825 days; a rotation issues the next epoch's CA</div>
+<div class="card" style="left: 904px; top: 992px; width: 372px; height: 132px; border-top: 4px solid #0E7C74"><span class="k" style="color: #0E7C74">AGENT mTLS CERTIFICATE</span><span class="n">One per enrolled enclave</span>CN the node id, its key born in the agent; 4 hours by default, renewed in place in its last 30 minutes</div>
+<svg width="48" height="8" viewBox="0 0 48 8" style="position: absolute; left: 416px; top: 1054px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah1" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 2 4 L 42 4" marker-end="url(#ah1)"></path></svg>
+<svg width="48" height="8" viewBox="0 0 48 8" style="position: absolute; left: 856px; top: 1054px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah2" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 2 4 L 42 4" marker-end="url(#ah2)"></path></svg>
+<div class="pill" style="left: 418px; top: 1030px; width: 44px">signs</div>
+<div class="pill" style="left: 858px; top: 1030px; width: 44px">signs</div>
+<div class="card" style="left: 1312px; top: 992px; width: 464px; height: 132px; border-top: 4px solid #8A919C"><span class="k" style="color: #5B6472">INTERNAL TLS, OPERATOR INFRASTRUCTURE</span><span class="n">Internal CA, minted by Helm</span>its key exists only in the render that signs one server certificate per service and the ingress's client certificate <code class="lit">occam-ingress-proxy</code></div>
+
+<!-- ============ 3. NOT IN THE KMS ============ -->
+<div class="sec" style="left: 64px; top: 1156px; width: 1712px">3 · KEYS THAT ARE NOT IN THE KMS</div>
+
+<div class="col" data-col="tee-ram" style="left: 64px; top: 1196px; width: 556px; height: 750px; border-top-color: #0E7C74">
+<div class="colh" style="color: #0E7C74">BORN IN TEE MEMORY, NEVER STORED</div><div class="colsub">generated inside an encrypted guest; gone at its reboot</div>
+<div class="row"><div class="kn"><b>result-signing key</b><span class="tag">EC P-256</span></div><span class="by t">api-gw in each decision-plane guest, tee mode · one per guest and per boot</span><span class="what">Signs every Attestation Result and every release receipt. The <code class="lit">REPORT_DATA</code> of the guest's SEV-SNP report commits to it (<code class="lit">result_signer_binding</code>), published at <code class="lit">/.well-known/signer-evidence</code>.</span></div>
+<div class="row"><div class="kn"><b>agent mTLS key</b><span class="tag">EC P-256</span></div><span class="by t">the oCCAM agent in the cVM, at enrolment</span><span class="what">Its CSR comes back as the agent's certificate from the tenant CA; authenticates every agent call. Kept in memory, zeroised when replaced.</span></div>
+<div class="row"><div class="kn"><b>agent encryption key</b><span class="tag">P-256 ECDH</span></div><span class="by t">the oCCAM agent in the cVM, at enrolment</span><span class="what">Committed in every quote. Every released secret and share is wrapped to it when the agent registered no X-Wing key: <code class="lit">secret_wrap</code> v1, ECIES with an ephemeral P-256 key per release, HKDF-SHA256, AES-256-GCM, so no secret crosses the network in the clear.</span></div>
+<div class="row"><div class="kn"><b>agent X-Wing key</b><span class="tag">X-Wing</span></div><span class="by t">the oCCAM agent in the cVM, at enrolment (lot PQ-2)</span><span class="what">Hybrid post-quantum: ML-KEM-768 + X25519, registered beside the P-256 key (enrolment binding v3). Every released secret and share is then wrapped to it with <code class="lit">secret_wrap</code> v2: HPKE X-Wing single-shot, HKDF-SHA256, AES-256-GCM, never v1. Deployed on 2026-10-24.</span></div>
+<div class="row"><div class="kn"><b>inference gateway HPKE key</b><span class="tag">X-Wing</span></div><span class="by t">the inference gateway in the attested cVM or TD (lot PQ-1)</span><span class="what">Every prompt and answer, end to end: HPKE X-Wing (ML-KEM-768 + X25519), HKDF-SHA256, AES-256-GCM (OHTTP framing). Current 24 hours, published as an OHTTP key configuration, each bound to an EAT (<code class="lit">ci_key_nonce</code>). Observed once, in the B300 TD on 2026-10-25 (an observation build); in no measured image yet.</span></div>
+<div class="row"><div class="kn"><b>whole disk and secret keys, at boot</b><span class="tag">in the cVM</span></div><span class="by t">the agent, after a passing result</span><span class="what">The keys of section 3's middle column are whole here once released; a 2-of-2 key is combined here from its two shares; a <code class="lit">customer</code> image's keys come whole from the customer's releaser; an <code class="lit">okms</code> image's would come from the customer's OKMS (built, not deployed).</span></div>
+<div class="colfoot">The host and the operator see this memory encrypted only (section 4).</div>
+</div>
+
+<div class="col" data-col="sealed" style="left: 636px; top: 1196px; width: 556px; height: 750px; border-top-color: #5B6472">
+<div class="colh" style="color: #3D4656">SEALED IN POSTGRESQL, UNDER A KMS KEY</div><div class="colsub">stored only as ciphertext; the KMS key that opens each is named</div>
+<div class="row"><div class="kn"><span><b>K_root</b>, <b>K_data</b> <code class="lit">&lt;id&gt;-root</code>, <code class="lit">&lt;id&gt;-data</code></span><span class="tag enc">under ENC</span></div><span class="what">64 random bytes each, made by <code class="lit">occam-image build</code>: open the cVM's LUKS2 root and /data at boot. Whole, or split 2-of-2.</span></div>
+<div class="row"><div class="kn"><span><b>application secrets</b> <code class="lit">&lt;id&gt;-NAME</code></span><span class="tag enc">under ENC</span></div><span class="what">Written under /run/occam/secrets for the application.</span></div>
+<div class="row"><div class="kn"><span><b>weights key</b> <code class="lit">&lt;id&gt;-weights</code></span><span class="tag enc">under ENC</span></div><span class="what">Opens an AI model's volume; released only on a result whose GPUs were verified (release condition 13).</span></div>
+<div class="row"><div class="kn"><span><b>held shares</b>, split mode</span><span class="tag enc">under ENC</span></div><span class="what">oCCAM's half of a 2-of-2 key (a cVM's, a disk-bound node's); alone it opens nothing.</span></div>
+<div class="row"><div class="kn"><span><b>audit data key</b> <code class="lit">audit_data_keys</code></span><span class="tag enc">under ENC</span></div><span class="what">AES-256-GCM, per tenant and epoch: seals each audit entry's details.</span></div>
+<div class="row"><div class="kn"><span><b>audit chain key</b> <code class="lit">audit_chain_keys</code></span><span class="tag enc">under HMAC</span></div><span class="what">The HMAC-SHA256 key of the tenant's audit chain.</span></div>
+<div class="row"><div class="kn"><span><b>whitelist MAC key</b> <code class="lit">whitelist_mac_keys</code></span><span class="tag enc">under WLMAC</span></div><span class="what">The HMAC-SHA256 key of gate 1, over every whitelist row.</span></div>
+<div class="row"><div class="kn"><span><b>VCEK cache data key</b> <code class="lit">pck_cache</code></span><span class="tag enc">under PCK_ENC</span></div><span class="what">One per cached entry, AES-256-GCM.</span></div>
+<div class="colfoot">Whole mode: the operator can unseal a key through the KMS, so a whole store must acknowledge it. Split mode: only the cVM ever holds it whole. Customer and okms modes: nothing stored here.</div>
+</div>
+
+<div class="col" data-col="customer" style="left: 1208px; top: 1196px; width: 568px; height: 750px; border-top-color: #B4510E">
+<div class="colh" style="color: #B4510E">ON THE CUSTOMER'S SIDE</div><div class="colsub">never held by oCCAM</div>
+<div class="row"><div class="kn"><span><b>tenant signing key</b> <code class="lit">tenant.pem</code></span><span class="tag">ECDSA P-256</span></div><span class="by o">the customer's machine</span><span class="what">Signs the tenant's whitelist set (gate 2), its policy set and its enrolment credentials, each under its own domain tag. oCCAM stores only its public half, at the end of the <code class="lit">whitelist_keys</code> chain. The one key the operator must not be able to use.</span></div>
+<div class="row"><div class="kn"><span><b>enrolment credential</b> <code class="lit">occam-ec1.&hellip;</code></span><span class="tag">ECDSA P-256</span></div><span class="by o">issued by the customer · on the cVM's credential drive</span><span class="what">Admits an enrolment into the tenant: the agent signs the credential id and the enrolment binding with it, within the measurements, node count and expiry the tenant set. oCCAM stores its public key.</span></div>
+<div class="row"><div class="kn"><span><b>kept shares</b> <code class="lit">root.kept</code>, <code class="lit">data.kept</code></span><span class="tag">2-of-2</span></div><span class="by o">the customer's share releaser</span><span class="what">The customer's half of a split key, served only to an attested cVM, wrapped to its encryption key. Neither share alone opens a disk.</span></div>
+<div class="row"><div class="kn"><span><b>whole keys</b> <code class="lit">keys/&lt;k&gt;.kept</code>, customer mode</span><span class="tag">whole</span></div><span class="by o">the customer's releaser alone, <code class="lit">--customer-keys</code></span><span class="what">A <code class="lit">customer</code> image's disk keys and application secrets, never stored by oCCAM, served whole only to a cVM of the image whose result the releaser verified itself. Observed on 2026-11-01 on the reference host.</span></div>
+<div class="row"><div class="kn"><span><b>the image's OKMS key</b>, okms mode</span><span class="flag built" style="margin: 0">BUILT, NOT DEPLOYED</span></div><span class="by o">created by the customer in its own OKMS domain, one per image</span><span class="what">Encrypts an <code class="lit">okms</code> image's disk keys and application secrets at build; decrypts them only for an attested cVM of that image (section 8). A key of the customer's domain, not of oCCAM's; the OKMS operator sees the values it encrypts and decrypts, as with any KMS.</span></div>
+<div class="colfoot">oCCAM stores public halves and its own share only; a lost kept share or customer key means rebuilding the image.</div>
+</div>
+
+<!-- ============ 4. THE SILICON ============ -->
+<div class="sec" style="left: 64px; top: 1978px; width: 1712px">4 · IN THE SILICON: MEMORY KEYS AND EVIDENCE KEYS, NEVER READ BY SOFTWARE</div>
+<div class="abs" style="left: 64px; top: 2014px; width: 1712px; height: 388px; box-sizing: border-box; background: #161B26; border-radius: 16px"></div>
+
+<div class="panel-label" style="left: 96px; top: 2038px; width: 560px">AMD SEV-SNP · ONE VEK PER GUEST, SELECTED BY ITS ASID</div>
+<div class="slot" style="left: 96px; top: 2066px; width: 210px"><span>ASID <b>n</b> &rarr; VEK of a cVM</span></div>
+<div class="slot" style="left: 318px; top: 2066px; width: 210px"><span>ASID <b>m</b> &rarr; VEK of guest 0</span></div>
+<div class="slot slot-faint" style="left: 540px; top: 2066px; width: 120px"><span>ASID 1 &hellip; 1006</span></div>
+<div class="panel-text" style="left: 96px; top: 2126px; width: 564px">At guest creation the AMD Secure Processor generates the guest's VM encryption key (VEK); at activation it installs it in the memory controller's key slot of the guest's ASID, and the ASID of every memory access selects its key. The reference host has 1006 SEV-SNP ASIDs.</div>
+<div class="panel-text" style="left: 96px; top: 2238px; width: 564px"><b>Evidence:</b> the VCEK (ECDSA P-384), derived from chip-unique secrets and the TCB version, signs each report. Chain VCEK &rarr; ASK &rarr; ARK; the verifier pins the ARK of Milan, Genoa and Turin.</div>
+
+<div style="position: absolute; left: 688px; top: 2038px; width: 1px; height: 284px; background: #3D4656"></div>
+
+<div class="panel-label" style="left: 716px; top: 2038px; width: 480px">INTEL TDX · ONE KEY PER TD'S PRIVATE KEYID</div>
+<div class="slot" style="left: 716px; top: 2066px; width: 240px"><span>HKID <b>n</b> &rarr; key of a TD</span></div>
+<div class="panel-text" style="left: 716px; top: 2126px; width: 472px">The TDX module has the CPU program a CPU-generated, ephemeral key for each TD's private KeyID (HKID) into TME-MK. Only the TDX module and the TD use a private KeyID.</div>
+<div class="panel-text" style="left: 716px; top: 2238px; width: 472px"><b>Evidence:</b> the TD quoting enclave's key signs each TD quote and the PCK certifies that enclave, chained to the Intel SGX Root CA, which the verifier pins.</div>
+
+<div style="position: absolute; left: 1216px; top: 2038px; width: 1px; height: 284px; background: #3D4656"></div>
+
+<div class="panel-label" style="left: 1244px; top: 2038px; width: 500px">NVIDIA HGX B300 · CC MODE ON EACH GPU</div>
+<div class="slot" style="left: 1244px; top: 2066px; width: 248px"><span>8 &times; B300 &rarr; one cVM, CC on</span></div>
+<div class="panel-text" style="left: 1244px; top: 2126px; width: 500px">In NVIDIA's multi-GPU passthrough CC mode, up to eight GPUs go to one cVM, with encrypted NVLink between them and bounce buffers to the CPU. The mode is set on the host; oCCAM does not yet check it in a policy.</div>
+<div class="panel-text" style="left: 1244px; top: 2238px; width: 500px"><b>Evidence:</b> each GPU signs its SPDM evidence with its attestation key (AK), born at each boot and certified by its identity key (IK), fused at manufacture; chain to the NVIDIA Device Identity CA, pinned by route B. Eight B300 verified by NRAS (route A, 2026-10-22) and route B (2026-10-23), on a host no longer available.</div>
+
+<div class="panel-text" id="sources" style="left: 96px; top: 2350px; width: 1648px; font-size: 12px; line-height: 16px; color: #8A919C"><b style="color: #D9DEE7">Sources:</b> AMD, SEV Secure Nested Paging Firmware ABI Specification, publication 56860 rev. 1.58; Intel, Intel Trust Domain Extensions white paper (June 2025); NVIDIA, Deployment Guide for Confidential Computing, DU-12302-001 v7.1.</div>
+
+<!-- ============ 5. KUBERNETES SECRETS ============ -->
+<div class="sec" style="left: 64px; top: 2434px; width: 1712px">5 · OPERATOR INFRASTRUCTURE, KUBERNETES SECRETS: NONE IS WHAT A RELYING PARTY TRUSTS</div>
+<div class="card" style="left: 64px; top: 2474px; width: 330px; height: 128px; border-top: 4px solid #8A919C"><code class="key">occam-internal-tls</code><br>The internal CA's certificate and one server certificate and key per service, for service-to-service TLS.</div>
+<div class="card" style="left: 409px; top: 2474px; width: 330px; height: 128px; border-top: 4px solid #8A919C"><code class="key">occam-ingress-proxy-tls</code><br>the ingress's client certificate (Traefik), CN <code class="lit">occam-ingress-proxy</code>: api-gw believes agent headers only from it, and a client certificate only on <code class="lit">ssl-client-verify: SUCCESS</code>.</div>
+<div class="card" style="left: 754px; top: 2474px; width: 330px; height: 128px; border-top: 4px solid #8A919C"><code class="key">occam-internal-auth</code><br><code class="lit">OCCAM_INTERNAL_TOKEN</code>, one per service since S-DBROLES (<code class="key">-&lt;service&gt;</code>), callees holding its SHA-256.</div>
+<div class="card" style="left: 1099px; top: 2474px; width: 330px; height: 128px; border-top: 4px solid #8A919C"><code class="key">occam-okms-mtls</code><br>The OKMS client certificate: whoever holds it can use every key of section 1.</div>
+<div class="card" style="left: 1444px; top: 2474px; width: 332px; height: 128px; border-top: 4px solid #8A919C"><b style="color: #12161F">Keycloak realm keys</b><br>RS256, in Keycloak's own schema behind its own database role: sign the dashboard's and API clients' access tokens.</div>
+<div class="abs" style="left: 64px; top: 2614px; width: 1712px; font-size: 13px; line-height: 19px; color: #3D4656">Root on the host reads every Secret above; copies of the internal certificates, the token and the OKMS certificate are on the decision-plane guests' credentials disk. What a Relying Party trusts is the result key born in the guest, the tenant's signature and the vendors' roots. Secret <code class="lit">occam-tenant-purge-keycloak</code> (api-gw pods only): the purge client's secret, which may view, change and delete the members of the group <code class="lit">occam-customer-users</code> (customer persons, customer clients' service accounts) and nothing else.</div>
+
+<!-- ============ 6. OFFLINE OR ON THE HOST ============ -->
+<div class="sec" style="left: 64px; top: 2690px; width: 1712px">6 · OUTSIDE THE KMS AND THE CLUSTER'S SECRETS: OFFLINE, ON THE HOST, IN KEYCLOAK</div>
+<div class="card" style="left: 64px; top: 2730px; width: 560px; height: 140px; border-top: 4px solid #B4510E"><b style="color: #12161F">release key</b> <span class="tag">ECDSA P-256</span><br>Offline, never on a host of the service; its public half is <code class="lit">docs/release-statements/release-key.pub.pem</code>. Signs the release statements naming each decision-plane measurement and the release log's tree heads (published since 2026-11-01); a releaser given <code class="lit">--release-key</code> and <code class="lit">--release-log</code> accepts what they name.</div>
+<div class="card" style="left: 640px; top: 2730px; width: 560px; height: 140px; border-top: 4px solid #8A919C"><b style="color: #12161F">K3s Secrets encryption key</b> <span class="tag">secretbox</span><br><code class="lit">encryption-config.json</code> in K3s's server directory on the control-plane host (<code class="lit">9_K3S_HARDENING.sh</code>, since 2026-10-25): every Secret of section 5 is stored encrypted at rest under it; root on the host reads it, and it is in no backup.</div>
+<div class="card" style="left: 1216px; top: 2730px; width: 560px; height: 140px; border-top: 4px solid #8A919C"><b style="color: #12161F">administrators' TOTP secrets</b> <span class="tag">TOTP</span><br>In Keycloak's realm, one per administrator: since 2026-10-29 an administrator's dashboard sign-in asks for a one-time code after the password (observed on 2026-10-31).</div>
+
+<!-- ============ 7. KEY CUSTODY PER ENCLAVE ============ -->
+<div class="sec" style="left: 64px; top: 2926px; width: 1712px">7 &middot; WHO HOLDS AN ENCLAVE'S KEYS: ITS KEY CUSTODY, SHOWN PER ENCLAVE, DERIVED, NOT ATTESTED</div>
+<div class="card" style="left: 64px; top: 2966px; width: 416px; height: 156px; border-top: 4px solid #0E7C74"><span class="k" style="color: #0E7C74">CUSTOMER</span><span class="n">oCCAM stores nothing</span>The policy is declared in the customer key mode and no secret is stored under it: the customer's releaser holds every key, whole, and hands it to the attested cVM.</div>
+<div class="card" style="left: 496px; top: 2966px; width: 416px; height: 156px; border-top: 4px solid #2C5BD6"><span class="k" style="color: #2C5BD6">SPLIT (2-OF-2)</span><span class="n">oCCAM holds one share</span>Every secret stored under the policy is a share: oCCAM releases its half, the customer's releaser the other, and nothing oCCAM holds opens a key alone.</div>
+<div class="card" style="left: 928px; top: 2966px; width: 416px; height: 156px; border-top: 4px solid #B4510E"><span class="k" style="color: #B4510E">WHOLE</span><span class="n">readable by the operator</span>At least one whole secret is stored under the policy (a mix of whole secrets and shares is whole): sealed under the tenant's KMS key, which the operator can use. Stored only acknowledged.</div>
+<div class="card" style="left: 1360px; top: 2966px; width: 416px; height: 156px; border-top: 4px solid #8A919C"><span class="k" style="color: #5B6472">NONE</span><span class="n">nothing stored</span>No secret is stored under the policy, or no policy is known for the enclave: there is no key for oCCAM to release to it.</div>
+<div class="abs" style="left: 64px; top: 3138px; width: 1712px; font-size: 13px; line-height: 19px; color: #3D4656">The rule, in this order: a whole secret stored gives <code class="lit">whole</code>, else a share gives <code class="lit">split</code>, else a policy declared customer gives <code class="lit">customer</code>, else <code class="lit">none</code>; what is stored comes before what is declared. The policy read is the one attached to the enclave, else the one that decided its last attestation. Shown as <code class="lit">key_custody</code> by <code class="lit">GET /api/v1/enclaves</code>, the dashboard's Keys column and card, the SDK and Terraform's <code class="lit">occam_enclaves</code>: a label for a person, read by no decision and in no signed result (api-gw <code class="lit">rest::key_custody</code>; deployed on 2026-11-01, not yet observed).</div>
+
+<!-- ============ 8. HOW A KEY TRAVELS TODAY ============ -->
+<div class="sec" style="left: 64px; top: 3226px; width: 1712px">8 &middot; HOW A KEY TRAVELS TODAY: FROM WHERE IT IS KEPT TO THE cVM THAT OPENS ITS DISKS</div>
+<div class="abs" style="left: 64px; top: 3260px; width: 1712px; font-size: 14px; line-height: 21px; color: #3D4656">A cVM&rsquo;s disk keys <code class="lit">&lt;id&gt;-root</code>, <code class="lit">&lt;id&gt;-data</code>, its application secrets <code class="lit">&lt;id&gt;-NAME</code> and a GPU image&rsquo;s <code class="lit">&lt;id&gt;-weights</code> travel the same way, in each key mode an image is built in (the fourth, okms, dashed: built, not in service). Marked on each card: <span class="flag clear">IN THE CLEAR</span> where a key or a share exists unencrypted outside the cVM, <span class="flag op">OPERATOR CAN DECRYPT</span> where the operator&rsquo;s access reaches it, and in green what stays out of the operator&rsquo;s reach.</div>
+<div class="lane" style="left: 64px; top: 3316px; width: 330px; height: 1276px; background: #F2F3F5; border: none"></div>
+<div class="laneh" style="left: 72px; top: 3324px; width: 314px; height: 52px; border-top-color: #5B6472"><span class="colh" style="color: #5B6472">POSTGRESQL</span><div class="colsub">sealed under a KMS key</div></div>
+<div class="lane" style="left: 409px; top: 3316px; width: 330px; height: 1276px; background: #EEF2FC; border: none"></div>
+<div class="laneh" style="left: 417px; top: 3324px; width: 314px; height: 52px; border-top-color: #2C5BD6"><span class="colh" style="color: #2C5BD6">OVHcloud KMS OF THE REGION</span><div class="colsub">OKMS: performs the operation</div></div>
+<div class="lane" style="left: 754px; top: 3316px; width: 330px; height: 1276px; background: #E8F4F2; border: none"></div>
+<div class="laneh" style="left: 762px; top: 3324px; width: 314px; height: 52px; border-top-color: #0E7C74"><span class="colh" style="color: #0E7C74">TEE MEMORY, DECISION PLANE</span><div class="colsub">SEV-SNP guest, api-gw in tee mode</div></div>
+<div class="lane" style="left: 1099px; top: 3316px; width: 330px; height: 1276px; background: #E8F4F2; border: none"></div>
+<div class="laneh" style="left: 1107px; top: 3324px; width: 314px; height: 52px; border-top-color: #0E7C74"><span class="colh" style="color: #0E7C74">TEE MEMORY, THE cVM</span><div class="colsub">SEV-SNP guest or Intel TDX TD</div></div>
+<div class="lane" style="left: 1444px; top: 3316px; width: 332px; height: 1276px; background: #FBF1EA; border: none"></div>
+<div class="laneh" style="left: 1452px; top: 3324px; width: 316px; height: 52px; border-top-color: #B4510E"><span class="colh" style="color: #B4510E">THE CUSTOMER&rsquo;S SIDE</span><div class="colsub">the customer&rsquo;s releaser, never oCCAM</div></div>
+<div class="rowlab" style="left: 64px; top: 3392px; width: 1712px"><b>WHOLE</b><span><code class="lit">--key-mode whole</code>: oCCAM stores each key whole, sealed; stored only with <code class="lit">acknowledge_operator_access</code></span></div>
+<div class="tcard" style="left: 76px; top: 3432px; width: 306px; height: 156px; border-top: 4px solid #5B6472"><span class="who" style="color: #5B6472">SEALED VALUE</span><b>Each key or secret, whole</b>, a row of <code class="lit">released_secrets</code>, encrypted by OKMS under the tenant key <code class="key">T_&lt;region&gt;_&lt;tid8&gt;_ENC</code> when it was stored (<code class="lit">tenant_crypto::seal</code>).</div>
+<div class="tcard" style="left: 421px; top: 3608px; width: 306px; height: 160px; border-top: 4px solid #2C5BD6"><span class="who" style="color: #2C5BD6">THE TENANT KEY</span><code class="key">T_&lt;region&gt;_&lt;tid8&gt;_ENC</code> decrypts: <code class="lit">POST /v1/servicekey/{id}/decrypt</code>. OKMS asks no attestation: it serves whoever presents the client certificate of Secret <code class="lit">occam-okms-mtls</code>, held on the control-plane host.<br><span class="flag op">OPERATOR CAN DECRYPT</span></div>
+<div class="tcard" style="left: 766px; top: 3432px; width: 306px; height: 336px; border-top: 4px solid #0E7C74"><span class="who" style="color: #0E7C74">api-gw, ON A RELEASE</span><b>Checks the cVM&rsquo;s Attestation Result first</b>: signed by this decision plane, not expired, its tenant, <code class="lit">pass</code> under the policy the secret names, not revoked, the thirteen release conditions. <span class="step">1</span>reads the sealed value, <span class="step">2</span>has OKMS open it, <span class="step">3</span>holds the value for the release, <span class="step">4</span>wraps it to the key the result names: <code class="lit">secret_wrap</code> v2, HPKE X-Wing, when the agent registered an X-Wing key, else v1, ECIES P-256; and signs a release receipt.<br><span class="flag clear">IN THE CLEAR</span></div>
+<div class="tcard" style="left: 1111px; top: 3432px; width: 306px; height: 336px; border-top: 4px solid #0E7C74"><span class="who" style="color: #0E7C74">THE oCCAM AGENT, IN THE INITRAMFS</span><b>Presents its own result</b> (<code class="lit">--claim-once</code>) and receives the value wrapped. Unwraps it with its <b>X-Wing key</b> (or its P-256 key), which its SEV-SNP report or TD quote committed to, so no other machine can unwrap it. Checks each key against the commitment measured into the image, then <code class="lit">/init</code> opens the LUKS2 root and <code class="lit">/data</code> with <code class="lit">cryptsetup</code>.</div>
+<div class="tcard faint" style="left: 1456px; top: 3432px; width: 308px; height: 96px; border-top: 4px solid #B4510E"><span class="who" style="color: #B4510E">NOTHING</span>The customer holds no key of the image in this mode.</div>
+<svg width="384" height="8" viewBox="0 0 384 8" style="position: absolute; left: 382px; top: 3484px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah10" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 2 4 L 378 4" marker-end="url(#ah10)"></path></svg>
+<div class="spill" style="left: 563px; top: 3460px">1</div>
+<div class="pill" style="left: 594px; top: 3462px; width: 84px">ciphertext</div>
+<svg width="39" height="8" viewBox="0 0 39 8" style="position: absolute; left: 727px; top: 3664px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah11" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 37 4 L 6 4" marker-end="url(#ah11)"></path></svg>
+<div class="spill" style="left: 735px; top: 3640px">2</div>
+<svg width="39" height="8" viewBox="0 0 39 8" style="position: absolute; left: 727px; top: 3728px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah12" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 2 4 L 33 4" marker-end="url(#ah12)"></path></svg>
+<div class="spill" style="left: 735px; top: 3704px">3</div>
+<svg width="39" height="8" viewBox="0 0 39 8" style="position: absolute; left: 1072px; top: 3578px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah13" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 2 4 L 33 4" marker-end="url(#ah13)"></path></svg>
+<div class="spill" style="left: 1080px; top: 3554px">4</div>
+<div class="rowlab" style="left: 64px; top: 3792px; width: 1712px"><b>SPLIT, 2-OF-2</b><span><code class="lit">--key-mode split</code>: each key is two shares; neither alone opens a disk</span></div>
+<div class="tcard" style="left: 76px; top: 3832px; width: 306px; height: 196px; border-top: 4px solid #5B6472"><span class="who" style="color: #5B6472">oCCAM&rsquo;S SHARE</span><b>One share of each key</b> (<code class="lit">is_share</code> true), sealed under <code class="key">T_&lt;region&gt;_&lt;tid8&gt;_ENC</code> as above.</div>
+<div class="tcard" style="left: 421px; top: 3832px; width: 306px; height: 196px; border-top: 4px solid #2C5BD6"><span class="who" style="color: #2C5BD6">THE SAME DECRYPT</span><span class="step">2</span><span class="step">3</span>as above: it opens oCCAM&rsquo;s share, which alone opens nothing.<br><span class="flag op">OPERATOR CAN DECRYPT</span><span class="flag safe">A SHARE ONLY</span></div>
+<div class="tcard" style="left: 766px; top: 3832px; width: 306px; height: 196px; border-top: 4px solid #0E7C74"><span class="who" style="color: #0E7C74">api-gw, ON A RELEASE</span>The same checks; oCCAM&rsquo;s <b>share</b> is in the clear here for the release and leaves <span class="step">4</span>wrapped. The whole key never passes here.<br><span class="flag clear">IN THE CLEAR: A SHARE</span></div>
+<div class="tcard" style="left: 1111px; top: 3832px; width: 306px; height: 196px; border-top: 4px solid #0E7C74"><span class="who" style="color: #0E7C74">THE oCCAM AGENT</span>Unwraps both shares and <b>combines</b> them, 2-of-2 XOR (<code class="lit">secret_split::combine</code>): the whole key exists here only.<br><span class="flag safe">WHOLE KEY ONLY HERE</span></div>
+<div class="tcard" style="left: 1456px; top: 3832px; width: 308px; height: 196px; border-top: 4px solid #B4510E"><span class="who" style="color: #B4510E">THE SHARE RELEASER</span>Keeps the other share, <code class="lit">root.kept</code>, <code class="lit">data.kept</code>. Verifies the result itself (<code class="lit">--signer-evidence</code>: the decision plane&rsquo;s key to AMD&rsquo;s root and a measurement you pinned; its own nonce), then serves <span class="step">5</span>its share wrapped to the same agent key.<br><span class="flag clear">IN THE CLEAR: A SHARE</span></div>
+<svg width="39" height="8" viewBox="0 0 39 8" style="position: absolute; left: 1072px; top: 3908px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah14" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 2 4 L 33 4" marker-end="url(#ah14)"></path></svg>
+<div class="spill" style="left: 1080px; top: 3884px">4</div>
+<svg width="39" height="8" viewBox="0 0 39 8" style="position: absolute; left: 1417px; top: 3968px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah15" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 37 4 L 6 4" marker-end="url(#ah15)"></path></svg>
+<div class="spill" style="left: 1425px; top: 3944px">5</div>
+<div class="rowlab" style="left: 64px; top: 4052px; width: 1712px"><b>CUSTOMER</b><span><code class="lit">--key-mode customer</code>: oCCAM stores nothing; it attests, the customer&rsquo;s releaser alone releases</span></div>
+<div class="tcard faint" style="left: 76px; top: 4092px; width: 306px; height: 196px; border-top: 4px solid #5B6472"><span class="who" style="color: #5B6472">NOTHING STORED</span>Registering the image stores no secret, and a policy declared <code class="lit">customer</code> refuses one.</div>
+<div class="tcard faint" style="left: 421px; top: 4092px; width: 306px; height: 196px; border-top: 4px solid #2C5BD6"><span class="who" style="color: #2C5BD6">NOT ON THE PATH</span>No key of the image is sealed under a KMS key: nothing for the operator&rsquo;s access to open.</div>
+<div class="tcard" style="left: 766px; top: 4092px; width: 306px; height: 196px; border-top: 4px solid #0E7C74"><span class="who" style="color: #0E7C74">api-gw, ATTESTS ONLY</span>Verifies the evidence and signs the cVM&rsquo;s Attestation Result. <b>No key passes here.</b><br><span class="flag safe">NO KEY</span></div>
+<div class="tcard" style="left: 1111px; top: 4092px; width: 306px; height: 196px; border-top: 4px solid #0E7C74"><span class="who" style="color: #0E7C74">THE oCCAM AGENT</span>Never asks oCCAM for a key (<code class="lit">OCCAM_SECRET_SOURCE=releaser</code>, measured): presents its result to the releaser, unwraps each whole key with its agent key.</div>
+<div class="tcard" style="left: 1456px; top: 4092px; width: 308px; height: 196px; border-top: 4px solid #B4510E"><span class="who" style="color: #B4510E">THE RELEASER, --customer-keys</span>Holds <b>each key whole</b>, <code class="lit">keys/&lt;k&gt;.kept</code>, on the customer&rsquo;s machine; the only gate: verifies the result, the tenant, the image&rsquo;s measurement, the tenant&rsquo;s policy key and its nonce, then serves <span class="step">5</span>the key wrapped.<br><span class="flag clear">IN THE CLEAR: THE CUSTOMER&rsquo;S</span></div>
+<svg width="39" height="8" viewBox="0 0 39 8" style="position: absolute; left: 1417px; top: 4208px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah16" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 37 4 L 6 4" marker-end="url(#ah16)"></path></svg>
+<div class="spill" style="left: 1425px; top: 4184px">5</div>
+<div class="rowlab built" style="left: 64px; top: 4312px; width: 1712px"><b>OKMS</b><span class="flag built">BUILT, NOT DEPLOYED</span><span><code class="lit">--key-mode okms</code>: oCCAM stores nothing; the customer&rsquo;s own OKMS key decrypts for the attested cVM. Tested against a fake OKMS only, never observed: it waits for OKMS&rsquo;s attested release</span></div>
+<div class="tcard faint" style="left: 76px; top: 4352px; width: 306px; height: 120px; border-top: 4px solid #5B6472"><span class="who" style="color: #5B6472">NOTHING STORED</span>The image&rsquo;s keys travel <b>in the image</b>, encrypted; registering it stores no secret.</div>
+<div class="tcard built" style="left: 421px; top: 4352px; width: 306px; height: 236px; border-top: 4px solid #2C5BD6"><span class="who" style="color: #2C5BD6">THE CUSTOMER&rsquo;S OKMS KEY</span><b>One per image, in the customer&rsquo;s OKMS domain</b>, not oCCAM&rsquo;s. Gives <span class="step">1</span>a nonce; on <span class="step">3</span>verifies the signed result, spends the nonce, applies the key&rsquo;s policy (this image&rsquo;s measurement), decrypts, and answers <span class="step">4</span>in HPKE X-Wing to the key the result names.<br><span class="flag op">OKMS OPERATOR SEES IT</span><span class="flag safe">NOT oCCAM&rsquo;S OPERATOR</span></div>
+<div class="tcard built" style="left: 766px; top: 4352px; width: 306px; height: 120px; border-top: 4px solid #0E7C74"><span class="who" style="color: #0E7C74">api-gw, ATTESTS ONLY</span>Signs the result <span class="step">2</span>with OKMS&rsquo;s nonce as <code class="lit">eat_nonce</code>, naming the cVM&rsquo;s X-Wing key. <b>No key passes here.</b><br><span class="flag safe">NO KEY</span></div>
+<div class="tcard built" style="left: 1111px; top: 4352px; width: 306px; height: 236px; border-top: 4px solid #0E7C74"><span class="who" style="color: #0E7C74">THE oCCAM AGENT</span>Never asks oCCAM for a key (<code class="lit">OCCAM_SECRET_SOURCE=okms</code>, measured): per blob of <code class="lit">OCCAM_OKMS_BLOBS</code>, a nonce, a result, a decrypt, over TLS to the OKMS CA pinned in the image alone (<code class="lit">OCCAM_OKMS_CA</code>). Opens the answer with its X-Wing key and <b>holds each value to its measured commitment</b> before any use.</div>
+<div class="tcard built" style="left: 1456px; top: 4352px; width: 308px; height: 236px; border-top: 4px solid #B4510E"><span class="who" style="color: #B4510E">THE BUILDER, ONCE</span>On the customer&rsquo;s machine, <code class="lit">occam-image build</code> draws <b>K_root</b>, <b>K_data</b>, takes the application secrets&rsquo; values, and has the customer&rsquo;s OKMS key encrypt each; the blobs and each value&rsquo;s commitment go into the measured image, no key kept in the clear. No releaser at boot.<br><span class="flag clear">IN THE CLEAR: AT BUILD ONLY</span></div>
+<svg width="39" height="8" viewBox="0 0 39 8" style="position: absolute; left: 1072px; top: 4408px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah17" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 37 4 L 6 4" marker-end="url(#ah17)"></path></svg>
+<div class="spill" style="left: 1080px; top: 4384px">2</div>
+<svg width="384" height="8" viewBox="0 0 384 8" style="position: absolute; left: 727px; top: 4508px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah18" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 382 4 L 6 4" marker-end="url(#ah18)"></path></svg>
+<div class="spill" style="left: 800px; top: 4484px">1</div>
+<div class="spill" style="left: 826px; top: 4484px">3</div>
+<div class="pill" style="left: 856px; top: 4486px; width: 150px">nonce · decrypt</div>
+<svg width="384" height="8" viewBox="0 0 384 8" style="position: absolute; left: 727px; top: 4560px; overflow: visible; fill: none; stroke: #475467; stroke-width: 2"><defs><marker id="ah19" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#475467" stroke="none"/></marker></defs><path d="M 2 4 L 378 4" marker-end="url(#ah19)"></path></svg>
+<div class="spill" style="left: 800px; top: 4536px">4</div>
+<div class="pill" style="left: 830px; top: 4538px; width: 176px">HPKE X-Wing answer</div>
+<div class="abs" style="left: 64px; top: 4608px; width: 1712px; height: 76px; box-sizing: border-box; background: #161B26; border-radius: 14px"></div>
+<div class="panel-label" style="left: 88px; top: 4620px; width: 640px">IN THE SILICON, UNDER THE TWO TEE LANES</div>
+<div class="panel-text" style="left: 88px; top: 4640px; width: 640px">Their memory is encrypted under a key the silicon selects, never read by software (section 4); the host and the operator see it encrypted only.</div>
+<div class="slot" style="left: 766px; top: 4624px; width: 306px"><span>ASID <b>m</b> &rarr; VEK of the guest</span></div>
+<div class="slot" style="left: 1111px; top: 4624px; width: 306px"><span>ASID <b>n</b> &rarr; VEK &middot; HKID <b>n</b> &rarr; TD key</span></div>
+<div class="panel-text" style="left: 1456px; top: 4620px; width: 308px">The report the VCEK or the TD quoting enclave signs commits to the agent&rsquo;s keys: the key every release is wrapped to.</div>
+<div class="sec" style="left: 64px; top: 4716px; width: 1712px">WHAT SIGNS THE ATTESTATION RESULT EVERY RELEASE CHECKS</div>
+<div class="card" style="left: 64px; top: 4752px; width: 848px; height: 120px; border-top: 4px solid #0E7C74"><span class="k" style="color: #0E7C74">TEE MODE, THE DEFAULT</span><span class="n">The result-signing key, born in each decision-plane guest</span>Never leaves the guest&rsquo;s memory; its SEV-SNP report commits to it, published at <code class="lit">/.well-known/signer-evidence</code>. A Relying Party, or a releaser run with <code class="lit">--signer-evidence</code>, checks that report to AMD&rsquo;s root and a measurement it pinned: the operator cannot sign a <code class="lit">pass</code> it would accept.</div>
+<div class="card" style="left: 928px; top: 4752px; width: 848px; height: 120px; border-top: 4px solid #2C5BD6"><span class="k" style="color: #2C5BD6">THE RESULT SIGNER&rsquo;S OKMS MODE, THE api-gw PODS (NOT THE KEY MODE okms)</span><span class="n"><code class="key" style="font-size: 15px">REGION_&lt;region&gt;_JWT_SIGN</code>, an OKMS key</span>Set by the chart on the api-gw pods, which run in no TEE. Whoever holds the client certificate of <code class="lit">occam-okms-mtls</code> can sign a result for evidence nobody verified: a Relying Party trusts such a result only as far as it trusts the operator.</div>
+</div>
+</body>
+</html>

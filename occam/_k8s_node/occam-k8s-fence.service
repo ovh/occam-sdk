@@ -1,0 +1,31 @@
+# The k8s-node recipe (oCCAM lot K8S-1): the node's local fence (K8S-REV-01,
+# Q-K-13). No pod outlives the oCCAM agent: when the agent stops, this unit is
+# stopped with it (BindsTo=) after k3s (Before=occam-k3s-agent.service, so
+# reversed on the way down), and its ExecStop kills every pod's cgroup. Nothing
+# waits for the Kubernetes server, which is not trusted: a cordon or a drain it
+# is asked for may be ignored, this may not. Measured with the node's root.
+#
+# Not enabled: pulled in by occam-k3s-agent.service's Requires=. `arm` refuses
+# a node without cgroup v2, and k3s does not start without it. If pods are
+# still running 60 s after the agent stopped (k3s's stop, bounded at 10 s by
+# its TimeoutStopSec, then 50 s of this fence's wait), the node powers off
+# with a FATAL line on its console, as the image's /init does on every failure
+# (the user's decision of 2026-10-16: a fallback, never the path).
+# TimeoutStopSec=90 leaves the script's wait (50 s) and its power-off room:
+# systemd killing the ExecStop first would leave the pods running unfenced.
+[Unit]
+Description=oCCAM k8s-node: local fence (no pod outlives the oCCAM agent)
+BindsTo=occam-agent.service
+After=occam-agent.service
+Before=occam-k3s-agent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /usr/lib/occam-k8s/occam-k8s-fence.sh arm
+ExecStop=/bin/sh /usr/lib/occam-k8s/occam-k8s-fence.sh fence
+TimeoutStopSec=90
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-k8s-fence
+SyslogLevel=notice

@@ -1,0 +1,78 @@
+# The inference recipe (oCCAM lot CI-1a, 2026-10-22): the CPU inference
+# server for development (Q-CI-19, Q-CI-22's CPU profile), llama.cpp's
+# llama-server at the release occam.inference_node pins (LLAMA_RELEASE),
+# serving the model of the owner's weights volume (CI-W) with the OpenAI API on
+# 127.0.0.1:8000, the gateway's OCCAM_CI_UPSTREAM, and nowhere else. Installed
+# by `python -m occam.inference_node apply` before `occam-image build`:
+# measured with the image, its command line included (Q-CI-10).
+#
+# Started when the weights volume is open: occam-weights.service (the
+# builder's, CI-W) runs once the agent has claimed <image id>-weights, and
+# wants this unit (the link occam-weights.service.wants/, made by the recipe),
+# as that unit's own comment asks a model server to (After=, Requires=,
+# WantedBy=). It is a oneshot that exits once the volume is mounted, so the
+# mount itself is checked before the server starts; started again (a restart
+# of this unit), it finds the volume open and mounts it if it is not.
+[Unit]
+Description=oCCAM confidential inference: the CPU inference server (llama-server on 127.0.0.1:8000)
+# No prompt is served by a VM whose agent stopped (a revocation, a refusal):
+# the server stops with it, and the gateway too (its own BindsTo=).
+BindsTo=occam-agent.service
+After=occam-agent.service
+Requires=occam-weights.service
+After=occam-weights.service
+
+[Service]
+Type=simple
+# OCCAM_CI_MODEL, OCCAM_CI_MODEL_ALIAS, OCCAM_CI_CTX_SIZE: written by the
+# recipe, in the verified root.
+EnvironmentFile=/etc/occam-ci/server.env
+ExecStartPre=/usr/bin/mountpoint -q /var/lib/occam-weights
+# Q-CI-10, no content in any log: --log-verbosity 2 keeps llama.cpp's errors
+# and warnings and drops its info lines (a request's token counts and timings
+# among them); no --verbose, --log-file, --log-prompts-dir, --metrics, --props
+# or --slots (its /slots endpoint shows prompts). No web UI, no network access
+# (--offline: no model is ever fetched), one slot. Measured in WSL on
+# 2026-10-22 with b11476 and a tiny GGUF model: with these flags a canary in a
+# prompt reached neither stdout nor stderr, and the server answered
+# GET /v1/models, POST /v1/completions and POST /v1/chat/completions 200,
+# POST /v1/embeddings 501 (no --embeddings: a chat model has none).
+ExecStart=/usr/lib/occam-ci/llama/llama-server --host 127.0.0.1 --port 8000 --model ${OCCAM_CI_MODEL} --alias ${OCCAM_CI_MODEL_ALIAS} --ctx-size ${OCCAM_CI_CTX_SIZE} --parallel 1 --no-webui --no-slots --offline --log-verbosity 2 --log-colors off
+Restart=on-failure
+RestartSec=5
+# A user of its own, made at each start, in no group: it reads the model
+# (0444 on a read-only mount) and nothing of the agent's.
+DynamicUser=yes
+# The server reaches nothing but its own loopback listener: the gateway is
+# the only way in, and nothing goes out.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+# As the image's agent unit: the serial console is the one place a cVM's lines
+# can be read, at notice (journald copies a line to the console only from
+# notice up). Errors and warnings only (above), never a prompt.
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-ci-server
+SyslogLevel=notice
+
+[Install]
+WantedBy=occam-weights.service

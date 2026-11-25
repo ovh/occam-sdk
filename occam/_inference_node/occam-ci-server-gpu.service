@@ -1,0 +1,120 @@
+# The GPU inference recipe (oCCAM lot CI-1b, 2026-10-27): vLLM serving the
+# model of the owner's weights volume (CI-W) on the image's GPUs, tensor
+# parallel over all of them, with the OpenAI API on 127.0.0.1:8000, the
+# gateway's OCCAM_CI_UPSTREAM, and nowhere else. Installed as
+# /etc/systemd/system/occam-ci-server.service (the name the gateway's unit
+# and the .wants links know, the CPU recipe's server replaced) by
+# `python -m occam.inference_node apply --gpu` before `occam-image build`:
+# measured with the image, its command line and environment included
+# (Q-CI-10). The vLLM tree itself (/usr/lib/occam-ci/vllm) is the recipe's
+# --vllm-tree, held to the SHA-256 given with it.
+#
+# Started when the weights volume is open: occam-weights.service (the
+# builder's, B300-11 and CI-W) runs once the agent has claimed
+# <image id>-weights, and wants this unit (occam-weights.service.wants/, made
+# by the recipe). The agent claims that key only after the first passing
+# composite result that carried every GPU's evidence and after it has set the
+# GPUs' ready state (B300-16b, B300-READY: occam-gpu-ready.service answers
+# `<tag> ok` in /run/occam-gpu-ready/result). Both are checked again here
+# before vLLM starts: the mount, and the ready-state helper's last answer.
+#
+# Never run: written and tested on the workstation and under WSL's systemd
+# with a stand-in vLLM (tools/test-inference-node-gpu-units.sh); no GPU,
+# no vLLM, no CC mode. The flags and the device list are read from vLLM's and
+# NVIDIA's documentation and the phase B run of 2026-10-25
+# (docs/operations/b300-install.md), not observed in this unit.
+[Unit]
+Description=oCCAM confidential inference: vLLM on the GPUs (127.0.0.1:8000)
+# No prompt is served by a VM whose agent stopped: the server stops with it,
+# and the gateway too (its own BindsTo=).
+BindsTo=occam-agent.service
+After=occam-agent.service
+Requires=occam-weights.service
+After=occam-weights.service
+# nvidia-persistenced loads the nvidia module and keeps the GPUs initialised
+# (the builder's 50-occam-module.conf); occam-gpu-ready sets their ready state.
+Wants=nvidia-persistenced.service
+After=nvidia-persistenced.service
+After=occam-gpu-ready.service
+# The unified memory nodes, made as root before this unit's device policy is
+# set up (its DeviceAllow= paths are resolved then): occam-ci-cuda-nodes.service.
+Requires=occam-ci-cuda-nodes.service
+After=occam-ci-cuda-nodes.service
+
+[Service]
+Type=simple
+# OCCAM_CI_MODEL (a directory of the weights volume), OCCAM_CI_MODEL_ALIAS,
+# OCCAM_CI_MAX_MODEL_LEN, OCCAM_CI_TENSOR_PARALLEL (the profile's GPU count):
+# written by the recipe, in the verified root.
+EnvironmentFile=/etc/occam-ci/vllm.env
+# vLLM's V2 model runner reads UVA input buffers frozen at their creation
+# under confidential computing and answers garbage (found 2026-10-25 in the
+# B300 TD, b300-install.md section 12): the V1 runner copies its inputs.
+Environment=VLLM_USE_V2_MODEL_RUNNER=0
+# Nothing fetched, nothing reported: no Hugging Face hub, no usage statistics.
+Environment=HF_HUB_OFFLINE=1
+Environment=TRANSFORMERS_OFFLINE=1
+Environment=HF_HUB_DISABLE_TELEMETRY=1
+Environment=VLLM_NO_USAGE_STATS=1
+Environment=DO_NOT_TRACK=1
+# Q-CI-10: warnings and errors only.
+Environment=VLLM_LOGGING_LEVEL=WARNING
+# The tensor-parallel workers talk over the loopback interface only.
+Environment=VLLM_HOST_IP=127.0.0.1
+Environment=NCCL_SOCKET_IFNAME=lo
+Environment=GLOO_SOCKET_IFNAME=lo
+# Compilation caches (torch.compile, Triton, CUDA graphs): the service's own
+# cache directory, never a prompt.
+Environment=HOME=/var/cache/occam-ci-vllm
+Environment=XDG_CACHE_HOME=/var/cache/occam-ci-vllm
+Environment=VLLM_CACHE_ROOT=/var/cache/occam-ci-vllm/vllm
+Environment=TRITON_CACHE_DIR=/var/cache/occam-ci-vllm/triton
+CacheDirectory=occam-ci-vllm
+ExecStartPre=/usr/bin/mountpoint -q /var/lib/occam-weights
+ExecStartPre=/usr/bin/grep -Eqx "[0-9a-f]{64} ok" /run/occam-gpu-ready/result
+# Q-CI-10, no content in any log: vLLM logs no request unless asked
+# (--enable-log-requests, never given); no per-interval statistics, no
+# uvicorn access line, uvicorn at warning. No remote code from the weights.
+ExecStart=/usr/lib/occam-ci/vllm/bin/vllm serve ${OCCAM_CI_MODEL} --host 127.0.0.1 --port 8000 --served-model-name ${OCCAM_CI_MODEL_ALIAS} --tensor-parallel-size ${OCCAM_CI_TENSOR_PARALLEL} --max-model-len ${OCCAM_CI_MAX_MODEL_LEN} --disable-log-stats --disable-uvicorn-access-log --uvicorn-log-level warning
+Restart=on-failure
+RestartSec=30
+# A user of its own, made at each start, in no group: it reads the model
+# (read-only mount) and nothing of the agent's.
+DynamicUser=yes
+# The GPUs: the control node and the unified memory nodes here, one
+# /dev/nvidiaN per GPU in 10-occam-gpu-devices.conf (the recipe renders it
+# from the profile's count). No other device.
+DevicePolicy=closed
+DeviceAllow=/dev/nvidiactl rw
+DeviceAllow=/dev/nvidia-uvm rw
+DeviceAllow=/dev/nvidia-uvm-tools rw
+LimitMEMLOCK=infinity
+# The server reaches nothing but its own loopback listener: the gateway is
+# the only way in, and nothing goes out.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+# No MemoryDenyWriteExecute: CUDA's and Triton's JIT write executable code.
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=occam-ci-server
+SyslogLevel=notice
+
+[Install]
+WantedBy=occam-weights.service
