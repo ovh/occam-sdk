@@ -1,6 +1,6 @@
 # occam-sdk
 
-The Python SDK for [oCCAM](https://github.com/ovh/occam-sdk), OVHcloud's
+The Python SDK for [oCCAM](https://github.com/ovh/occam-sdk/blob/main/docs/attestation-service/overview.md), OVHcloud's
 attestation service for confidential computing (AMD SEV-SNP, Intel TDX, and
 NVIDIA GPUs in confidential computing mode).
 
@@ -69,7 +69,8 @@ decision-plane guest, not one the operator holds), see
 | `occam.gpu_binding`, `occam.policy_gpu` | GPU attestation bindings and policy parts |
 | `occam.k8s`, `occam.k8s_node`, `occam.k8s_pod`, `occam.k8s_controller` | confidential Kubernetes nodes: images, pools, pod identity, revocation |
 | `occam.ci_proxy`, `occam.ohttp`, `occam.hpke_xwing`, `occam.inference_node` | confidential inference: an OpenAI-compatible local proxy over HPKE (X-Wing) |
-| `occam.tdx_measurement`, `occam.tdx_image`, `occam.firmware` | TDX measurements, image inputs, and the firmware measurements are computed against |
+| `occam.tdx_measurement`, `occam.tdx_image` | Intel TDX: the TD measurement oCCAM approves (one SHA-384 over MRTD and RTMR0 to RTMR2) and the image digests it is computed from (kernel, initrd, ACPI tables). SEV-SNP needs no module of its own: its measurement is computed by `sev-snp-measure`, the `[image]` extra |
+| `occam.firmware` | fetch and verify, by SHA-256, the published firmware (OVMF) a SEV-SNP or TDX launch measurement starts from |
 
 ## Command-line tools
 
@@ -91,8 +92,15 @@ Each takes `--help`.
 
 The customer guide, from concepts to troubleshooting, with the full API
 reference:
-[product-documentation/sdk-python](docs/sdk-python/README.md).
-What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+[the SDK guide](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/README.md).
+What changed in each version: [CHANGELOG.md](https://github.com/ovh/occam-sdk/blob/main/CHANGELOG.md).
+
+## Security and contributing
+
+Report a vulnerability privately, never in an issue:
+[SECURITY.md](https://github.com/ovh/occam-sdk/blob/main/SECURITY.md).
+How issues and pull requests are handled:
+[CONTRIBUTING.md](https://github.com/ovh/occam-sdk/blob/main/CONTRIBUTING.md).
 
 ## Licence
 

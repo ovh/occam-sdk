@@ -1,23 +1,16 @@
 include README.md CHANGELOG.md LICENSE
 recursive-include examples *.py
-# The image builder's packaged copy (tools/sync-sdk-image-assets.py).
+# Files the package carries and reads at run time: the image builder, the
+# Kubernetes node recipe, the inference node recipe and the allowlist schema.
 recursive-include occam/_image_assets *
-# The k8s-node recipe's packaged copy (tools/sync-sdk-k8s-node.py, K8S-1).
 recursive-include occam/_k8s_node *
-# The inference recipe's packaged copy (tools/sync-sdk-inference-node.py, CI-1a).
 recursive-include occam/_inference_node *
-# The NRI plugin's allowlist schema (K8S-5b), applied before an allowlist is signed.
 recursive-include occam/_k8s_schema *.json
 global-exclude __pycache__/* *.pyc
-# No tests in the sdist: most of them read fixtures outside this directory
-# (control-plane/verifier-svc/tests/fixtures/amd/live, the AMD anchors,
-# tools/sign-whitelist.py), so from an unpacked sdist they fail on a missing
-# file, which says nothing about the package. They run from the repository.
+# The tests run from a checkout, not from an unpacked sdist.
 prune tests
-# The released artefacts kept in the repository (releases/README.md) are never
-# part of a new sdist.
+# Kept in the source repository, never in what is downloaded.
 prune releases
-# The maintainers' release procedure and the project's internal history stay
-# in the repository, out of what a customer downloads.
 prune internal
+prune public-repo
 exclude RELEASING.md
