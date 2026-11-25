@@ -272,8 +272,9 @@ secret in it), which renewing it reads. The details, and how to renew it, are in
 
 ```bash
 # inside the cVM
+# <region-name>: your oCCAM region, e.g. eu-west-gra
 curl -sfL "$OCCAM/agent/install.sh" | sudo bash -s -- \
-    --cp-endpoint "$OCCAM" --region eu-west-gra --tenant-id "$TENANT" \
+    --cp-endpoint "$OCCAM" --region <region-name> --tenant-id "$TENANT" \
     --enrolment-credential-file node.credential \
     --version <x.y.z> --signing-key-sha256 "$OCCAM_SIGNING_KEY_SHA256"
 ```

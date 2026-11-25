@@ -359,10 +359,11 @@ until you act:
 
 ```bash
 # inside the cVM
+# <region-name>: your oCCAM region, e.g. eu-west-gra
 export OCCAM_SIGNING_KEY_SHA256=<the fingerprint your operator gave you>
 curl -sfL "$OCCAM/agent/install.sh" | sudo bash -s -- \
     --cp-endpoint "$OCCAM" \
-    --region eu-west-gra \
+    --region <region-name> \
     --tenant-id "$TENANT" \
     --enrolment-credential-file node-17.credential \
     --version <x.y.z> \
@@ -684,8 +685,9 @@ TD's disk (step 4's rule applies):
 
 ```bash
 # inside the TD
+# <region-name>: your oCCAM region, e.g. eu-west-gra
 curl -sfL "$OCCAM/agent/install.sh" | sudo bash -s -- \
-    --cp-endpoint "$OCCAM" --region eu-west-gra --tenant-id "$TENANT" \
+    --cp-endpoint "$OCCAM" --region <region-name> --tenant-id "$TENANT" \
     --tee-type TDX --enrolment-credential-file td.credential \
     --version <x.y.z> --signing-key-sha256 "$OCCAM_SIGNING_KEY_SHA256"
 ```

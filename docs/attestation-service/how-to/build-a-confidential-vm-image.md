@@ -325,8 +325,9 @@ The format of a profile: `deployment/profiles/README.md` in the repository.
 
 ```bash
 # your Linux machine, in the directory that holds app.qcow2
+# <region-name>: your oCCAM region, e.g. eu-west-gra
 occam-image build --qcow2 app.qcow2 --profile snp-epyc-v4-2c-2g --key-mode whole --acknowledge-operator-access \
-    --cp "$OCCAM" --tenant <your tenant id> --region eu-west-gra \
+    --cp "$OCCAM" --tenant <your tenant id> --region <region-name> \
     --agent agent-pkg/usr/bin/occam-agent --ovmf OVMF.fd --out out/ \
     --build-container
 ```
@@ -344,9 +345,10 @@ share releaser:
 
 ```bash
 # your Linux machine
+# <region-name>: your oCCAM region, e.g. eu-west-gra
 occam-image build --qcow2 app.qcow2 --profile snp-epyc-v4-2c-2g --key-mode split \
     --share-releaser-url http://<releaser address>:8099 \
-    --cp "$OCCAM" --tenant <your tenant id> --region eu-west-gra \
+    --cp "$OCCAM" --tenant <your tenant id> --region <region-name> \
     --agent agent-pkg/usr/bin/occam-agent --ovmf OVMF.fd --out out/
 ```
 
@@ -837,6 +839,7 @@ The commands are the SEV-SNP ones with the TDX profile, in order:
 
 ```bash
 # the build machine, Ubuntu 25.10
+# <region-name>: your oCCAM region, e.g. eu-west-gra
 sudo apt install python3.13-venv          # python3 -m venv fails without it
 python3 -m venv .venv && . .venv/bin/activate
 python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"   # or "./clients/occam-sdk-python[image]"
@@ -844,7 +847,7 @@ python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"   # or "./client
 dpkg-deb -x occam-agent_<version>_amd64.deb agent-pkg
 sha256sum OVMF.fd      # a8135e3d…a72e: Ubuntu 25.10's ovmf package, /usr/share/ovmf/OVMF.fd
 occam-image build --qcow2 app.qcow2 --profile tdx-u2510-4c-8g --key-mode whole --acknowledge-operator-access --net dhcp \
-    --cp "$OCCAM" --tenant <your tenant id> --region eu-west-gra \
+    --cp "$OCCAM" --tenant <your tenant id> --region <region-name> \
     --agent agent-pkg/usr/bin/occam-agent --ovmf OVMF.fd --out out/ --build-container
 occam-image verify out/ --ovmf OVMF.fd
 ```
@@ -888,9 +891,10 @@ its host at `10.0.2.2`:
 
 ```bash
 # the TDX host
+# <region-name>: your oCCAM region, e.g. eu-west-gra
 occam-image build --qcow2 app.qcow2 --profile tdx-u2510-4c-8g --key-mode split \
     --share-releaser-url http://10.0.2.2:8099 --net dhcp --firmware \
-    --cp "$OCCAM" --tenant <your tenant id> --region eu-west-gra \
+    --cp "$OCCAM" --tenant <your tenant id> --region <region-name> \
     --agent agent-pkg/usr/bin/occam-agent --out out/ --build-container
 occam-image verify out/ --firmware --cp "$OCCAM"
 # after register (--firmware --credential-out FILE), on the TDX host

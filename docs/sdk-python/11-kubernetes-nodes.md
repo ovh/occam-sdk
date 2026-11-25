@@ -158,9 +158,10 @@ file, `--profile ./snp-epyc-v4-4c-8g.json`, from `deployment/profiles/`) or a
 copy of it with more (*Another shape* in the launch profiles' README).
 
 ```
+# <region-name>: your oCCAM region, e.g. eu-west-gra
 python tools/build-k8s-node-binaries.py --out ~/occam-k8s-binaries     # from the SDK's tag
 occam-k8s node-image build --pool ~/pools/web --profile snp-epyc-v4-4c-8g --key-mode whole --acknowledge-operator-access \
-    --cp https://<domain> --tenant <your tenant id> --region eu-west-gra \
+    --cp https://<domain> --tenant <your tenant id> --region <region-name> \
     --agent occam-agent --firmware --net dhcp \
     --occam-k8s-wg ~/occam-k8s-binaries/occam-k8s-wg \
     --nri ~/occam-k8s-binaries/occam-nri --allowlist k8s-allowlist.json \
