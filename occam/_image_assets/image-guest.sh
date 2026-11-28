@@ -4,63 +4,50 @@
 # confidential VM its launch profile describes, and watch its /init reach
 # switch_root, or stop.
 #
-#   sudo ./deployment/image/image-guest.sh OUT --ovmf <firmware> --measure
+#   sudo ./image-guest.sh OUT --ovmf <firmware> --measure
 #       SEV-SNP: the launch measurement these artefacts give (sev-snp-measure),
 #       compared with the manifest's expected_measurement; nothing booted.
 #       TDX: the manifest's expected_measurement, printed, not recomputed
 #       (occam-image verify recomputes it with the builder's tdx_launch); the
 #       artefacts, the firmware and the profile's device list are still
 #       checked
-#   sudo ./deployment/image/image-guest.sh OUT --ovmf <firmware>
+#   sudo ./image-guest.sh OUT --ovmf <firmware>
 #       boot it; wait for "occam-init: switch_root" or an "occam-init: FATAL"
-#   sudo ./deployment/image/image-guest.sh OUT --stop
-#   sudo ./deployment/image/image-guest.sh OUT --ovmf <firmware> --enrolment-credential FILE
-#       attach the tenant's enrolment credential (2026-10-05) as the third,
+#   sudo ./image-guest.sh OUT --stop
+#   sudo ./image-guest.sh OUT --ovmf <firmware> --enrolment-credential FILE
+#       attach the tenant's enrolment credential as the third,
 #       read-only disk, a tar of the one file, which the /init installs where
 #       the agent reads it. Outside the measurement on both TEEs:
 #       SEV-SNP measures no device, and without the option it attaches no
 #       third disk. A TD measures its device list, through the ACPI tables in
 #       RTMR0, and not the disks' contents: so on TDX the third disk is
-#       attached at EVERY launch since 2026-10-06, 64 KiB, the credential's
+#       attached at EVERY launch, 64 KiB, the credential's
 #       tar or zeros (an empty archive: the VM enrols without a credential,
 #       which a tenant that requires one refuses), and the profile's ACPI
-#       digests must have been generated for that device list (tdx.devices,
-#       deployment/tdx/tdx-acpi-tables.sh --layout image)
-#   sudo ./deployment/image/image-guest.sh OUT --ovmf <firmware> --id-block FILE
-#       SEV-SNP only (2026-10-07; off by default, so no launch without it
+#       digests must have been generated for that device list (the profile's
+#       tdx.devices)
+#   sudo ./image-guest.sh OUT --ovmf <firmware> --id-block FILE
+#       SEV-SNP only (off by default, so no launch without it
 #       changes): the ID block and its authentication structure in FILE,
 #       what sev-snp-measure's snp-create-id-block prints, handed to the
 #       sev-snp-guest object (id-block=, id-auth=), checked first against this
 #       launch's measurement and policy (snp_id_block_args). The report then
 #       carries the ID key's digest, ID_KEY_DIGEST, which a policy's
-#       mrsigner_whitelist matches; MEASUREMENT does not move. Written on the
-#       workstation, its checks run by tools/test-image-init.sh there; never
-#       launched
-#   sudo ./deployment/image/image-guest.sh OUT --ovmf <firmware> --gpu
-#       a GPU image (manifest version 2, a launch profile with `gpu`;
-#       B300-11, 2026-10-12): hand QEMU the profile's VFIO functions, each on
+#       mrsigner_whitelist matches; MEASUREMENT does not move
+#   sudo ./image-guest.sh OUT --ovmf <firmware> --gpu
+#       a GPU image (manifest version 2, a launch profile with `gpu`): hand
+#       QEMU the profile's VFIO functions, each on
 #       its own PCIe root port through iommufd - the shape of NVIDIA's
 #       deployment guide (DU-12302-001 v7.1). Refused for an image without
 #       GPUs, and when this QEMU has no iommufd object. Without --gpu a GPU
 #       image is still launched on SEV-SNP, without its GPUs, and says so: its
 #       initramfs attests the CPU alone under its composite type (a CPU-only
-#       result since B300-10, which releases the root and /data keys and
-#       never the weights key, release condition 13); the running system's
-#       agent reads its GPUs through NVML (B300-16b), finds none, and fails
+#       result, which releases the root and /data keys and
+#       never the weights key); the running system's
+#       agent reads its GPUs through NVML, finds none, and fails
 #       every attestation with nothing sent, so the weights stay locked. On TDX
 #       the GPUs are in the profile's device list (RTMR0), so a TD launched
-#       without them is refused like any other device list. Written on the
-#       workstation, its functions run by tools/test-image-init.sh there;
-#       never launched
-#
-# Written 2026-10-03 on the workstation from deployment/snp/disk-bound-guest.sh
-# (SEV-SNP) and deployment/tdx/tdx-lab.sh (TDX). SEV-SNP: run on the reference host on
-# 2026-10-03 and 2026-10-04 - `--measure` matched every build, and every image
-# booted to switch_root (whole, split, the hardened builder's). TDX: run on
-# the TDX lab host on 2026-10-04 - image f9504665382b got its keys and reached
-# switch_root, with two drives. The TDX credential drive and the tdx.devices
-# check (2026-10-06): written on the workstation, its shell functions run by
-# tools/test-image-init.sh there; never launched.
+#       without them is refused like any other device list
 #
 # What it refuses before launching: an artefact that is not the one the
 # manifest names (kernel, initrd, cmdline), a firmware whose SHA-256 is not the
@@ -71,49 +58,43 @@
 # would not be released, and the console would only say "not released".
 #
 # Network:
-#   SEV-SNP  the lab bridge br-snp (deployment/snp/snp-lab.sh) and a tap.
-#            br-snp has NO DHCP server: snp-lab.sh gives every guest a static
-#            address. An image built with the default --net dhcp gets no lease
-#            there and powers off ("no DHCP lease on eth0"). Build it for the
-#            lab with a static NET, e.g.
-#              --net static:192.168.100.6/24,192.168.100.1,213.186.33.99
-#            (.2 is the lab guest, .3/.4 the decision-plane guests, .20 the
-#            disk-bound node), or run a DHCP server on br-snp.
-#   TDX      QEMU user networking, as tdx-lab.sh: its built-in DHCP server
+#   SEV-SNP  the host bridge br-snp and a tap. The launcher sets up no DHCP
+#            server on it: an image built with the default --net dhcp gets no
+#            lease on a bridge without one and powers off ("no DHCP lease on
+#            eth0"). Build it with a static NET of that bridge's network,
+#            e.g.
+#              --net static:192.0.2.6/24,192.0.2.1,192.0.2.53
+#            (its address, the gateway, the resolver), or run a DHCP server
+#            on the bridge.
+#   TDX      QEMU user networking: its built-in DHCP server
 #            answers NET=dhcp. No port is forwarded: the image carries no SSH
-#            key of ours, and the console log is the evidence.
-#            Or, opt-in (2026-10-17, K8S-13a: a confidential Kubernetes node
+#            key of the host's, and the console log is the evidence.
+#            Or, opt-in (a confidential Kubernetes node
 #            on Intel TDX, which its cluster must reach): GUEST_NET=tap with
 #            GUEST_TAP, GUEST_MAC and GUEST_BRIDGE, a tap of its own on that
 #            host bridge and a MAC of its own, so that several TDs of one
 #            image share the bridge. Only QEMU's netdev backend changes (-netdev
 #            tap in place of -netdev user, the MAC given by -global): the
-#            -device list, and so the profile's tdx.devices, do not. Whether
-#            the TD measurement (RTMR0, through the ACPI tables) is unchanged
-#            under it is NOT verified: written, not observed, to be checked on
-#            the TDX host (docs/operations/tdx-host.md) before a pool relies on
-#            it. The bridge's DHCP or routing is the host's: nothing here sets
+#            -device list, and so the profile's tdx.devices, do not. The
+#            bridge's DHCP or routing is the host's: nothing here sets
 #            it up. Without GUEST_NET (or with GUEST_NET=user) nothing moves.
-#            Or, opt-in (2026-11-02, the public demo's TD and its nonce relay,
-#            the user's decision): GUEST_HOSTFWD=<host port> on QEMU user
+#            Or, opt-in (a TD whose port 8080 a tunnel of the host must
+#            reach): GUEST_HOSTFWD=<host port> on QEMU user
 #            networking, the host's 127.0.0.1:<port> forwarded to the TD's
-#            port 8080 (where tools/demo-cvms.py's relay listens), so that a
-#            tunnel of that host's reaches the TD. Only the NIC's backend
+#            port 8080. Only the NIC's backend
 #            changes (-netdev user,id=nic0,hostfwd=tcp:127.0.0.1:<port>-:8080):
-#            the -device list, and so the profile's tdx.devices, do not. The TD
-#            measurement is expected unchanged (the backend alone, as the tap,
-#            observed nil on 2026-10-21) and NOT observed under it. A port of
+#            the -device list, and so the profile's tdx.devices, do not. A port of
 #            1024 to 65535 only; refused with GUEST_NET=tap and for a SEV-SNP
 #            guest. Without GUEST_HOSTFWD nothing moves.
 #
 # Drives, in this order and no other: vda = root.img (read-only), vdb =
-# data.img, and vdc = the credential's tar (read-only, 2026-10-05): on SEV-SNP
-# with --enrolment-credential only, on TDX always (2026-10-06, zeros without
+# data.img, and vdc = the credential's tar (read-only): on SEV-SNP
+# with --enrolment-credential only, on TDX always (zeros without
 # one). No ESP, so OVMF has nowhere to persist NvVars: TDX's RTMR0 assumes
 # an empty variable store. Neither a tar nor zeros is a filesystem the
 # firmware could read NvVars from.
 #
-# A GPU image (manifest version 2, B300-11) has a fourth drive, weights.img,
+# A GPU image (manifest version 2) has a fourth drive, weights.img,
 # which the running system finds by its serial (occam-weights, so
 # /dev/disk/by-id/virtio-occam-weights), never by its name. The credential's
 # drive is then attached at EVERY launch on SEV-SNP too, zeros without a
@@ -152,7 +133,7 @@ while [ $# -gt 0 ]; do
         --enrolment-credential) CREDENTIAL="${2:?--enrolment-credential needs a file}"; shift 2 ;;
         --id-block) ID_BLOCK_FILE="${2:?--id-block needs a file}"; shift 2 ;;
         --gpu)     GPU_PASS=1; shift ;;
-        -h|--help) sed -n '2,113p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,108p' "$0"; exit 0 ;;
         -*)        die "unknown option: $1 - see --help" ;;
         *)         [ -z "$OUT" ] || die "one out/ directory, not two ($OUT, $1)"; OUT="$1"; shift ;;
     esac
@@ -166,9 +147,9 @@ CONSOLE_LOG="${OUT}/console.log"
 CREDS_IMG="${OUT}/creds.img"
 # running: a guest of OUT is up - PIDFILE names a live process AND that
 # process is the QEMU launched with this very pidfile (`-pidfile PIDFILE` in
-# its argv). Until 2026-10-06 kill -0 alone decided: a pidfile left behind by
+# its argv). kill -0 alone would not do: a pidfile left behind by
 # a host reboot can name a PID another occupant's process holds now, which
-# --stop would have killed. The TDX host is shared.
+# --stop would kill on a shared host.
 running() {
     local pid arg
     pid=$(cat "$PIDFILE" 2>/dev/null) || return 1
@@ -182,7 +163,7 @@ running() {
 
 # >>> wait-gone
 # wait_gone PID: 0 once PID is gone, waited up to STOP_WAIT_SECS (60), then
-# SIGKILL and 10 s more; 1 when it still runs (2026-11-01: a fixed sleep 2,
+# SIGKILL and 10 s more; 1 when it still runs (a fixed sleep 2,
 # after which the pidfile was removed while QEMU could still run).
 wait_gone() {
     local i=0
@@ -200,13 +181,11 @@ wait_gone() {
 # <<< wait-gone
 
 # >>> qemu-confine
-# Every QEMU this repository launches is confined (S-QEMUROOT, 2026-11-07, a
-# contract change the user accepted that day): a seccomp filter and an
+# Every QEMU this launcher starts is confined: a seccomp filter and an
 # unprivileged run user, so that a device-emulation escape from a guest is
-# not host root. The one definition: deployment/snp/decision-plane-guest.sh,
-# snp-lab.sh, disk-bound-guest.sh, deployment/tdx/tdx-lab.sh and
-# tools/k8s-lab.py read this block out of this file (between its markers),
-# as tdx-lab.sh reads tdx_machine_args; tools/test-qemu-confine.sh holds it.
+# not host root. The one definition: the service's other launchers read
+# this block out of this file (between its markers), as they read
+# tdx_machine_args.
 #
 # What QEMU 10.0.0 does, read in its sources (system/vl.c, os-posix.c,
 # system/qemu-seccomp.c at v10.0.0), which fixes the shape below:
@@ -239,8 +218,7 @@ wait_gone() {
 #     checks the process's argv, never the file alone.
 # `-run-with user=` came with QEMU 9.1, which deprecated `-runas`; the
 # SEV-SNP host's AMDSEV QEMU is 10.0.0, Ubuntu 25.10's is 10.1, 26.04's
-# later: they take `-run-with user=`. Ubuntu 24.04's (8.2.2), which
-# tools/k8s-lab.py's plain server VM uses on the SEV-SNP host, has -run-with
+# later: they take `-run-with user=`. Ubuntu 24.04's (8.2.2) has -run-with
 # without `user=`, and `-runas`: qemu_confine_args reads QEMU's -help and
 # says which it chose.
 #
@@ -250,8 +228,7 @@ wait_gone() {
 # machine and its device list; -sandbox, the run user, -daemonize and
 # -pidfile are host-side process options that none of them sees.
 #
-# One account per running guest (S-QEMUUID, 2026-11-09; S-QEMUDP's two
-# accounts before it): every QEMU drops to an account of its own launch slot,
+# One account per running guest: every QEMU drops to an account of its own launch slot,
 # never shared by two live QEMUs. The kernel lets an unprivileged process
 # kill(2) another only when their uids match (kernel/signal.c
 # kill_ok_by_cred), and ptrace(2) it, open its /proc/<pid>/fd or read its
@@ -259,7 +236,7 @@ wait_gone() {
 # no CAP_SYS_PTRACE: QEMU keeps no capability after the drop). -sandbox does
 # not deny any of these: QEMU 10.0.0's system/qemu-seccomp.c lists neither
 # kill, tkill, tgkill, pidfd_send_signal, pidfd_getfd, ptrace nor
-# process_vm_readv/writev in any set (read on 2026-11-09). With one account
+# process_vm_readv/writev in any set. With one account
 # for every guest a device-emulation escape from one tenant's QEMU could
 # kill, trace or read the memory of another tenant's QEMU (a cVM's private
 # memory is encrypted, but its emulated devices' state and the host-side
@@ -279,17 +256,17 @@ wait_gone() {
 # takes the same uid, and a uid is never handed back to the system for
 # another account to receive while a file or a process of the old one could
 # remain (removal at stop would need every stop path - --stop, a SIGKILL,
-# after-deploy, k8s-lab clean, a host reboot - to run userdel, and one
+# an operator's clean-up, a host reboot - to run userdel, and one
 # missed would leave the same state as persisting). An account with no live
 # process owns nothing: no home, no shell, no file (QEMU opens everything as
 # root before the drop). `userdel` one whose slot is gone, when no process
 # of it runs.
 #
-# The shared accounts of before, occam-qemu (S-QEMUROOT) and occam-qemu-dp
-# (S-QEMUDP), are refused as run users; a guest launched before keeps its
+# The shared accounts of before, occam-qemu and occam-qemu-dp
+#, are refused as run users; a guest launched before keeps its
 # account until it is relaunched. Nothing measured sees the account.
 #
-# A reserved range of ids (S-QEMUUIDRANGE, 2026-11-09): every slot account's
+# A reserved range of ids: every slot account's
 # uid AND its primary group's gid are taken from QEMU_ID_MIN..QEMU_ID_MAX,
 # 60600 to 60999, never from the system range useradd --system draws from.
 # On a shared host a container that shares the host's user namespace (a
@@ -300,7 +277,7 @@ wait_gone() {
 # QEMU (above), and ours its. The range is outside every range a Linux
 # system hands out by itself: Ubuntu's /etc/login.defs SYS_UID_MIN..
 # SYS_UID_MAX 100..999 (useradd --system) and UID_MIN..UID_MAX 1000..60000
-# (regular users), and systemd's documented ranges (docs/UIDS-GIDS.md:
+# (regular users), and systemd's documented ranges (its UIDS-GIDS.md:
 # 60001..60513 systemd-homed, 60514..60577 host users mapped into
 # containers, 61184..65519 DynamicUser=, 65534 nobody, 524288 and above
 # systemd-nspawn's user namespaces); 60578..61183 is the one gap systemd
@@ -308,7 +285,7 @@ wait_gone() {
 # when it is free as a uid AND as a gid in passwd and group (getent: NSS
 # included) and no live process carries it in any of its four uids or four
 # gids (a container's process has no line in the host's passwd). An
-# account created before (S-QEMUUID's useradd --system, in 100..999) is
+# account created before the range existed (useradd --system, in 100..999) is
 # moved into the range at its slot's next launch, only when no process runs
 # as it: userdel, then created again. The shared occam-qemu and
 # occam-qemu-dp are never touched (on the TDX host occam-qemu's uid is now
@@ -332,7 +309,7 @@ qemu_run_user_for() {
         name="${name}-$(printf '%s' "$key" | sha256sum | cut -c1-12)"
     fi
     case " ${QEMU_RUN_USERS_RETIRED} " in
-        *" ${name} "*) echo "qemu_run_user_for: ${name} is a shared account of before S-QEMUUID: refused" >&2; return 1 ;;
+        *" ${name} "*) echo "qemu_run_user_for: ${name} is a shared account, retired: refused" >&2; return 1 ;;
     esac
     QEMU_RUN_USER=$name
 }
@@ -382,9 +359,9 @@ qemu_free_id() {
 
 # qemu_accounts_outside_range: one line "NAME uid U gid G" for every
 # occam-qemu-* account of passwd whose uid or gid is outside the range (an
-# account of S-QEMUUID before S-QEMUUIDRANGE, moved at its slot's next
-# launch, or S-QEMUDP's occam-qemu-dp, never used again). The shared
-# occam-qemu of S-QEMUROOT is not one of them: left alone.
+# account created before the range existed, moved at its slot's next
+# launch, or the retired occam-qemu-dp, never used again). The shared
+# occam-qemu, retired too, is not one of them: left alone.
 qemu_accounts_outside_range() {
     local name x uid gid rest
     while IFS=: read -r name x uid gid rest; do
@@ -447,7 +424,7 @@ qemu_confine_args() {
 # qemu_run_user_ensure: the account QEMU drops to (QEMU_RUN_USER, chosen by
 # qemu_run_user_for), created when absent: a system user with its own group,
 # no home, no shell, its uid and gid one value of the reserved range
-# (qemu_free_id, S-QEMUUIDRANGE). An account of the slot outside the range
+# (qemu_free_id). An account of the slot outside the range
 # is moved into it (userdel, its group too, then created again) when no
 # process runs as it. Refused: no account chosen, a name that is not a
 # slot's or is a retired shared one, a group of the account's name without
@@ -465,7 +442,7 @@ qemu_run_user_ensure() {
     [[ "$u" =~ ^occam-qemu-[a-z][a-z0-9]{0,7}(-[0-9a-f]{12})?$ ]] \
         || { echo "'${u}' is not a guest slot's account (occam-qemu-<label>[-<12 hex>]): refused" >&2; return 1; }
     case " ${QEMU_RUN_USERS_RETIRED} " in
-        *" ${u} "*) echo "${u} is a shared account of before S-QEMUUID: refused" >&2; return 1 ;;
+        *" ${u} "*) echo "${u} is a shared account, retired: refused" >&2; return 1 ;;
     esac
     if id -u "$u" >/dev/null 2>&1; then
         uid=$(id -u "$u" 2>/dev/null) || uid=""
@@ -476,7 +453,7 @@ qemu_run_user_ensure() {
         if ! qemu_in_range "$uid" || ! qemu_in_range "$gid"; then
             busy=$(qemu_uid_pids "$uid")
             [ -z "$busy" ] || { echo "the account ${u} (uid ${uid}, outside ${QEMU_ID_MIN}..${QEMU_ID_MAX}) still runs process(es) ${busy}: not moved, refused (stop that guest first)" >&2; return 1; }
-            echo "the account ${u} (uid ${uid}, gid ${gid}) is outside ${QEMU_ID_MIN}..${QEMU_ID_MAX}: moved into the range (S-QEMUUIDRANGE)" >&2
+            echo "the account ${u} (uid ${uid}, gid ${gid}) is outside ${QEMU_ID_MIN}..${QEMU_ID_MAX}: moved into the range" >&2
             userdel "$u" || { echo "userdel ${u} failed: not moved, refused" >&2; return 1; }
             if getent group "$u" >/dev/null 2>&1; then
                 groupdel "$u" || { echo "groupdel ${u} failed: not moved, refused" >&2; return 1; }
@@ -619,9 +596,9 @@ MANIFEST="${OUT}/manifest.json"
 command -v python3 >/dev/null || die "python3 is needed to read ${MANIFEST}"
 # One line per field, read with sed - the manifest's values are data, never
 # shell. A field missing from a version-1 manifest is an error here. Version 2
-# (B300-11) is a GPU image's: its profile names its GPUs and its secrets the
-# weights key; either without the other is refused. Version 3 (CI-W,
-# 2026-10-22, --weights-cpu-dev, development only) is a SEV-SNP CPU image
+# is a GPU image's: its profile names its GPUs and its secrets the
+# weights key; either without the other is refused. Version 3
+# (--weights-cpu-dev, development only) is a SEV-SNP CPU image
 # with its model owner's weights volume: the weights drive, no GPU.
 FIELDS=$(python3 - "$MANIFEST" <<'PY'
 import json, re, sys
@@ -653,7 +630,7 @@ elif m["version"] == 3:
         sys.exit("a version-3 manifest is a SEV-SNP CPU image with its owner's weights volume (--weights-cpu-dev)")
 elif gpu is not None or gpu_secret:
     sys.exit("a version-1 manifest names no GPU and no weights key")
-# PLAIN-VOL (2026-11-20): the plain volumes of a version-1 SEV-SNP image,
+# The plain volumes of a version-1 SEV-SNP image,
 # disks that are NOT encrypted. Each name becomes a file name, a QEMU id and
 # a serial here: letters and digits only, held to the builder's own shape.
 plain = m.get("plain_volumes", [])
@@ -666,7 +643,7 @@ if "plain_volumes" in m:
             or len({v["name"] for v in plain}) != len(plain)):
         sys.exit("plain_volumes: 1 to 4 volumes {name, file plain-<name>.img, serial occam-pv-<name>} of a "
                  "version-1 SEV-SNP image")
-# S-GUESTMEM (2026-11-10): the memory is <N>G or <N>M, a decimal number
+# The memory is <N>G or <N>M, a decimal number
 # without a leading zero, between 128 MiB and 4 TiB, and nothing else.
 # launch_snp computes with it, and bash evaluates a string in an arithmetic
 # expansion as an expression: "a[$(cmd)]G" ran cmd, as root.
@@ -719,7 +696,7 @@ fi
 if [ "$GPU_PASS" = 1 ] && [ "$MANIFEST_VERSION" != 2 ]; then
     die "--gpu: the profile of image ${IMAGE_ID} lists no GPU (manifest version ${MANIFEST_VERSION})"
 fi
-# PLAIN-VOL (2026-11-20): each plain volume's file, beside data.img.
+# Each plain volume's file, beside data.img.
 # plain_volume_missing DIR NAME...: the first volume whose file DIR lacks, on
 # stdout; nothing when every file is there.
 plain_volume_missing() {
@@ -754,9 +731,7 @@ say "image ${IMAGE_ID}, profile ${PROFILE} (${TEE}), ${VCPUS} vCPU, ${MEMORY}, r
 # ------------------------------------------------------------------ the credential's disk
 # creds_tar FILE: CREDS_IMG = a tar of the one file enrolment.credential,
 # root's - the format the /init's credential-disk block reads
-# (deployment/image/image-init.sh). The one writer of it, SEV-SNP and TDX
-# alike (2026-10-06; until then it was written inline in launch_snp).
-# tools/test-image-init.sh runs it and hands what it wrote to that block.
+# (image-init.sh). The one writer of it, SEV-SNP and TDX alike.
 creds_tar() {
     [ -s "$1" ] || die "no enrolment credential at $1"
     # A file left by an earlier run keeps its mode under any umask: gone first.
@@ -771,7 +746,7 @@ creds_tar() {
 
 # shred_creds: the credential's disk image goes when this script exits,
 # whatever the outcome. The /init reads the disk once, at boot. Armed as an
-# EXIT trap BEFORE the file is written (2026-10-06): armed after the launch,
+# EXIT trap BEFORE the file is written: armed after the launch,
 # as it was, a QEMU that failed to start left the credential's tar behind.
 shred_creds() {
     [ ! -f "$CREDS_IMG" ] || shred -u "$CREDS_IMG" 2>/dev/null || rm -f "$CREDS_IMG"
@@ -779,7 +754,7 @@ shred_creds() {
 
 # ------------------------------------------------------------------ SEV-SNP
 # snp_tap_name: the tap of a SEV-SNP launch, GUEST_TAP or tap-image
-# (2026-10-07). A second cVM on this host needs a tap of its own, as it needs
+#. A second cVM on this host needs a tap of its own, as it needs
 # a MAC of its own (GUEST_MAC); until then the name was fixed and a second
 # QEMU could not open its NIC. Refused unless it is an interface name: 1 to
 # 15 of A-Z a-z 0-9 . _ - (it reaches `ip tuntap` and QEMU's -netdev).
@@ -793,7 +768,7 @@ snp_tap_name() {
 }
 
 # snp_id_block_args FILE POLICY: an SEV-SNP ID block for this launch
-# (2026-10-07), off unless asked. FILE holds what sev-snp-measure's
+#, off unless asked. FILE holds what sev-snp-measure's
 # snp-create-id-block prints (`snp-create-id-block --measurement <base64>
 # --idkey ID.pem --authorkey AUTHOR.pem > FILE`, two P-384 keys), whose first
 # line is `id-block=<base64>,id-auth=<base64>`: the two properties QEMU's
@@ -852,11 +827,11 @@ snp_id_block_args() {
 }
 
 # gpu_passthrough_args ADDR...: GPU_DEVICE_ARGS, the QEMU arguments of a GPU
-# image's VFIO functions (B300-11): one iommufd object, then for the i-th
+# image's VFIO functions: one iommufd object, then for the i-th
 # function a PCIe root port pci.<10+i> and the function on it - the shape of
 # NVIDIA's deployment guide (DU-12302-001 v7.1). One definition for SEV-SNP
 # and TDX; the builder's tdx_launch.gpu_device_args writes the same -device
-# list (tools/test-image-init.sh holds the two equal).
+# list.
 gpu_passthrough_args() {
     local i=0 a
     GPU_DEVICE_ARGS=(-object iommufd,id=iommufd0)
@@ -872,10 +847,10 @@ gpu_passthrough_args() {
 # hands them: each one exists, is bound to vfio-pci and has its VFIO
 # character device (vfio-dev/vfioN, which iommufd opens as
 # /dev/vfio/devices/vfioN); else one line saying why and status 1. Read in
-# SYSFS (default /sys). One definition (B300-19, 2026-10-22): launch_tdx
-# checks a TD's GPUs with it before anything starts, and
-# deployment/tdx/tdx-acpi-tables.sh reads it out of this file to hand its
-# QEMU the same functions (tools/test-image-init.sh runs it on a fake /sys).
+# SYSFS (default /sys). One definition: launch_tdx
+# checks a TD's GPUs with it before anything starts, and the tool that
+# generates a TDX profile's ACPI tables reads it out of this file to hand
+# its QEMU the same functions.
 gpu_vfio_problem() {
     local sys=${SYSFS:-/sys} a drv d cdev
     [ $# -gt 0 ] || { echo "no PCI function given"; return 1; }
@@ -885,7 +860,7 @@ gpu_vfio_problem() {
         drv=$(readlink "${sys}/bus/pci/devices/${a}/driver" 2>/dev/null) || drv=""
         drv=${drv##*/}
         [ "$drv" = vfio-pci ] \
-            || { echo "PCI function ${a} is bound to '${drv:-no driver}', not vfio-pci: bind it to vfio-pci on this host first (docs/operations/gpu-host.md)"; return 1; }
+            || { echo "PCI function ${a} is bound to '${drv:-no driver}', not vfio-pci: bind it to vfio-pci on this host first (a step of preparing a GPU host)"; return 1; }
         cdev=""
         for d in "${sys}/bus/pci/devices/${a}"/vfio-dev/vfio*; do
             [ -e "$d" ] && cdev=${d##*/}
@@ -901,16 +876,14 @@ gpu_vfio_problem() {
 # launch_snp's locals mem_mb, tap, mac, policy, id_block, creds_drive,
 # weights_drive, plain_drives and gpu_devices (bash scopes a function's locals
 # dynamically: it is called by launch_snp only). weights_drive and
-# gpu_devices are empty but for a GPU image (B300-11), plain_drives but for
-# an image with plain volumes (PLAIN-VOL, 2026-11-20), so no other launch
+# gpu_devices are empty but for a GPU image, plain_drives but for
+# an image with plain volumes, so no other launch
 # moves.
-# Apart from launch_snp (2026-10-12, B300-02) so that tools/test-image-init.sh
-# holds the list, byte for byte, to the one launch_snp built before, as
-# tdx_image_launch_args is for a TD. The shape of disk-bound-guest.sh, which
-# the profile's qemu_args_hint copies: vda = root.img read-only, vdb =
+# Apart from launch_snp so that the list can be held, byte for byte, by a
+# test, as tdx_image_launch_args is for a TD. The shape the profile's
+# qemu_args_hint describes: vda = root.img read-only, vdb =
 # data.img, in that order.
-# Since 2026-11-07 (S-QEMUROOT, a contract change the user accepted that
-# day) the list ends with QEMU_CONFINE_ARGS (qemu_confine_args: -sandbox and
+# The list ends with QEMU_CONFINE_ARGS (qemu_confine_args: -sandbox and
 # the run user) and has no -daemonize, which the filter forbids: qemu_start
 # backgrounds QEMU. Host-side process options: the launch digest does not
 # move.
@@ -936,7 +909,7 @@ snp_image_launch_args() {
 }
 
 launch_snp() {
-    # --gpu on an image without GPUs (B300-11): said here too, before
+    # --gpu on an image without GPUs: said here too, before
     # anything is measured or launched, as at the top of this script.
     if [ "${GPU_PASS:-0}" = 1 ] && [ "${MANIFEST_VERSION:-1}" != 2 ]; then
         die "--gpu: the profile of image ${IMAGE_ID:-?} lists no GPU (manifest version ${MANIFEST_VERSION:-1})"
@@ -944,7 +917,7 @@ launch_snp() {
     local qemu="${QEMU:-${AMDSEV_DIR}/usr/local/bin/qemu-system-x86_64}"
     local br=br-snp tap mac="${GUEST_MAC:-52:54:00:0d:1a:9e}" policy="${SNP_POLICY:-0x30000}"
     tap=$(snp_tap_name) || die "GUEST_TAP: not an interface name"
-    # S-GUESTMEM (2026-11-10): the number is checked as a number BEFORE any
+    # The number is checked as a number BEFORE any
     # arithmetic. bash evaluates a string in $(( )) as an expression, so a
     # manifest's "a[$(cmd)]G" ran cmd as root here; the manifest reader
     # refuses it too, and this function does not rest on that.
@@ -958,13 +931,13 @@ launch_snp() {
         *)     die "profile memory is neither <N>G nor <N>M" ;;
     esac
     # sev-snp-measure's default guest features, and QEMU's for this launch,
-    # are 0x1 (SNPActive) - the disk-bound node's measurement matched with
+    # are 0x1 (SNPActive): measurements match with
     # them. Another value needs --guest-features and a QEMU that sets it.
     [ "$SEV_FEATURES" = 1 ] || die "profile ${PROFILE}: sev_features ${SEV_FEATURES}; this script launches 1 only"
     [ -n "$VCPU_TYPE" ] || die "profile ${PROFILE} has no snp.vcpu_type"
 
     if [ -z "${PYTHON:-}" ] && [ -x /opt/snp-measure/bin/python ]; then PATH="/opt/snp-measure/bin:${PATH}"; fi
-    command -v sev-snp-measure >/dev/null || die "sev-snp-measure is not installed (see deployment/snp/decision-plane-guest.sh)"
+    command -v sev-snp-measure >/dev/null || die "sev-snp-measure is not installed (pip install sev-snp-measure==0.0.13, or the SDK's image extra)"
     local measurement
     measurement=$(sev-snp-measure --mode snp --vcpus="$VCPUS" --vcpu-type="$VCPU_TYPE" --ovmf="$OVMF" \
         --kernel="$KERNEL" --initrd="$INITRD" --append="$APPEND" --output-format=hex) \
@@ -976,7 +949,7 @@ launch_snp() {
         bad "the manifest expects ${EXPECTED}"
         die "this launch is not the measurement the image was built and registered for" 1
     fi
-    # An ID block (2026-10-07), only when one is given: checked against this
+    # An ID block, only when one is given: checked against this
     # launch's measurement and policy before anything is launched, in
     # --measure too, so a block can be checked without booting.
     local id_block=""
@@ -997,13 +970,13 @@ launch_snp() {
     if [ "${GPU_PASS:-0}" = 1 ] && ! "$qemu" -object iommufd,help >/dev/null 2>&1; then
         die "--gpu: this QEMU has no iommufd object, through which the GPUs are passed"
     fi
-    ip link show "$br" >/dev/null 2>&1 || die "no ${br}: run sudo ./deployment/snp/snp-lab.sh once"
-    # The enrolment credential's disk (2026-10-05): a tar of the one file,
+    ip link show "$br" >/dev/null 2>&1 || die "no ${br}: create this host bridge first (a SEV-SNP guest is put on it; the SNP host's network setup makes it)"
+    # The enrolment credential's disk: a tar of the one file,
     # read-only, third and last. Only when one is given: SEV-SNP measures no
     # device, so its absence changes nothing the report covers.
     local creds_drive=() weights_drive=() gpu_devices=() plain_drives=() pv
     if [ "${MANIFEST_VERSION:-1}" = 2 ] || [ "${MANIFEST_VERSION:-1}" = 3 ]; then
-        # A GPU image (B300-11), or a version-3 one (CI-W): the credential's
+        # A GPU image, or a version-3 one: the credential's
         # drive at every launch, its tar or zeros, so that weights.img is
         # never /dev/vdc, where the /init reads the credential.
         trap shred_creds EXIT
@@ -1028,7 +1001,7 @@ launch_snp() {
             say "launched without its ${GPU_COUNT} VFIO functions (no --gpu): its initramfs attests the CPU alone under its composite type (a CPU-only result, which opens the root and /data); the running system's agent finds no GPU through NVML and attests nothing, so the weights stay locked"
         fi
     elif [ -n "${PLAIN_VOLUMES:-}" ]; then
-        # PLAIN-VOL (2026-11-20): the credential's drive at every launch, its
+        # Plain volumes: the credential's drive at every launch, its
         # tar or zeros, as for a GPU image: without it the first plain volume
         # would be /dev/vdc, where the /init reads the credential. Then one
         # disk per volume, found in the guest by its serial, never by its
@@ -1058,7 +1031,7 @@ launch_snp() {
     else
         say "no --enrolment-credential: the VM enrols without one, which a tenant that requires one refuses"
     fi
-    say "network: nothing in this repository serves DHCP on ${br} (snp-lab.sh gives its guests static addresses): an image built with --net dhcp needs a DHCP server there, or gets no lease (see --help)"
+    say "network: nothing here serves DHCP on ${br}: an image built with --net dhcp needs a DHCP server there, or gets no lease (see --help)"
     ip link show "$tap" >/dev/null 2>&1 || { ip tuntap add dev "$tap" mode tap; ip link set "$tap" master "$br"; }
     ip link set "$tap" up
 
@@ -1078,19 +1051,15 @@ launch_snp() {
 # profile's three ACPI digests are those of a launch with that list or of no
 # launch of an image at all.
 #
-# Until 2026-10-06 the list was the NIC, root.img and data.img: the lab TD's
-# shape (deployment/tdx/tdx-lab.sh, the NIC and two virtio-blk), whose digests
-# tdx-u2510-4c-8g carries. occam-image f9504665382b booted under them on
-# the TDX lab host on 2026-10-04 and got its keys, so the hardware's RTMR0 was the
-# value computed from them - with raw drives, the root read-only, where the
-# lab's were qcow2 and writable: the backing files are not in the tables.
+# The backing files are not in the tables: raw or qcow2, read-only or
+# writable, a drive measures the same.
 #
-# Since 2026-10-06 the enrolment credential's drive follows data.img at EVERY
+# The enrolment credential's drive follows data.img at EVERY
 # launch - the credential's tar, or zeros, an empty archive - so a TD's
 # measurement depends neither on whether a credential was given nor on which:
 # a disk's content is not measured. That is another device list, so other
 # tables: the profile records the list its digests were generated with
-# (tdx.devices, written by deployment/tdx/tdx-acpi-tables.sh --layout image
+# (tdx.devices, written by the tool that generates a profile's ACPI tables,
 # from tdx_image_devices and tdx_device_list below, which it reads out of this
 # file with tdx_machine_args), and a profile generated for another list is
 # refused before anything is launched.
@@ -1101,26 +1070,24 @@ TDX_CREDS_SIZE=65536
 # tdx_machine_args FOR MEMORY VCPUS FIRMWARE SERIAL QGS_JSON [BOOT_ARG…]: the
 # machine a TD runs on, as QEMU arguments, in two arrays: TDX_HEAD_ARGS
 # (-accel, -m, -smp) and TDX_MACHINE_ARGS (from -cpu to -serial, the boot
-# arguments given in their place after -bios). Two arrays so that the lab TD
-# keeps its -name between them, where its line always had it.
+# arguments given in their place after -bios). Two arrays so that another
+# launcher can keep its -name between them.
 #
-# The one definition (2026-10-07) of what RTMR0 measures besides the devices:
+# The one definition of what RTMR0 measures besides the devices:
 # the vCPUs, the memory, the CPU model, the machine options, the firmware,
-# and -nodefaults -vga none, which decide what QEMU adds by itself. Until
-# then three lines wrote it (launch_tdx here, deployment/tdx/tdx-acpi-tables.sh
-# and deployment/tdx/tdx-lab.sh), and a change to one moved a TD's RTMR0 away
-# from the ACPI blobs of the others with nothing to say so. Now launch_tdx
-# (tdx_image_launch_args below) launches with it, and tdx-acpi-tables.sh (both
-# layouts) and tdx-lab.sh read it out of this file. tools/test-image-init.sh
-# and tdx-lab.sh --self-test hold the four argument lists to the bytes they
-# had before (captured from b365ded): a change here moves every TD's
+# and -nodefaults -vga none, which decide what QEMU adds by itself. Written
+# in several places, a change to one would move a TD's RTMR0 away
+# from the ACPI blobs of the others with nothing to say so. launch_tdx
+# (tdx_image_launch_args below) launches with it, and the tool that
+# generates a profile's ACPI tables reads it out of this file. Tests hold
+# the argument lists byte for byte: a change here moves every TD's
 # RTMR0 and every profile's ACPI digests, and is made in those tests too.
 #   FOR td      a TD: the tdx-guest object, whose quote-generation-socket is
 #               QGS_JSON, and confidential-guest-support=tdx
 #   FOR tables  tdx-acpi-tables.sh's QEMU, which runs without TDX: the same
 #               machine minus TDX, with what a TD implies made explicit: a TD
 #               turns SMM and the legacy PIC off when they are `auto`
-#               (target/i386/kvm/tdx.c). Measured 2026-10-02: without
+#               (target/i386/kvm/tdx.c). Measured: without
 #               smm=off,pic=off the FADT kept its SMI command port (0xb2), the
 #               MADT its PCAT_COMPAT flag, and the tables blob missed RTMR0's
 #               event. QGS_JSON is not used.
@@ -1142,8 +1109,7 @@ tdx_machine_args() {
 # tdx_image_devices ROOT DATA CREDS [WEIGHTS [ADDR...]]: TDX_DEVICE_ARGS, the
 # NIC and the three drives of a TD launched from an image, as QEMU arguments,
 # in order. The one definition of that list: launch_tdx launches with it, and
-# deployment/tdx/tdx-acpi-tables.sh --layout image generates a profile's ACPI
-# digests with it. A GPU image (B300-11) adds its weights volume and, when
+# the tool that generates a profile's ACPI digests generates them with it. A GPU image adds its weights volume and, when
 # given, its VFIO functions (gpu_passthrough_args, which the caller defines
 # too): with three arguments the list is the one of every image before.
 tdx_image_devices() {
@@ -1183,7 +1149,7 @@ tdx_device_list() {
 # same list. Profile name in PROFILE.
 tdx_devices_problem() {
     [ "$1" != "$2" ] || return 0
-    printf '%s\n' "profile ${PROFILE}: its ACPI digests were generated with the devices '${1:-none recorded}', and this script launches '${2}', the enrolment credential's drive attached at every launch since 2026-10-06: RTMR0 would not be the registered value. Regenerate the profile on this host (sudo ./deployment/tdx/tdx-acpi-tables.sh --layout image --profile deployment/profiles/${PROFILE}.json), then build and register the image again under the profile it writes"
+    printf '%s\n' "profile ${PROFILE}: its ACPI digests were generated with the devices '${1:-none recorded}', and this script launches '${2}', the enrolment credential's drive attached at every launch: RTMR0 would not be the registered value. The profile's ACPI digests must be generated again on this host for that device list (the TDX host's operator generates a launch profile), then the image built and registered again under the profile it writes"
 }
 
 # tdx_creds_image [FILE]: CREDS_IMG, TDX_CREDS_SIZE bytes either way - the
@@ -1201,7 +1167,7 @@ tdx_creds_image() {
     truncate -s "$TDX_CREDS_SIZE" "$CREDS_IMG"
 }
 
-# tdx_net_mode: a TD's network (2026-10-17, K8S-13a). GUEST_NET unset or
+# tdx_net_mode: a TD's network. GUEST_NET unset or
 # "user": QEMU user networking, every TD's launch before that day
 # (TDX_NET_TAP empty: nothing moves). "tap": a tap of its own (GUEST_TAP) on
 # the host bridge GUEST_BRIDGE, with a MAC of its own (GUEST_MAC), the three
@@ -1234,7 +1200,7 @@ tdx_net_mode() {
 
 # tdx_tap_netdev: TDX_DEVICE_ARGS with the NIC's backend, `-netdev
 # user,id=nic0`, replaced by the tap TDX_NET_TAP, and the NIC given
-# TDX_NET_MAC through -global (2026-10-17): the -device list, the one a
+# TDX_NET_MAC through -global: the -device list, the one a
 # profile's tdx.devices records, stays the list tdx_image_devices wrote.
 # Refused (status 1) when the list has no `-netdev user,id=nic0`.
 tdx_tap_netdev() {
@@ -1252,7 +1218,7 @@ tdx_tap_netdev() {
     TDX_DEVICE_ARGS=("${out[@]}")
 }
 
-# tdx_hostfwd_mode: a TD's forwarded port (2026-11-02, the public demo's TD
+# tdx_hostfwd_mode: a TD's forwarded port (the public demo's TD
 # relay). GUEST_HOSTFWD unset or empty: nothing forwarded (TDX_NET_HOSTFWD
 # empty: nothing moves). Else a decimal port of 1024 to 65535 without a
 # leading zero, on QEMU user networking only (refused after tdx_net_mode chose
@@ -1274,7 +1240,7 @@ tdx_hostfwd_mode() {
 
 # tdx_hostfwd_netdev: TDX_DEVICE_ARGS with the NIC's backend, `-netdev
 # user,id=nic0`, given the forward of the host's 127.0.0.1:TDX_NET_HOSTFWD to
-# the TD's TDX_HOSTFWD_GUEST_PORT (2026-11-02): the -device list, the one a
+# the TD's TDX_HOSTFWD_GUEST_PORT: the -device list, the one a
 # profile's tdx.devices records, stays the list tdx_image_devices wrote.
 # Refused (status 1) when the list has no `-netdev user,id=nic0`.
 tdx_hostfwd_netdev() {
@@ -1292,7 +1258,7 @@ tdx_hostfwd_netdev() {
 }
 
 # tdx_tap_up: the tap TDX_NET_TAP made (when missing), put on the bridge
-# TDX_NET_BRIDGE and brought up (2026-10-17, K8S-13a). A tap of that name
+# TDX_NET_BRIDGE and brought up. A tap of that name
 # left by an earlier launch is put on the bridge again, never trusted to be
 # there. Status 1, the reason on stderr, when the bridge is missing or a step
 # fails.
@@ -1312,11 +1278,10 @@ tdx_tap_up() {
 # kernel, initrd and command line, then tdx_image_devices' NIC and drives (no
 # port forwarded), then the pidfile, from MEMORY, VCPUS, OVMF, KERNEL,
 # INITRD, APPEND, CONSOLE_LOG, ROOT_IMG, DATA_IMG, CREDS_IMG and PIDFILE; for
-# a GPU image (B300-11) WEIGHTS_IMG and, with --gpu (GPU_PASS=1), GPU_VFIO
+# a GPU image WEIGHTS_IMG and, with --gpu (GPU_PASS=1), GPU_VFIO
 # too; both unset or empty for any other image, whose list does not move.
-# Apart from launch_tdx (2026-10-07) so that
-# tools/test-image-init.sh holds the list, byte for byte, to the one
-# launch_tdx built before.
+# Apart from launch_tdx so that the list can be held, byte for byte, by a
+# test.
 tdx_image_launch_args() {
     tdx_machine_args td "$MEMORY" "$VCPUS" "$OVMF" "file:${CONSOLE_LOG}" "$1" \
         -kernel "$KERNEL" -initrd "$INITRD" -append "$APPEND" || return 1
@@ -1324,11 +1289,11 @@ tdx_image_launch_args() {
     [ "${GPU_PASS:-0}" != 1 ] || gpu_addrs=${GPU_VFIO:-}
     # shellcheck disable=SC2086
     tdx_image_devices "$ROOT_IMG" "$DATA_IMG" "$CREDS_IMG" ${WEIGHTS_IMG:+"$WEIGHTS_IMG"} $gpu_addrs
-    # GUEST_NET=tap (2026-10-17, tdx_net_mode): the NIC's backend only.
+    # GUEST_NET=tap (tdx_net_mode): the NIC's backend only.
     if [ -n "${TDX_NET_TAP:-}" ]; then tdx_tap_netdev || return 1; fi
-    # GUEST_HOSTFWD (2026-11-02, tdx_hostfwd_mode): the NIC's backend only.
+    # GUEST_HOSTFWD (tdx_hostfwd_mode): the NIC's backend only.
     if [ -n "${TDX_NET_HOSTFWD:-}" ]; then tdx_hostfwd_netdev || return 1; fi
-    # S-QEMUROOT (2026-11-07): QEMU_CONFINE_ARGS in place of -daemonize, as
+    # QEMU_CONFINE_ARGS in place of -daemonize, as
     # in snp_image_launch_args; RTMR0 is the device list's, unchanged.
     [ "${#QEMU_CONFINE_ARGS[@]}" -gt 0 ] || { echo "tdx_image_launch_args: QEMU_CONFINE_ARGS empty (qemu_confine_args not run)" >&2; return 1; }
     TDX_LAUNCH_ARGS=("${TDX_HEAD_ARGS[@]}" "${TDX_MACHINE_ARGS[@]}" "${TDX_DEVICE_ARGS[@]}"
@@ -1338,16 +1303,16 @@ tdx_image_launch_args() {
 launch_tdx() {
     local qemu="${QEMU:-qemu-system-x86_64}"
     local qgs_conf=/etc/qgs.conf
-    # The network (2026-10-17): QEMU user networking unless GUEST_NET=tap,
+    # The network: QEMU user networking unless GUEST_NET=tap,
     # checked before anything is printed or launched.
     tdx_net_mode || die "GUEST_NET: refused (the reason is above)"
     tdx_hostfwd_mode || die "GUEST_HOSTFWD: refused (the reason is above)"
-    # PLAIN-VOL: a TD's devices are in its measured ACPI tables, and no TDX
+    # A TD's devices are in its measured ACPI tables, and no TDX
     # profile lists a plain volume's disk (the builder refuses it too).
     [ -z "${PLAIN_VOLUMES:-}" ] || die "plain volumes (${PLAIN_VOLUMES}) are for a SEV-SNP image: a TD's devices are measured"
     # The device list first, before --measure prints anything: the manifest's
     # expected measurement holds for the profile's device list only. A GPU
-    # image's weights volume and, with --gpu, its GPUs are in it (B300-11).
+    # image's weights volume and, with --gpu, its GPUs are in it.
     local gpu_addrs=""
     [ "${GPU_PASS:-0}" != 1 ] || gpu_addrs=${GPU_VFIO:-}
     # shellcheck disable=SC2086
@@ -1363,7 +1328,7 @@ launch_tdx() {
     say "expected TD measurement (manifest, computed by the builder): ${EXPECTED}"
     say "  its RTMR0 holds for the devices ${want}; only the TD's quote confirms it, by the keys being released"
     if [ -n "$TDX_NET_TAP" ]; then
-        say "  network: GUEST_NET=tap, tap ${TDX_NET_TAP} on ${TDX_NET_BRIDGE}, MAC ${TDX_NET_MAC}: the same devices, another netdev backend, RTMR0 observed unchanged on 2026-10-21 (tdx-u2510-4c-8g)"
+        say "  network: GUEST_NET=tap, tap ${TDX_NET_TAP} on ${TDX_NET_BRIDGE}, MAC ${TDX_NET_MAC}: the same devices, another netdev backend, RTMR0 expected unchanged"
     fi
     if [ -n "$TDX_NET_HOSTFWD" ]; then
         say "  network: GUEST_HOSTFWD, this host's 127.0.0.1:${TDX_NET_HOSTFWD} forwarded to the TD's ${TDX_HOSTFWD_GUEST_PORT}: the same devices, another netdev backend, RTMR0 expected unchanged (not observed)"
@@ -1377,11 +1342,11 @@ launch_tdx() {
     have=$(dpkg-query -W -f '${Version}' qemu-system-x86 2>/dev/null || true)
     [ "$have" = "$TDX_QEMU" ] || die "QEMU package ${have:-<none>} is not profile ${PROFILE}'s ${TDX_QEMU}: its ACPI tables, and so RTMR0, would differ"
     [ "$(cat /sys/module/kvm_intel/parameters/tdx 2>/dev/null)" = Y ] \
-        || die "kvm_intel has no tdx=Y: this host does not launch TDs (deployment/6_HOST_TEE_TDX.sh status)"
+        || die "kvm_intel has no tdx=Y: this host does not launch TDs (occam-host audit says what is missing)"
     if [ "${GPU_PASS:-0}" = 1 ] && ! "$qemu" -object iommufd,help >/dev/null 2>&1; then
         die "--gpu: this QEMU has no iommufd object, through which the GPUs are passed"
     fi
-    # The GPUs themselves (B300-19, 2026-10-22): each on vfio-pci with its
+    # The GPUs themselves: each on vfio-pci with its
     # VFIO character device, before anything starts, so that a refusal names
     # its function rather than QEMU's bind error.
     if [ "${GPU_PASS:-0}" = 1 ]; then
@@ -1389,23 +1354,24 @@ launch_tdx() {
         # shellcheck disable=SC2086
         gpu_why=$(gpu_vfio_problem ${GPU_VFIO:-}) || die "--gpu: ${gpu_why}"
     fi
-    # GUEST_NET=tap (2026-10-17): the TD's tap on the named bridge.
+    # GUEST_NET=tap: the TD's tap on the named bridge.
     if [ -n "$TDX_NET_TAP" ]; then
         tdx_tap_up || die "GUEST_NET=tap: the tap ${TDX_NET_TAP} is not up on ${TDX_NET_BRIDGE} (the reason is above)"
         say "network: tap ${TDX_NET_TAP} on ${TDX_NET_BRIDGE}, MAC ${TDX_NET_MAC}; the bridge's DHCP or routing is this host's"
     fi
-    # The one reading of qgs.conf, tdx-lab.sh's, taken from that script rather
-    # than written a second time.
+    # The one reading of qgs.conf, taken from the script that holds it (in
+    # the service's source tree, two directories up) rather than written a
+    # second time: launching a TD needs that tree.
     local fn
     fn=$(sed -n '/^qgs_socket_json() {/,/^}/p' "${REPO}/deployment/tdx/tdx-lab.sh")
-    [ -n "$fn" ] || die "qgs_socket_json() not found in deployment/tdx/tdx-lab.sh"
+    [ -n "$fn" ] || die "qgs_socket_json() not found in ${REPO}/deployment/tdx/tdx-lab.sh: launching a TD needs the service's source tree around this script"
     QGS_SOCKET=/var/run/tdx-qgs/qgs.socket
     eval "$fn"
     local qgs_json
     qgs_json=$(qgs_socket_json "$qgs_conf")
     say "QGS ${qgs_json} (from ${qgs_conf})"
 
-    # The credential's drive (2026-10-06): its tar, or zeros - TDX_CREDS_SIZE
+    # The credential's drive: its tar, or zeros - TDX_CREDS_SIZE
     # bytes either way, read-only, third and last.
     trap shred_creds EXIT
     tdx_creds_image "$CREDENTIAL"
@@ -1416,8 +1382,8 @@ launch_tdx() {
     fi
 
     : > "$CONSOLE_LOG"
-    # The lab TD's machine (tdx_machine_args, one definition), with the
-    # image's devices in place of the lab's disk and seed, and no forwarded
+    # A TD's machine (tdx_machine_args, one definition), with the
+    # image's devices, and no forwarded
     # port. -m and -smp are the profile's, as the ACPI generation used them.
     qemu_run_user_for img "$PIDFILE" || die "the QEMU run user: no slot (above)"
     qemu_run_user_ensure || die "the QEMU run user: refused (above)"

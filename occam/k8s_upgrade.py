@@ -121,6 +121,12 @@ HOLDING = ("launched", "verified", "ready", "drained")
 # ── the state ───────────────────────────────────────────────────────────────
 
 
+__all__ = [
+    "cmd_abandon",
+    "cmd_upgrade",
+]
+
+
 def _need(cond: bool, field: str, msg: str) -> None:
     if not cond:
         raise K8sError(f"pool.json: upgrade{field}: {msg}")
@@ -840,7 +846,7 @@ def cmd_upgrade(a: argparse.Namespace, *, api: Any = None, ssh: k8s_host.Ssh | N
         if wl.get("public_key") and wl.get("signature_matches_current_set") is False:
             raise K8sError("the tenant's whitelist is not signed now (signature_matches_current_set is false): the "
                            "withdrawal at the end would sign rows nobody vouched for. Sign it yourself "
-                           "(tools/sign-whitelist.py) after checking every row. Nothing was done")
+                           "(occam.tenant_signing.sign_whitelist) after checking every row. Nothing was done")
         wl_rows = sorted({str(r.get("mrenclave", "")).lower() for r in api.list_measurements(t)})
     if to_launch:
         k8s.check_credential_room(api, t, str(cid), to_launch)

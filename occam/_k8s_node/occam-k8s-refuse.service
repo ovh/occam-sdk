@@ -1,4 +1,4 @@
-# The k8s-node recipe (oCCAM lot K8S-2, 2026-10-20): a refusal of trust.
+# The k8s-node recipe: a refusal of trust.
 # Started by `k8s_join.py exec-k3s` or `ca-check` when the node refuses what
 # it would join (a server the pinned cluster CA does not certify, a CA bundle
 # wider than the pin, another cluster CA than the one pinned since the agent
@@ -11,7 +11,7 @@
 # Not bound to the agent, unlike the fence: it must run to its end whatever
 # the agent does. Not enabled: started by name only. TimeoutStartSec=90
 # leaves the script's wait (50 s) and its power-off room, as the fence's
-# TimeoutStopSec does. Written 2026-10-20; never run on a node.
+# TimeoutStopSec does.
 [Unit]
 Description=oCCAM k8s-node: a refusal of trust (k3s and every pod stopped)
 

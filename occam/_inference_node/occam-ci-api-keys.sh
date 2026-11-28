@@ -1,5 +1,5 @@
 #!/bin/sh
-# The inference recipe (oCCAM lot CI-2c, 2026-10-27): the list of API key
+# The inference recipe: the list of API key
 # fingerprints, as the agent wrote it (/run/occam/secrets/ci-api-keys, 0400,
 # the agent's own), copied for the gateway's group: root:occam-ci 0440 in
 # /run/occam-ci (tmpfs), written beside and renamed over, so the gateway reads

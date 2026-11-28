@@ -11,14 +11,15 @@ kernel and the initrd never leave the customer's machine:
 - **the initrd's SHA-384** (:func:`initrd_sha384`), which the Linux EFI stub
   extends into RTMR2;
 - **the three ACPI blobs' SHA-384** (:func:`acpi_digests`): ``table-loader.bin``,
-  ``rsdp.bin`` and ``acpi-tables.bin``, written by
-  ``deployment/tdx/tdx-acpi-tables.sh`` from the distribution's own QEMU at
+  ``rsdp.bin`` and ``acpi-tables.bin``, written on the TDX host by the
+  operator's ACPI tables tool, from the distribution's own QEMU at
   the TDX host's version. RTMR0 measures them, and they depend on that QEMU
   build, the vCPUs, the memory and every device, so they come from the host
   that launches the TD.
 
-Standard library only: ``tools/tdx-measure.py`` loads this file by path on a
-TDX host that has no ``cryptography``. That tool is the reference these
+Standard library only: the service's reference measurement tool loads this
+file by path on a TDX host that has no ``cryptography``. That tool is the
+reference these
 functions come from; it reproduces a TD's measurement from its artefacts.
 
 **The image file** (:func:`image_inputs`, :func:`write_image_file`,
@@ -139,7 +140,8 @@ def acpi_digests(acpi_dir: str | os.PathLike[str]) -> dict[str, str]:
     for param, name in ACPI_FILES.items():
         f = d / name
         if not f.is_file() or f.stat().st_size == 0:
-            raise ValueError(f"{f}: missing or empty - run deployment/tdx/tdx-acpi-tables.sh --out {d}")
+            raise ValueError(f"{f}: missing or empty - ask the operator of the TDX host for the ACPI tables of "
+                             f"this TD shape (three files, generated on that host), and put them in {d}")
         out[param] = hashlib.sha384(f.read_bytes()).hexdigest()
     return out
 

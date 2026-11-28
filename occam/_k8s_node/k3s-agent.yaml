@@ -1,4 +1,4 @@
-# The k3s agent's configuration on an oCCAM k8s-node (lot K8S-1), read only by
+# The k3s agent's configuration on an oCCAM k8s-node, read only by
 # `k3s agent --config /etc/occam-k8s/k3s-agent.yaml`; measured with the node's
 # dm-verity root. The server's address, the token and the node's name are NOT
 # here: they come from the join secret the oCCAM agent claimed
@@ -6,14 +6,14 @@
 # `k8s_join.py exec-k3s` passes on the command line.
 #
 # The label and the taint are a convenience for a workload's nodeSelector and
-# toleration (K8S-UNT-05), never an attestation: the Kubernetes server, which
+# toleration, never an attestation: the Kubernetes server, which
 # is not trusted, can put the same label on any node. A Relying Party verifies
 # the pod's EAT.
 node-label:
   - "occam.ovhcloud.com/node=occam"
 node-taint:
   - "occam.ovhcloud.com/node=occam:NoSchedule"
-# The kubelet's debug handlers off (K8S-HARD-02, Q-K-09): exec, attach,
+# The kubelet's debug handlers off: exec, attach,
 # port-forward and logs go through them. `--enable-debugging-handlers` exists
 # in the kubelet of v1.37.1 (cmd/kubelet/app/options/options.go:404).
 kubelet-arg:
@@ -25,9 +25,9 @@ kubelet-arg:
 # k3s requires, bind-mounts that directory from the image's /data volume
 # (ext4) first. "native" would work on the overlay root and copy every layer.
 snapshotter: overlayfs
-# The pod network rides the oCCAM WireGuard mesh (lot K8S-10), never flannel's
-# own WireGuard. Read in k3s v1.36.4+k3s1 and flannel v0.28.4 on 2026-10-17,
-# again in k3s v1.37.1+k3s1 (flannel v0.28.4 still) on 2026-10-30:
+# The pod network rides the oCCAM WireGuard mesh, never flannel's
+# own WireGuard. Read in k3s v1.36.4+k3s1 and flannel v0.28.4,
+# again in k3s v1.37.1+k3s1 (flannel v0.28.4 still):
 # the backend is the SERVER's choice (pkg/agent/config/config.go:544-548), and
 # its wireguard-native backend takes each peer's key from the Node annotation
 # flannel.alpha.coreos.com/backend-data (flannel pkg/subnet/kube/kube.go:
@@ -46,6 +46,6 @@ snapshotter: overlayfs
 # the same interface (pkg/cli/agent/agent.go:90-96; pkg/util/net.go:259-305:
 # one global IPv4, the interface up). The peers of occam-wg0 are set only by
 # occam-k8s-wg, on EATs the agent verified. Read in the sources, not observed
-# (K8S-3).
+#.
 flannel-iface: occam-wg0
 flannel-conf: /run/occam-k8s-net/flannel-net-conf.json

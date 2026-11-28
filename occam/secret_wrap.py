@@ -1,7 +1,7 @@
 """Wrapping a secret to a key only an enclave holds - the customer-side half.
 
 Written from the scheme documented in ``occam_shared::secret_wrap`` and not
-from its code, like ``clients/occam-verify``'s Rust reimplementation: two
+from its code, like the independent Rust verifier ``occam-verify``: two
 readings of one document that must agree on bytes. The first user is
 ``occam.share_releaser``, which wraps its share of a split secret to the
 key the enclave's ATTESTATION quote committed to (claim
@@ -38,9 +38,8 @@ private half is a 32-byte seed, expanded by SHAKE256 to 96 bytes (the ML-KEM
 ``d || z``, then the X25519 key). ``wrap_for`` is the choice of the version: v2
 whenever the enclave registered an X-Wing key, never v1 then.
 
-Held, with the Rust halves, to
-``control-plane/shared/tests/fixtures/secret_wrap.json``, anchored on draft-ietf-hpke-pq-05
-Appendix A.5.1.
+Held, with the Rust halves, to one set of test vectors, anchored on
+draft-ietf-hpke-pq-05 Appendix A.5.1.
 """
 
 from __future__ import annotations

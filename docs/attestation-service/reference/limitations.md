@@ -7,6 +7,11 @@ status: built
 
 # Limitations
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 Written down because a limitation a customer discovers is worse than one
 they read about.
 
@@ -105,7 +110,7 @@ Both are observed on hardware. What they do **not** do:
   credentials - the operator - can sign one. api-gw's own default is `tee`,
   and the chart writes `okms` on the pods; serving results from `tee`, where
   each key is born in a measured SEV-SNP guest, is an explicit routing choice
-  (`deployment/snp/decision-plane-route.sh --to-guest`).
+  (`decision-plane-route.sh --to-guest`).
 - **Each guest is its own key, and the key changes at every boot.** Every
   instance boots one archive and is one measurement (observed), and a guest
   admits another guest's key only on that guest's verified report, not on
@@ -149,8 +154,7 @@ Both are observed on hardware. What they do **not** do:
   archive, hence a new decision-plane measurement to pin. A refusal by it in
   a guest has not been provoked (it has on the pods); every result carries
   `cpu_claims.snp_tcb` for a floor of your own: `occam.verify.require_snp_tcb`,
-  or `--min-snp-tcb` on your share releaser for a split secret (occam-sdk
-  0.8.0). A whole secret, released by oCCAM alone, is held
+  or `--min-snp-tcb` on your share releaser for a split secret. A whole secret, released by oCCAM alone, is held
   to the operator's floor only. A tenant floor is held at the committed
   level and at `snp_tcb.signing`, the level of the key that signed the
   report (observed on a real SEV-SNP result; held by occam-sdk 1.1.0); a result of a
@@ -193,7 +197,7 @@ Both are observed on hardware. What they do **not** do:
   because the signature no longer matches the set. `GET /enclaves/mrenclaves`
   reports `enclaves_using` (observed on the live service). The dashboard
   does not withdraw for such a tenant: it cannot re-sign, and gives the
-  `clients/occam-sdk-python/examples/withdraw_measurement.py` command, which withdraws and re-signs both
+  `examples/withdraw_measurement.py` command, which withdraws and re-signs both
   sets where the key is. The API route still withdraws without re-signing.
 - **A signed whitelist can still be rolled back by the database
   superuser.** Its epoch is stored in PostgreSQL (`tenants.whitelist_epoch`).
@@ -284,8 +288,8 @@ another of its settings: a denial, not a substitution, since every service
 pins its sessions' search path to `public`.
 
 **Schema convergence is a replayed file, not a migration runner.** One schema
-file, `control-plane/database/occam_database.sql`, copied into the chart's
-ConfigMap and replayed by `2_DEPLOY_OCCAM.sh` after the database is healthy.
+file, `occam_database.sql`, copied into the chart's
+ConfigMap and replayed by `06-deploy.sh` after the database is healthy.
 `CREATE TABLE IF NOT EXISTS` does nothing to a table that exists, so every
 column added later needs its own `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, and
 an index predicate naming a column only an `ALTER` further down adds stops the
@@ -663,8 +667,7 @@ chip).
 are read. Only a policy's `gpu_required` and a secret's
 `require_gpu_evidence` refuse it. **A Relying Party that accepts a composite
 `tee_type` without checking `gpu_claims` accepts a VM whose GPUs nobody
-verified**: check them with the SDK's `occam.require_gpu` (occam-sdk 0.8.0
-and later) or `occam-verify`'s `require_gpu`, which refuse it.
+verified**: check them with the SDK's `occam.require_gpu` or `occam-verify`'s `require_gpu`, which refuse it.
 
 **Release condition 13.** A secret stored with `require_gpu_evidence` is
 released only on a composite result carrying `gpu_claims`, at least one and
@@ -821,9 +824,10 @@ served and deliberately not in the document. See
 
 **There is no gRPC.** The agent speaks HTTP and JSON only.
 
-**No client is published to a registry.** `clients/occam-verify` (Rust),
-`clients/occam-sdk-python` (1.1.0, installed from the wheel you are given)
-and `clients/terraform-provider-occam` exist and are tested; none is on
+**No client is published to a registry.** The independent verifier
+`occam-verify` (Rust), the Python SDK `occam-sdk` (1.1.0, installed from its
+public repository's release or checkout) and the Terraform provider exist
+and are tested; none is on
 crates.io, PyPI or the Terraform registry yet. The SDK's installed wheel
 passes its live checks against a deployed control plane; the Terraform
 provider's acceptance test (one enrolment credential registered, read back,
@@ -866,7 +870,7 @@ and has not been measured. A probe runs every minute on the control-plane
 server; no figure is claimed. It reads the public `/.well-known` routes, not
 the agent's routes nor the dashboard.
 
-**The only scripted deployment is a single node.** `2_DEPLOY_OCCAM.sh` loads
+**The only scripted deployment is a single node.** `06-deploy.sh` loads
 the regional values file and then overrides it - one replica per service, no
 disruption budgets, one database instance - and images are imported into the
 local container store, which prevents a second node. The decision plane's
@@ -976,7 +980,7 @@ What they do not do:
   credential, then its measurement withdrawn with `withdraw_measurement.py`,
   and the TD's own agent attesting after `switch_root`.
 
-**`0_UNINSTALL.sh --clean-kms` deletes every key in the OKMS domain whose
+**`99-uninstall.sh --clean-kms` deletes every key in the OKMS domain whose
 name matches oCCAM's naming** (`REGION_`/`R_<region>_…`, `T_[<region>_]<tid8>_…`),
 and lists and keeps the others. Do not run it against an OKMS domain another
 deployment shares with the same names.

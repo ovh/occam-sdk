@@ -40,7 +40,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-from occam import VerificationError, VerifyOptions, discover, verify  # noqa: E402
+from occam import VerificationError, VerifyOptions, discover, verify_result  # noqa: E402
 from occam.verify import audience_from_discovery  # noqa: E402
 from occam.signer_evidence import fetch_signer_evidence, verify_signer_evidence  # noqa: E402
 
@@ -91,7 +91,7 @@ def main() -> int:
             return 2
         jwks = json.dumps({"keys": [key.jwk]}).encode()   # this key, and only this key
         try:
-            result = verify(pathlib.Path(a.token_file).read_text().strip(), jwks, VerifyOptions(
+            result = verify_result(pathlib.Path(a.token_file).read_text().strip(), jwks, VerifyOptions(
                 issuer=issuer, audience=a.audience or audience_from_discovery(disco),
                 expected_nonce=None if a.no_nonce else a.nonce))
         except VerificationError as e:

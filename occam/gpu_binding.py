@@ -27,9 +27,8 @@ CPU quote of this service does.
   second is never ``SHA256(encryption_pubkey)``, the CPU-only keyed tail.
 
 This module was written from that description, not ported from the Rust: two
-readings of one binding that must agree, held to the same vectors
-(``control-plane/shared/tests/fixtures/gpu_binding.json``), computed outside
-both. A disagreement between the
+readings of one binding that must agree, held to the same test vectors,
+computed outside both. A disagreement between the
 two halves is a format the description left unsaid.
 
 Standard library only.

@@ -7,6 +7,11 @@ status: built
 
 # High availability
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 > **Status: built.** Everything this page describes runs today: the attested
 > decision plane as several SEV-SNP guests of one measurement behind one
 > Service (observed on AMD EPYC hardware), the single-node control plane around it
@@ -102,11 +107,11 @@ measurement**, each with its own result key.
 
 1. **Build the archive once** (SNP host, from `/opt/occam`; the kernel and
    its modules come from the Ubuntu packages pinned in
-   `deployment/snp/dp-kernel.pin.json`):
+   `dp-kernel.pin.json`):
 
    ```bash
    # SNP host
-   sudo ./deployment/snp/build-decision-plane-initrd.sh --trusted-proxies 192.168.100.1/32 --dns <resolver>
+   sudo ./build-decision-plane-initrd.sh --trusted-proxies 192.168.100.1/32 --dns <resolver>
    ```
 
    The archive measures the guests' network and gateway (`--guest-net`,
@@ -116,10 +121,10 @@ measurement**, each with its own result key.
 
    ```bash
    # control-plane server
-   ./deployment/2_DEPLOY_OCCAM.sh --deploy --decision-plane-guests 192.168.100.3/32,192.168.100.4/32
+   ./06-deploy.sh --deploy --decision-plane-guests 192.168.100.3/32,192.168.100.4/32
    ```
 
-   The list is kept in `deployment/.env` as
+   The list is kept in `.env` as
    `OCCAM_DECISION_PLANE_GUEST_CIDR` and rendered as
    `decisionPlane.guestCidr`.
 3. **Launch each instance** (SNP host). Instance *N* takes the address
@@ -127,8 +132,8 @@ measurement**, each with its own result key.
 
    ```bash
    # SNP host
-   sudo ./deployment/snp/decision-plane-guest.sh --creds-from-cluster
-   sudo ./deployment/snp/decision-plane-guest.sh --instance 1 --creds-from-cluster
+   sudo ./decision-plane-guest.sh --creds-from-cluster
+   sudo ./decision-plane-guest.sh --instance 1 --creds-from-cluster
    ```
 
    Each launch recomputes the measurement with `sev-snp-measure` and checks
@@ -139,13 +144,13 @@ measurement**, each with its own result key.
 
    ```bash
    # SNP host
-   sudo ./deployment/snp/decision-plane-route.sh --to-guest
-   sudo ./deployment/snp/decision-plane-route.sh --status
+   sudo ./decision-plane-route.sh --to-guest
+   sudo ./decision-plane-route.sh --status
    ```
 
    `--to-guest` removes the Service's selector and writes the EndpointSlice
    `occam-api-gw-guests` with every verified guest that answers, and records
-   them in `deployment/.env` as `OCCAM_DECISION_PLANE_GUEST_ENDPOINTS`, so a
+   them in `.env` as `OCCAM_DECISION_PLANE_GUEST_ENDPOINTS`, so a
    deploy keeps the routing. `--status` prints the Service's selector, its
    endpoints, that `.env` line and the `result_signer` the public discovery
    document reports. Right after `--to-guest` the discovery document can say
@@ -158,7 +163,7 @@ measurement**, each with its own result key.
    the ingress does not retry a `POST`, which would otherwise fail with a
    `502`.
 
-`sudo ./deployment/5_HOST_TEE_SNP.sh dp rebuild` runs steps 1, 3
+`sudo ./occam-snp.sh dp rebuild` runs steps 1, 3
 and 4 in one command, with guards against a stale archive.
 
 ### What the guests do between themselves
@@ -206,7 +211,7 @@ routing held across a redeploy.
 | OKMS | the regional OVHcloud service | No signature (in `okms` mode), no seal or unseal, no new certificate |
 | Your share releaser (split mode) | yours | No split secret, no split-key disk opens |
 
-`2_DEPLOY_OCCAM.sh` sets `database.instances=1`, `pdb.enabled=false` and one
+`06-deploy.sh` sets `database.instances=1`, `pdb.enabled=false` and one
 replica for each of the five services, whatever the regional values file
 says, and imports images into the node's own container store, which rules
 out a second node.
@@ -220,14 +225,14 @@ checks each region's revocation endpoint.
 
 **An availability of 99.5 % is announced and has not been measured.** A
 probe runs every minute on the control-plane server
-(`deployment/occam-availability-probe.{service,timer}`, running
+(`occam-availability-probe.{service,timer}`, running
 `/usr/local/lib/occam/availability-probe.py`). No figure exists until it
 has about a month of lines.
 
 ```bash
 # any machine with Python 3.12 and network access
-python tools/availability-probe.py probe --domain <domain> --out probe.jsonl
-python tools/availability-probe.py report --in probe.jsonl --by day
+python availability-probe.py probe --domain <domain> --out probe.jsonl
+python availability-probe.py report --in probe.jsonl --by day
 ```
 
 Each probe fetches `/.well-known/attestation-service`,
@@ -288,7 +293,7 @@ agent sees it.
 ## Not yet available
 
 - **A multi-replica control plane.** The chart has replicas, disruption
-  budgets, topology spread and a three-instance database; `2_DEPLOY_OCCAM.sh`
+  budgets, topology spread and a three-instance database; `06-deploy.sh`
   overrides all of them with a single-node profile. Tracked in
   [Known gaps 06](../../as-built/known-gaps.md#06---make-it-operable).
 - **A second node.** Images are imported into the node's container store

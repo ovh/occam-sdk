@@ -48,6 +48,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
+from . import _https
 from .errors import OccamError
 
 __all__ = [
@@ -170,7 +171,8 @@ class GatewayClient:
         if content_type:
             req.add_header("Content-Type", content_type)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout, context=self.context) as resp:  # noqa: S310 - scheme checked
+            with _https.open_request(req, timeout=self.timeout, context=self.context, allow_http=True,
+                                     follow_redirects=False) as resp:  # scheme checked in __init__
                 return resp.status, resp.headers.get("Content-Type", ""), resp.read(limit + 1)
         except urllib.error.HTTPError as e:
             return e.code, e.headers.get("Content-Type", ""), e.read(limit + 1)
@@ -224,7 +226,7 @@ class GatewayClient:
 
     def ohttp_exchange(self, enc_request: bytes) -> OhttpAnswer:
         """The answer to ``enc_request``: whole as :meth:`ohttp`'s, or a chunked
-        response left open (CI-2d).
+        response left open (a streamed answer).
 
         :raises KeyRefused: the ``ohttp-key`` problem: nothing was decrypted.
         :raises GatewayError: any other answer.
@@ -232,7 +234,8 @@ class GatewayClient:
         req = urllib.request.Request(self.base + OHTTP_PATH, data=enc_request, method="POST")
         req.add_header("Content-Type", "message/ohttp-req")
         try:
-            resp = urllib.request.urlopen(req, timeout=self.timeout, context=self.context)  # noqa: S310 - scheme checked
+            resp = _https.open_request(req, timeout=self.timeout, context=self.context, allow_http=True,
+                                       follow_redirects=False)  # scheme checked in __init__
         except urllib.error.HTTPError as e:
             raw = e.read(_MAX_RESPONSE + 1)
             return OhttpAnswer(chunked=False, body=self._whole(e.code, e.headers.get("Content-Type", ""), raw))

@@ -18,12 +18,11 @@ nothing: it trusts.
 
 # A third implementation, deliberately
 
-`clients/occam-verify` (Rust) is already an independent reimplementation of
+``occam-verify`` (Rust) is already an independent reimplementation of
 what the service produces, and that is intended: two implementations that
 agree are worth more than one that confirms itself. This one is the third,
-and it follows the **documented profile** -
-`product-documentation/attestation-service/reference/eat-profile.md` - and
-not the service's code.
+and it follows the **documented EAT profile** (the reference page *EAT
+profile*) and not the service's code.
 
 Where it must resemble its Rust twin is in its refusals: same rules, same
 options with no default value.
@@ -31,16 +30,13 @@ options with no default value.
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import json
 import re
 import ssl
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Collection, Mapping
@@ -49,7 +45,8 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils as asym_utils
 
-from . import gpu_binding
+from . import _https, gpu_binding
+from ._b64 import b64url_decode
 from .errors import RevocationCheckFailed, VerificationError
 from .measurement import MEASUREMENT_HEX_LENGTHS
 
@@ -57,6 +54,7 @@ __all__ = [
     "RELEASE_RECEIPT_TYP",
     "RELEASE_RECEIPT_VERSION",
     "AttestationResult",
+    "PolicyNotPassed",
     "ReleaseReceipt",
     "ResultLifetime",
     "RevocationStatus",
@@ -104,8 +102,8 @@ TDX_TEE_TYPES = ("TDX",) + tuple(k for k, v in COMPOSITE_CPU_TEE.items() if v ==
 
 
 def _b64url(data: str) -> bytes:
-    """Decode unpadded base64url, as JOSE writes it."""
-    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+    """Decode base64url as JOSE writes it, strictly (:func:`occam._b64.b64url_decode`)."""
+    return b64url_decode(data)
 
 
 @dataclass(frozen=True)
@@ -129,12 +127,18 @@ class VerifyOptions:
     :param leeway_seconds: clock tolerance. Two minutes by default here
         because it is not a security decision but a fact of running a fleet;
         setting it to zero is legitimate if your clocks are reliable.
+    :param allow_failed: return a genuine result whose ``policy_result`` is
+        not ``pass`` instead of refusing it. ``False`` by default: a result
+        the service signed for an enclave it refused is genuine and says
+        "refused", and a caller that reads only the signature must not take
+        it for an admission. Set it only to inspect refusals.
     """
 
     issuer: str
     audience: str
     expected_nonce: str | None
     leeway_seconds: int = 120
+    allow_failed: bool = False
 
 
 @dataclass
@@ -325,8 +329,13 @@ def fetch_jwks(issuer: str, *, timeout: float = 10.0, allow_http: bool = False) 
     """
     _require_https(issuer, allow_http)
     url = issuer.rstrip("/") + "/.well-known/jwks.json"
-    with urllib.request.urlopen(url, timeout=timeout) as resp:  # noqa: S310 - scheme checked above
-        return resp.read()
+    try:
+        status, body = _https.fetch(url, timeout=timeout, limit=_https.MAX_PUBLIC_BYTES, allow_http=True)
+    except _https.TooLarge as exc:
+        raise VerificationError(f"GET {url}: {exc}") from exc
+    if status != 200:
+        raise VerificationError(f"GET {url} answered {status}; no key set")
+    return body
 
 
 def revocation_url(result: AttestationResult) -> str:
@@ -345,10 +354,10 @@ def revocation_url(result: AttestationResult) -> str:
 
 # ── the public revocation lookups, and discovery ────────────────────────
 #
-# Read from `control-plane/api-gw/src/rest/revocations.rs` (`revocation_status`,
+# Read from the service's handlers (`revocation_status`,
 # `certificate_revocation_status`, and the `RevocationStatus` /
-# `CertificateRevocationStatus` bodies they serialise) and
-# `rest/well_known.rs` (`attestation_service_metadata`). Both
+# `CertificateRevocationStatus` bodies they serialise, and
+# `attestation_service_metadata`). Both
 # lookups are mounted at the root and under the issuer's path prefix, outside
 # every authentication layer.
 
@@ -415,12 +424,10 @@ def _public_get(url: str, *, timeout: float, context: ssl.SSLContext | None = No
     Network failures (``OSError``, which ``URLError`` is) propagate for the
     caller to name.
     """
-    req = urllib.request.Request(url, headers={"Accept": "application/json"})  # noqa: S310 - scheme checked by the caller
-    try:
-        with urllib.request.urlopen(req, timeout=timeout, context=context) as resp:  # noqa: S310
-            return resp.status, resp.read()
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read()
+    # The scheme was checked by the caller (allow_http included), hence
+    # allow_http=True here; the body is bounded, redirects held to https.
+    return _https.fetch(url, timeout=timeout, limit=_https.MAX_PUBLIC_BYTES,
+                        headers={"Accept": "application/json"}, context=context, allow_http=True)
 
 
 def _json_or_none(raw: bytes) -> Any:
@@ -711,32 +718,114 @@ def _jwks_keys(jwks: bytes) -> list[dict[str, Any]]:
     return keys
 
 
-def verify(token: str, jwks: bytes, options: VerifyOptions, *, now: int | None = None) -> AttestationResult:
-    """Verify an attestation result and return its claims.
+class PolicyNotPassed(VerificationError):
+    """A genuine result whose ``policy_result`` is not ``pass``: the service
+    signed it for an enclave it refused.
 
-    :param token: the compact JWT.
-    :param jwks: the bytes of the key set, as published.
-    :param options: what the caller decided - see :class:`VerifyOptions`.
-    :param now: the instant to use, in Unix seconds. Configurable so that
-        tests can target an expiry without sleeping, and **not** so that a
-        caller can move its clock.
-    :raises VerificationError: naming the rule that failed.
+    A subclass of :class:`~occam.errors.VerificationError`, so a caller that
+    catches that refuses it all the same; a class of its own so that a
+    caller can tell "refused by the service" from "not genuine".
+    ``policy_result`` and ``fail_code`` are the result's (``None`` when
+    absent).
     """
-    now = int(time.time()) if now is None else now
 
-    parts = token.split(".")
+    def __init__(self, policy_result: Any, fail_code: Any = None) -> None:
+        self.policy_result = policy_result
+        self.fail_code = fail_code if isinstance(fail_code, str) and fail_code else None
+        because = f" (fail_code {self.fail_code})" if self.fail_code else ""
+        super().__init__(
+            f"policy_result is {policy_result!r}, not pass{because}: the service refused this enclave "
+            "(VerifyOptions(allow_failed=True) returns such a result to inspect it)"
+        )
+
+
+def _int_claim(claims: dict[str, Any], name: str, *, required: bool) -> int | None:
+    """``claims[name]`` as an integer of seconds; ``None`` when absent and not
+    required. A boolean, a float or a string is refused: ``exp: true`` is not
+    a time."""
+    value = claims.get(name)
+    if value is None:
+        if required:
+            raise VerificationError(f"{name} is missing or is not a number")
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise VerificationError(f"{name} is {value!r}, not an integer number of seconds")
+    return value
+
+
+def _audiences(claims: dict[str, Any]) -> list[str]:
+    """``aud`` as a list of strings; anything else is refused."""
+    aud = claims.get("aud")
+    if aud is None:
+        return []
+    if isinstance(aud, str):
+        return [aud]
+    if isinstance(aud, list) and all(isinstance(a, str) for a in aud):
+        return list(aud)
+    raise VerificationError(f"aud is {aud!r}, neither a string nor a list of strings")
+
+
+def _decode_jws(token: Any, what: str = "token") -> tuple[str, str, dict[str, Any], dict[str, Any], bytes]:
+    """``(header_b64, payload_b64, header, claims, signature)`` of a compact
+    JWS, or a :class:`VerificationError`; nothing verified yet."""
+    parts = token.split(".") if isinstance(token, str) else []
     if len(parts) != 3:
-        raise VerificationError("the token does not have three segments; it is not a compact JWS")
+        raise VerificationError(f"the {what} does not have three segments; it is not a compact JWS")
     header_b64, payload_b64, sig_b64 = parts
-
     try:
         header = json.loads(_b64url(header_b64))
         claims = json.loads(_b64url(payload_b64))
         signature = _b64url(sig_b64)
     except Exception as exc:  # noqa: BLE001 - every decoding failure is the same defect
-        raise VerificationError(f"the token does not decode: {exc}") from exc
+        raise VerificationError(f"the {what} does not decode: {exc}") from exc
     if not isinstance(header, dict) or not isinstance(claims, dict):
-        raise VerificationError("the token's header and payload must be JSON objects")
+        raise VerificationError(f"the {what}'s header and payload must be JSON objects")
+    return header_b64, payload_b64, header, claims, signature
+
+
+def _verify_signature(header_b64: str, payload_b64: str, header: dict[str, Any], signature: bytes,
+                      keys: list[dict[str, Any]]) -> None:
+    """ES256 over ``header_b64.payload_b64`` by a key of ``keys`` the
+    header's ``kid`` names (any key when there is no ``kid``)."""
+    kid = header.get("kid")
+    if kid is not None and not isinstance(kid, str):
+        raise VerificationError(f"kid is {kid!r}, not a string")
+    candidates = [k for k in keys if kid is None or k.get("kid") == kid]
+    if not candidates:
+        raise VerificationError(f"no published key carries kid {kid!r}")
+    if len(signature) != 64:
+        raise VerificationError(
+            f"the signature is {len(signature)} bytes; ES256 produces 64 (r‖s)"
+        )
+    der = asym_utils.encode_dss_signature(
+        int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big")
+    )
+    signed = f"{header_b64}.{payload_b64}".encode()
+    for jwk in candidates:
+        try:
+            _key_from_jwk(jwk).verify(der, signed, ec.ECDSA(hashes.SHA256()))
+            return
+        except InvalidSignature:
+            continue
+    raise VerificationError("no published key verifies this signature")
+
+
+def _verify_token(
+    token: Any,
+    keys: list[dict[str, Any]],
+    *,
+    issuer: str | None,
+    audience: str,
+    expected_nonce: str | None,
+    leeway_seconds: int,
+    allow_failed: bool,
+    now: int,
+) -> dict[str, Any]:
+    """The checks of :func:`verify` on a parsed key list; returns the
+    verified claims. ``issuer=None`` leaves ``iss`` to the caller: the share
+    releaser, whose key is pinned to a measured decision plane, checks it
+    only when it is given one."""
+    header_b64, payload_b64, header, claims, signature = _decode_jws(token)
 
     # Refuse rather than follow the header. Accepting the `alg` the token
     # announces is the oldest JWT mistake: an attacker puts `none`, or
@@ -748,60 +837,70 @@ def verify(token: str, jwks: bytes, options: VerifyOptions, *, now: int | None =
     if header.get("typ") == RELEASE_RECEIPT_TYP:
         raise VerificationError("this token is a release receipt, not an attestation result")
 
-    keys = _jwks_keys(jwks)
-    kid = header.get("kid")
-    candidates = [k for k in keys if kid is None or k.get("kid") == kid]
-    if not candidates:
-        raise VerificationError(f"no published key carries kid {kid!r}")
-
-    signed = f"{header_b64}.{payload_b64}".encode()
-    if len(signature) != 64:
-        raise VerificationError(
-            f"the signature is {len(signature)} bytes; ES256 produces 64 (r‖s)"
-        )
-    der = asym_utils.encode_dss_signature(
-        int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big")
-    )
-
-    for jwk in candidates:
-        try:
-            _key_from_jwk(jwk).verify(der, signed, ec.ECDSA(hashes.SHA256()))
-            break
-        except InvalidSignature:
-            continue
-    else:
-        raise VerificationError("no published key verifies this signature")
+    _verify_signature(header_b64, payload_b64, header, signature, keys)
 
     # ── the claims, in the order in which a refusal is most informative ──
-    if claims.get("iss") != options.issuer:
+    if issuer is not None and claims.get("iss") != issuer:
         raise VerificationError(
-            f"iss is {claims.get('iss')!r}, not {options.issuer!r} which you pinned"
+            f"iss is {claims.get('iss')!r}, not {issuer!r} which you pinned"
         )
 
-    aud = claims.get("aud")
-    aud_list = [aud] if isinstance(aud, str) else list(aud or [])
-    if options.audience not in aud_list:
+    aud_list = _audiences(claims)
+    if audience not in aud_list:
         # An empty `aud` makes a result valid for whoever accepts it, hence
         # replayable from one Relying Party to another. The refusal is the
         # same, and the message distinguishes the two cases.
         detail = "aud is empty" if not aud_list else f"aud is {aud_list}"
-        raise VerificationError(f"{detail} and does not contain {options.audience!r}")
+        raise VerificationError(f"{detail} and does not contain {audience!r}")
 
-    exp = claims.get("exp")
-    if not isinstance(exp, int):
-        raise VerificationError("exp is missing or is not a number")
-    if now > exp + options.leeway_seconds:
-        raise VerificationError(f"the result expired {now - exp} s ago")
+    exp = _int_claim(claims, "exp", required=True)
+    if exp is None or now > exp + leeway_seconds:
+        raise VerificationError(f"the result expired {now - (exp or 0)} s ago")
 
-    nbf = claims.get("nbf", claims.get("iat"))
-    if isinstance(nbf, int) and now + options.leeway_seconds < nbf:
-        raise VerificationError(f"the result is not valid yet ({nbf - now} s early)")
+    nbf = _int_claim(claims, "nbf", required=False)
+    iat = _int_claim(claims, "iat", required=False)
+    start = nbf if nbf is not None else iat
+    if start is not None and now + leeway_seconds < start:
+        raise VerificationError(f"the result is not valid yet ({start - now} s early)")
 
-    if options.expected_nonce is not None and claims.get("nonce") != options.expected_nonce:
+    if expected_nonce is not None and claims.get("nonce") != expected_nonce:
         raise VerificationError(
             "nonce does not match: this result was not produced for your request"
         )
 
+    if not allow_failed and claims.get("policy_result") != "pass":
+        raise PolicyNotPassed(claims.get("policy_result"), claims.get("fail_code"))
+    return claims
+
+
+def verify(token: str, jwks: bytes, options: VerifyOptions, *, now: int | None = None) -> AttestationResult:
+    """Verify an attestation result and return its claims.
+
+    Exported at the package level as :func:`occam.verify_result`.
+
+    :param token: the compact JWT.
+    :param jwks: the bytes of the key set, as published.
+    :param options: what the caller decided - see :class:`VerifyOptions`.
+    :param now: the instant to use, in Unix seconds. Configurable so that
+        tests can target an expiry without sleeping, and **not** so that a
+        caller can move its clock.
+    :raises VerificationError: naming the rule that failed; also for a
+        genuine result whose ``policy_result`` is not ``pass``, unless
+        ``options.allow_failed``.
+    """
+    if not isinstance(options, VerifyOptions):
+        raise TypeError("options must be a VerifyOptions")
+    now = int(time.time()) if now is None else now
+    claims = _verify_token(
+        token,
+        _jwks_keys(jwks),
+        issuer=options.issuer,
+        audience=options.audience,
+        expected_nonce=options.expected_nonce,
+        leeway_seconds=options.leeway_seconds,
+        allow_failed=options.allow_failed,
+        now=now,
+    )
     return AttestationResult.from_claims(claims)
 
 
@@ -895,8 +994,7 @@ def parse_snp_tcb_floor(spec: str) -> dict[str, int]:
     """A SEV-SNP TCB floor written ``bl,tee,snp,ucode[,fmc]``, as a dict.
 
     The form of the service's own floor, ``OCCAM_SNP_MIN_TCB``, read by
-    ``TcbVersion::parse`` (``control-plane/verifier-svc/src/snp_verifier.rs``)
-    and held there by ``the_floor_spec_parses_four_components_and_nothing_else``:
+    the service's ``TcbVersion::parse`` and held there by ``the_floor_spec_parses_four_components_and_nothing_else``:
     four or five comma-separated components, each an integer from 0 to 255,
     spaces around a component ignored; the fifth is Turin's FMC, written last
     so that a four-component floor keeps its meaning.
@@ -1062,7 +1160,7 @@ def require_snp_tcb(result: AttestationResult, floor: str | Mapping[str, int]) -
     status (``tcb_status`` is ``NotPublished``). The result carries the
     report's four levels in ``cpu_claims.snp_tcb`` so that you can apply a
     floor of your own; this applies it, with the service's own rule
-    (``TcbVersion::at_least``, ``control-plane/verifier-svc/src/snp_verifier.rs``):
+    (``TcbVersion::at_least``):
 
     - against ``committed``, not ``reported`` or ``current``. ``committed``
       is the level the firmware promises never to go back below, and the
@@ -1191,12 +1289,10 @@ def require_signed_policy(
 
 # -- the signed release receipt ----------------------------------------------
 #
-# Written from the format as documented
-# (product-documentation/attestation-service/how-to/release-a-secret.md,
-# "The release receipt"), never from the service's code: the independent
-# verifying half of `occam_shared::release_receipt`. Both read
-# control-plane/shared/tests/fixtures/release_receipt.json, written outside
-# both.
+# Written from the format as documented (the guide's page *Release a
+# secret*, "The release receipt"), never from the service's code: the
+# independent verifying half of `occam_shared::release_receipt`. Both read
+# the same test vectors, written outside both.
 
 #: The ``typ`` of a release receipt's header; an attestation result's is ``JWT``.
 RELEASE_RECEIPT_TYP = "occam-release-receipt+jwt"

@@ -7,6 +7,11 @@ status: built
 
 # Trusting the verifier
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 This page answers one question: how much must you trust OVHcloud, which
 operates this attestation service, and which checks let you trust it less.
 Each answer names the check you run yourself and what a refusal means.
@@ -150,7 +155,7 @@ cannot be told apart from one that always gives that answer.
 
 **That we are not holding your secret.** This is the strongest structural
 answer a host-operated service has. Split your secret 2-of-2
-(`occam.secret_split` or `tools/split-secret.py`, on a machine we do not
+(`occam.secret_split` or `split-secret.py`, on a machine we do not
 run). Store one share here, declared as a share, and keep the other behind a
 releaser you run (`occam-share-releaser`, from the SDK, or
 `occam-image releaser` for a cVM (Confidential VM) image). A release by oCCAM alone then gives uniformly
@@ -222,7 +227,7 @@ guest's key changes at every boot. The decision-plane image has no
 reproducible build, so its measurement is a number the operator published,
 which you recompute with `sev-snp-measure` from artefacts the operator
 supplies. The guests run RELEASE firmware
-(`deployment/snp/build-amdsev-ovmf.sh`) and are all one measurement.
+(`build-amdsev-ovmf.sh`) and are all one measurement.
 
 Microsoft Azure Attestation runs inside a TEE and publishes receipts. oCCAM
 has the first half, as an option, and not the second.
@@ -259,7 +264,7 @@ ours. If you gate on
 the patch level, gate on those numbers. See
 [the TCB lock](tee-support-matrix.md#the-tcb-lock).
 
-The Python SDK does it for you (occam-sdk 0.8.0 and later):
+The Python SDK does it for you:
 `occam.verify.require_snp_tcb(result, "0,0,6,0")` holds `committed` to
 your floor with the service's own rule - component by component, never
 lexicographically, the FMC compared only when both your floor and the

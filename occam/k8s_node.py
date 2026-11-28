@@ -12,8 +12,8 @@ it, with the arguments the manifest names, ``--secret
 k8s-join=/run/occam/secrets/k8s-join --secret
 k8s-net=/run/occam/secrets/k8s-net``.
 
-What it writes (the files are ``deployment/k8s-node/``, packaged in this SDK
-as ``occam/_k8s_node/`` by ``tools/sync-sdk-k8s-node.py``):
+What it writes (the recipe's files, packaged in this SDK as
+``occam/_k8s_node/``):
 
 - k3s v1.37.1+k3s1 and its air-gap images, both pinned by SHA-256 (k3s,
   pause, the CNI);
@@ -36,8 +36,8 @@ as ``occam/_k8s_node/`` by ``tools/sync-sdk-k8s-node.py``):
 - ``/usr/lib/occam-k8s/occam-k8s-wg``, the oCCAM binary that keeps the node's
   WireGuard mesh to the peers its agent admitted on their EAT and loads the
   node's egress rules, given with ``--occam-k8s-wg`` and held to
-  :data:`OCCAM_K8S_WG` (built from the SDK's tag by
-  ``tools/build-k8s-node-binaries.py``, no download), and its two units,
+  :data:`OCCAM_K8S_WG` (built reproducibly from the SDK's tag, no
+  download), and its two units,
   ``occam-k8s-net.service`` (before k3s, which requires it) and
   ``occam-k8s-wg.service``; ``k3s-agent.yaml`` then names ``occam-wg0`` and
   the flannel configuration the first one writes (host-gw over the mesh,
@@ -54,8 +54,7 @@ as ``occam/_k8s_node/`` by ``tools/sync-sdk-k8s-node.py``):
   only signed by that key for the image (:mod:`occam.k8s_secret_signature`),
   above a floor it keeps on the node's ``/data``.
 - the node's hardening: the NRI plugin ``occam-nri`` (``--nri``, held to
-  :data:`OCCAM_NRI`, the binary ``tools/build-k8s-node-binaries.py`` builds
-  from the SDK's tag) at ``/usr/lib/occam-k8s/nri-plugins/99-occam-nri`` and
+  :data:`OCCAM_NRI`, the binary built reproducibly from the SDK's tag) at ``/usr/lib/occam-k8s/nri-plugins/99-occam-nri`` and
   an optional root allowlist (``--allowlist``, checked first by the plugin's
   own loader, ``occam-nri check-allowlist``) at
   ``/etc/occam-k8s/k8s-allowlist.json``; every node is pinned, so the agent's
@@ -73,8 +72,7 @@ as ``occam/_k8s_node/`` by ``tools/sync-sdk-k8s-node.py``):
   manifest, never refused.
 - ``/usr/lib/occam-k8s/occam-csi-provider``, the Secrets Store CSI provider
   ``occam`` (``--csi-provider``, held to :data:`OCCAM_CSI_PROVIDER`, built
-  from the SDK's tag by ``tools/build-k8s-node-binaries.py --binary
-  occam-csi-provider``, no download; measured with the root), its unit
+  reproducibly from the SDK's tag, no download; measured with the root), its unit
   ``occam-k8s-csi-provider.service`` (a dynamic user in the group
   ``occam-csi`` alone, no network, no capability, bound to the agent) and
   the agent's drop-in ``52-occam-k8s-csi-socket.conf`` turning its CSI
@@ -82,8 +80,7 @@ as ``occam/_k8s_node/`` by ``tools/sync-sdk-k8s-node.py``):
   after the pods.
 - ``/usr/lib/occam-k8s/occam-csi-driver``, the oCCAM node CSI driver
   ``secrets.occam.ovhcloud.com`` (``--csi-driver``, held to
-  :data:`OCCAM_CSI_DRIVER`, built from the SDK's tag by
-  ``tools/build-k8s-node-binaries.py --binary occam-csi-driver``, no
+  :data:`OCCAM_CSI_DRIVER`, built reproducibly from the SDK's tag, no
   download; measured with the root), and its unit
   ``occam-k8s-csi-driver.service`` (root with ``CAP_SYS_ADMIN`` and
   ``CAP_DAC_OVERRIDE`` only, no network, no mount namespace of its own, bound
@@ -148,10 +145,19 @@ from typing import Any, Callable
 
 from . import __version__ as SDK_VERSION
 from . import k8s_join
+from . import _https
 from .errors import OccamError
 
 PROG = "python -m occam.k8s_node"
 RECIPE = "occam-k8s-node/1"
+
+
+__all__ = [
+    "K8sNodeError",
+    "apply",
+    "main",
+    "recipe_files",
+]
 
 
 class K8sNodeError(OccamError):
@@ -168,57 +174,60 @@ class Pin:
     size: int | None
 
 
-#: Deployment/1_SETUP_AND_BUILD.sh pins the same version.
-K3S_VERSION = "v1.37.1+k3s1"
-# The two k3s pins, from three sources that agree: the release's
+#: The control plane's own k3s is pinned to the same version.
+K3S_VERSION = "v1.37.2+k3s1"
+# The two k3s pins (v1.37.2+k3s1, for its supervisor router that refuses
+# anonymous access and its CA hash validation), from three sources that agree: the release's
 # sha256sum-amd64.txt (itself
-# d415da9ee2e5654d39bfe7d67fc47ae31a0445d23b4c0d7e46b323c8fec49be3, GitHub's
+# 7e877d2b7f7382ec8beda56492ecccc439a053839c54609bf393f1280d6dc1b8, GitHub's
 # digest of that asset and the bytes), GitHub's API asset digests (the
 # release, not a pre-release) and the bytes
 # downloaded and hashed. k3s publishes NO signature: TLS to github.com is the
 # only authentication of these values, which is why they are pinned here and
 # a file given with --k3s or --k3s-images is held to them too. The images
-# archive holds the 8 images of k3s-images.txt (its sha256 377307d4039ccd04
-# f0e27d2906595a8c7b7d49a79f7553c311f6f960ff3efb58), rancher/mirrored-pause
-# 3.10.2 among them.
-K3S_BINARY = Pin("k3s", "https://github.com/k3s-io/k3s/releases/download/v1.37.1%2Bk3s1/k3s",
-                 "92b94582eb7b34a8cf532e6006842b9ed215a6783cf56a3dd6271fd35243b2c0", 81543330)
+# archive holds the 8 images of k3s-images.txt (its sha256 15b696115bae3642
+# 056cef479bf5bfe758a13eaf54b925662f0560758b7c393d), rancher/mirrored-pause
+# 3.10.2 among them, busybox 1.37.0 at the same index digest as before.
+K3S_BINARY = Pin("k3s", "https://github.com/k3s-io/k3s/releases/download/v1.37.2%2Bk3s1/k3s",
+                 "265b3ee6a3198ef14033c63ef46cbb32370d83795199fb6d1b01f21575eddbda", 81678498)
 K3S_IMAGES = Pin("k3s-airgap-images-amd64.tar",
-                 "https://github.com/k3s-io/k3s/releases/download/v1.37.1%2Bk3s1/k3s-airgap-images-amd64.tar",
-                 "202d334501e61561354a2d45f4fe36d3a4104a3c95a9d2c9c47587c704864014", 195939840)
-# The reference base, its SHA-256 read from Ubuntu's SHA256SUMS.
-BASE = Pin("ubuntu-24.04-server-cloudimg-amd64-20260926.img",
-           "https://cloud-images.ubuntu.com/releases/noble/release-20260926/ubuntu-24.04-server-cloudimg-amd64.img",
-           "6a81c37564db9b1ee84e141922625e1d7c5b389b99bb3c572e0243607d5bb4d2", None)
+                 "https://github.com/k3s-io/k3s/releases/download/v1.37.2%2Bk3s1/k3s-airgap-images-amd64.tar",
+                 "98edf22b01e7237b122cc78c7cd560001491678a1ff18a7af654f1461bd30a53", 199446528)
+# The reference base, its SHA-256 read from Ubuntu's SHA256SUMS (release
+# 20261017, equal to the 621284352 bytes downloaded). Its kernel, 6.8.0-147,
+# is in the image builder's apt snapshot only from 20261015 on (the builder's
+# pins.env SNAPSHOT): an older snapshot has no linux-modules-extra for it.
+BASE = Pin("ubuntu-24.04-server-cloudimg-amd64-20261017.img",
+           "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img",
+           "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94", None)
 
-# The oCCAM binaries of the recipe, each built from the SDK's tag by
-# tools/build-k8s-node-binaries.py (go1.26.9, CGO_ENABLED=0, -trimpath, no VCS
+# The oCCAM binaries of the recipe, each built reproducibly from the SDK's
+# tag (go1.26.11, CGO_ENABLED=0, -trimpath, no VCS
 # stamp, no build id) and given on the command line, held to its pin here:
 # occam-k8s-wg (--occam-k8s-wg), the Secrets Store CSI provider
-# occam-csi-provider (--csi-provider, the package
-# data-plane/occam-nri/cmd/occam-csi-provider), the NRI plugin occam-nri
-# (--nri) and the oCCAM node CSI driver occam-csi-driver (--csi-driver,
-# data-plane/occam-nri/cmd/occam-csi-driver). No URL: the control plane does
+# occam-csi-provider (--csi-provider, a command of the occam-nri module), the
+# NRI plugin occam-nri (--nri) and the oCCAM node CSI driver occam-csi-driver
+# (--csi-driver, another command of that module). No URL: the control plane does
 # not serve them. NODE_BINARY_SOURCES is the digest of each module's sources
 # (go.mod, go.sum, every non-test .go file, CRLF read as LF), held to the tree
 # by test_node_binary_pins_are_current, so a change to a binary's code
 # without --write fails the SDK's tests.
-# `python tools/build-k8s-node-binaries.py --check` rebuilds and compares.
-# BEGIN node binaries (written by tools/build-k8s-node-binaries.py --write; never by hand)
-NODE_BINARIES_GO = "go1.26.9"
+# The source repository's build tool rebuilds and compares.
+# BEGIN node binaries (written by build-k8s-node-binaries.py --write, the source repository's build tool; never by hand)
+NODE_BINARIES_GO = "go1.27.4"
 OCCAM_K8S_WG = Pin("occam-k8s-wg", "",
-                   "b30380b74f8262d0f8eccb9ebbe78649d4259e3cea9a1cd87fd870c65c5240e0", 6996094)
+                   "5de8879da1c09204f89f30728dbba37278d2a2b943fa7b27d1bf7d2385e1b488", 7520380)
 OCCAM_CSI_PROVIDER = Pin("occam-csi-provider", "",
-                         "6193fcf42e8d3bf6cdd0ae6a042c52ac30dd0ed46096d5bec137367ac66767eb", 11837566)
+                         "2d2bab58ff9b81f0000989b76e900af70511778b347f8ef776007365432dc6e7", 12304508)
 OCCAM_NRI = Pin("occam-nri", "",
-                "29bbac3574dc6fd8f43eac300a3db79fb3e4a16343cab123a602dfdec1980ca5", 5955710)
+                "b1c627a6e7eee7fb751940b6bc0dc031c098a7faefb85c3b7485b3d8d5a0fe53", 6389884)
 OCCAM_CSI_DRIVER = Pin("occam-csi-driver", "",
-                       "5faba03675c9dff917e11f6f73e9763823e1bc45447d228dae72e306e9d4f6a2", 11550846)
+                       "b4ec0c1556c7966d2fce487a03d20d273954f65158a3b2207dd80eb33dd9091c", 12091516)
 NODE_BINARY_SOURCES = {
-    "occam-k8s-wg": "04decf1758d7e928d7b6ee46d95bb70fd015b44e1e1a4a8d5d30e179dc9e6d1d",
-    "occam-csi-provider": "054d00b096def7b2ef3823cc0731d2dc82504af976f97fad43530da8ece7e28d",
-    "occam-nri": "054d00b096def7b2ef3823cc0731d2dc82504af976f97fad43530da8ece7e28d",
-    "occam-csi-driver": "054d00b096def7b2ef3823cc0731d2dc82504af976f97fad43530da8ece7e28d",
+    "occam-k8s-wg": "b065f82659fdff910e494eb92e5cedcc24f80822e0d9303d45a158085f9e0f90",
+    "occam-csi-provider": "d62a263d4f293e72523ccc106180fecac49caa9362095135cb625c7ccfe1f30d",
+    "occam-nri": "d62a263d4f293e72523ccc106180fecac49caa9362095135cb625c7ccfe1f30d",
+    "occam-csi-driver": "d62a263d4f293e72523ccc106180fecac49caa9362095135cb625c7ccfe1f30d",
 }
 # END node binaries
 WG_PATH = "/usr/lib/occam-k8s/occam-k8s-wg"
@@ -492,7 +501,7 @@ PREFLIGHT = (
     ("is-file", "/usr/bin/python3", True, "no /usr/bin/python3: exec-k3s runs under the base's Python 3",
      ("followsymlinks:true",)),
     # occam-k8s-wg runs both (nftables 1.0.9 and iproute2 6.1.0 are in the
-    # reference base's manifest, release-20260926; their paths are those of
+    # reference base's manifest, release-20261017 as in release-20260926; their paths are those of
     # Ubuntu noble's file lists).
     ("is-file", "/usr/sbin/nft", True, "no /usr/sbin/nft: the egress rules", ("followsymlinks:true",)),
     ("is-file", "/sbin/ip", True, "no /sbin/ip: occam-k8s-wg's interface (iproute2)", ("followsymlinks:true",)),
@@ -555,7 +564,7 @@ def check_pinned(path: Path, pin: Pin) -> str:
 
 
 def _urlopen_fetch(url: str, dest: Path) -> None:
-    with urllib.request.urlopen(url, timeout=120) as r, open(dest, "wb") as f:  # noqa: S310 - https pins only
+    with _https.open_request(url, timeout=120) as r, open(dest, "wb") as f:  # https only; held to its pin after
         shutil.copyfileobj(r, f, 1 << 20)
 
 
@@ -981,7 +990,7 @@ def apply(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.run,
         return {"dry_run": True}
     if not a.nri:
         raise K8sNodeError("--nri FILE is required: a node runs no container without the NRI plugin occam-nri, "
-                           "the binary tools/build-k8s-node-binaries.py builds from the SDK's tag, held to the pin "
+                           "the binary built reproducibly from the SDK's tag, held to the pin "
                            f"{OCCAM_NRI.sha256}")
     missing = [t for t in ("virt-customize", "guestfish") if which(t) is None]
     if missing:
@@ -989,19 +998,19 @@ def apply(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.run,
     for entry in occam_image_build_args()[1::2]:
         _check_app_secret(entry)
     if not a.occam_k8s_wg:
-        raise K8sNodeError("--occam-k8s-wg FILE is required: the binary tools/build-k8s-node-binaries.py builds "
+        raise K8sNodeError("--occam-k8s-wg FILE is required: the binary built reproducibly "
                            f"from the SDK's tag, held to the pin {OCCAM_K8S_WG.sha256}")
     wg = Path(a.occam_k8s_wg)
     check_pinned(wg, OCCAM_K8S_WG)
     if not a.csi_provider:
         raise K8sNodeError("--csi-provider FILE is required: the Secrets Store CSI provider occam, which "
-                           "tools/build-k8s-node-binaries.py --binary occam-csi-provider builds from the SDK's tag, "
+                           "is built reproducibly from the SDK's tag, "
                            f"held to the pin {OCCAM_CSI_PROVIDER.sha256}")
     provider = Path(a.csi_provider)
     check_pinned(provider, OCCAM_CSI_PROVIDER)
     if not getattr(a, "csi_driver", None):
         raise K8sNodeError("--csi-driver FILE is required: the oCCAM node CSI driver secrets.occam.ovhcloud.com, "
-                           "which tools/build-k8s-node-binaries.py --binary occam-csi-driver builds from the "
+                           "which is built reproducibly from the "
                            f"SDK's tag, held to the pin {OCCAM_CSI_DRIVER.sha256}")
     driver = Path(a.csi_driver)
     check_pinned(driver, OCCAM_CSI_DRIVER)
@@ -1138,17 +1147,17 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--qcow2-sha256", help="the SHA-256 your base must have (required with --qcow2)")
     ap.add_argument("--k3s", help="a local k3s binary, held to the pin")
     ap.add_argument("--k3s-images", help="a local k3s-airgap-images-amd64.tar, held to the pin")
-    ap.add_argument("--occam-k8s-wg", help="occam-k8s-wg as tools/build-k8s-node-binaries.py builds it from the "
+    ap.add_argument("--occam-k8s-wg", help="occam-k8s-wg as built reproducibly from the "
                     "SDK's tag, held to the pin (required but with --dry-run)")
-    ap.add_argument("--nri", help="the NRI plugin occam-nri as tools/build-k8s-node-binaries.py builds it from the "
+    ap.add_argument("--nri", help="the NRI plugin occam-nri as built reproducibly from the "
                                   "SDK's tag, held to the pin (required)")
     ap.add_argument("--allowlist", help="the node's root allowlist (occam-k8s-allowlist/v1), checked by that plugin "
                                         "(optional: the allowlist the tenant signs governs a node)")
     ap.add_argument("--csi-provider", help="the Secrets Store CSI provider occam as "
-                                          "tools/build-k8s-node-binaries.py --binary occam-csi-provider builds it "
+                                          "built reproducibly "
                                           "from the SDK's tag, held to the pin (required but with --dry-run)")
     ap.add_argument("--csi-driver", help="the oCCAM node CSI driver secrets.occam.ovhcloud.com as "
-                                        "tools/build-k8s-node-binaries.py --binary occam-csi-driver builds it "
+                                        "built reproducibly "
                                         "from the SDK's tag, held to the pin (required but with --dry-run)")
     ap.add_argument("--workload-images", help="an OCI image layout archive of your own images, put in the node's "
                                              "measured root for k3s to import (optional; not pinned: held to its "
@@ -1176,7 +1185,7 @@ def main(argv: list[str] | None = None) -> int:
         return int(e.code or 0) if isinstance(e.code, int) else 2
     if a.cmd == "pins":
         for pin in (K3S_BINARY, K3S_IMAGES, OCCAM_K8S_WG, OCCAM_CSI_PROVIDER, OCCAM_NRI, OCCAM_CSI_DRIVER, BASE):
-            url = pin.url or "(built from the SDK's tag: tools/build-k8s-node-binaries.py)"
+            url = pin.url or "(built reproducibly from the SDK's source tag, released beside its wheel)"
             print(f"{pin.sha256}  {pin.name}  {pin.size if pin.size is not None else '-'}  {url}")
         return 0
     try:

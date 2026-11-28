@@ -80,6 +80,7 @@ on its own.
 
 | # | Page | You come out with |
 |---|---|---|
+| 0 | [Getting started](00-getting-started.md) | a genuine AMD report and a signed result verified offline in five minutes, then your tenant's API, then a confidential VM |
 | 1 | [Concepts](01-concepts.md) | the words the rest uses, and where each trust boundary is |
 | 2 | [Install and authenticate](02-install-and-authenticate.md) | the SDK installed, a working `OccamClient`, your tenant key |
 | 3 | [Enrol your enclave](03-enrol-your-enclave.md) | a measured image, a signed whitelist and policy set, an enclave in `verified` |
@@ -91,19 +92,20 @@ on its own.
 | 9 | [Bind a node's disk](09-bind-a-node-disk.md) | optional: a node whose `/data` opens only after it attests, its key split 2-of-2 with your releaser, rotated and revoked by you |
 | 10 | [Build a cVM image](10-build-a-confidential-vm-image.md) | optional: your Ubuntu cloud QCOW2 turned by `occam-image` into a cVM (Confidential VM) whose encrypted, dm-verity-checked root and encrypted `/data` open only after it attests, its keys whole, split 2-of-2 or held by your releaser alone (key mode `customer`), and a fourth, `okms`, released by your own OKMS, not available yet (built and tested against a fake OKMS only) - whole, split and `customer` keys verified on real hardware, SEV-SNP and TDX |
 | 11 | [A pool of confidential Kubernetes nodes](11-kubernetes-nodes.md) | occam-sdk 1.1.0, run so far by the operator, not yet by a customer: `occam-k8s` builds a node image, registers it with its join secret, issues its credential, launches, lists and removes N nodes on your VM host, SEV-SNP or TDX, the Kubernetes server never trusted |
+| 13 | [Test your code](13-test-kit.md) | `occam.testing`: the offline vectors and an in-process stub control plane for your own tests, the client's timeout and retries, and the runnable examples that use them |
 | 12 | [Confidential inference from an OpenAI client](12-confidential-inference-proxy.md) | occam-sdk 1.1.0, its `Proxy` driven against a gateway, the command itself not yet run end to end: `occam-ci-proxy` on 127.0.0.1, your OpenAI client's `base_url` changed, every request encrypted to a key born in an attested VM, sent only after that VM is verified |
 
 ## What you need before you start
 
 **From the operator** (none of it is a secret except the client secret):
 
-- the **SDK**, the wheel `occam_sdk-1.1.0-py3-none-any.whl` and its SHA-256
-  (`6efc8924c2de9e83823c58c79895f8acb049affcb3293e150297bb22e041d009`),
-  which you check before installing it ([Install](02-install-and-authenticate.md)).
+- nothing for the **SDK** itself: you take it from the public repository,
+  `https://github.com/ovh/occam-sdk`, as the release's wheel
+  `occam_sdk-1.1.0-py3-none-any.whl`, checked against the `SHA256SUMS` file
+  published beside it, or as a checkout ([Install](02-install-and-authenticate.md)).
   The example scripts the kit runs (`examples/onboard_tenant.py` and the
-  others) are not in the wheel: ask for the sdist `occam_sdk-1.1.0.tar.gz`
-  too, which carries them, or a checkout at the tag `occam-sdk-v1.1.0`;
-  the operator keeps both files, their SHA-256 beside them;
+  others) are not in the wheel: they are in the checkout and in the
+  release's sdist `occam_sdk-1.1.0.tar.gz`;
 - the **endpoint**, for example `https://<domain>`;
 - your **tenant id**, a UUID;
 - an **OAuth client id and secret** bound to your tenant (its service
@@ -113,7 +115,7 @@ on its own.
   `occam-<your tenant>` and hands you `onboarding.json` (no secret in it)
   beside the secret file.
   Pass your client id as `client_id=` and `--client-id` everywhere: the SDK
-  and its tools default to `occam-automation`;
+  its commands and its examples require it, and none assumes a client;
 - optionally a **dashboard sign-in**: your e-mail and a temporary password,
   which Keycloak's login page, where the dashboard's *Sign in* button sends
   you, asks you to replace at the first sign-in
@@ -136,11 +138,11 @@ on its own.
   boot** (QEMU `-kernel/-initrd/-append`):
   - **AMD SEV-SNP**: `kernel-hashes=on` and an OVMF built from
     `OvmfPkg/AmdSev/AmdSevX64.dsc`, the only kind that reserves the hashes
-    table. `sudo ./deployment/0_AUDIT_PLATFORM.sh` on the host says whether
+    table. `sudo occam-host audit` on the host says whether
     SEV-SNP is really available;
   - **Intel TDX**: a host whose TDs obtain a quote from Intel's Quote
-    Generation Service (`sudo ./deployment/6_HOST_TEE_TDX.sh
-    status` says so) and a TDX-capable OVMF;
+    Generation Service (`sudo occam-host audit` says so) and a
+    TDX-capable OVMF;
 - a machine for your **tenant key** that is **not** one oCCAM runs on. The
   guarantees of gate 2 and of signed policies hold only if the key never
   touches the control plane.
@@ -160,8 +162,8 @@ under `tee_types_refused`. See
 
 ## Where the code is
 
-- The SDK: [`clients/occam-sdk-python`](../../README.md),
-  with runnable examples.
+- The SDK: [its README](../../README.md), with
+  runnable examples in its `examples/` directory.
 - The SDK's own commands (1.1.0): `occam-image`, which builds, verifies and
   registers a cVM image and runs the releaser for it (step 10),
   `occam-share-releaser`, the reference share releaser (step 5),
@@ -171,14 +173,9 @@ under `tee_types_refused`. See
   `occam-ci-proxy` (chapter 12), `occam-dp-bundle`
   and `occam-release-log`, which fetch the decision plane's launch bundle
   and the release log and verify them (chapter 4).
-- The customer-side tools in the repository:
-  `tools/split-secret.py`,
-  `tools/share-releaser.py` (a shim that runs
-  `occam-share-releaser`),
-  `tools/sign-whitelist.py`, a command-line
-  wrapper over `occam.tenant_signing`, and
-  `tools/provision-disk-bound-node.py`,
-  which provisions a disk-bound node through the SDK (step 9).
+- The tenant's own signing and splitting: `occam.tenant_signing` and
+  `occam.secret_split`, on your machine; the disk-bound node of step 9 is
+  provisioned with the operator's tool.
 - Which deliverable to use for what - this SDK, the Rust Relying Party
   library `occam-verify`, the Terraform provider and these tools, with the
   maturity of each: [Client deliverables](../attestation-service/reference/client-deliverables.md).
@@ -202,10 +199,10 @@ under `tee_types_refused`. See
 
 ## Not yet available
 
-- **A published package.** `occam-sdk` is not yet on PyPI;
-  its releases are signed git tags, the latest `occam-sdk-v1.1.0`.
-  Install from the checkout at that tag or a wheel you are
-  handed ([Install](02-install-and-authenticate.md)).
+- **A package on PyPI.** The name `occam-sdk` is not published there yet;
+  its releases are signed git tags of the public repository, the latest
+  `occam-sdk-v1.1.0`. Install from the release's wheel or from a checkout
+  ([Install](02-install-and-authenticate.md)).
 - **The `examples/` scripts other than `onboard_tenant.py`,
   `withdraw_measurement.py`, `retire_policy.py`, `resign_policies.py` and
   `occam_image.py` against the live service.**

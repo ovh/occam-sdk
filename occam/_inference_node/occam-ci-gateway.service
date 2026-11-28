@@ -1,10 +1,9 @@
-# The inference recipe (oCCAM lot CI-1a, 2026-10-22): the confidential
-# inference gateway occam-ci-gateway (CI-2b, data-plane/occam-ci-gateway),
+# The inference recipe: the confidential inference gateway occam-ci-gateway,
 # pinned by occam.inference_node (OCCAM_CI_GATEWAY). It holds an HPKE key born
 # in this VM, in memory, has the agent bind it to an Attestation Result through
 # the workload socket, opens the clients' Oblivious HTTP requests and relays
 # them to the inference server on 127.0.0.1:8000
-# (docs/specs/confidential-inference-wire.md). Installed by
+# (the confidential inference wire contract). Installed by
 # `python -m occam.inference_node apply` before `occam-image build`: measured
 # with the image.
 #
@@ -19,7 +18,7 @@ BindsTo=occam-agent.service
 After=occam-agent.service
 Wants=occam-ci-server.service
 After=occam-ci-server.service
-# CI-2c: the API key list copied for this unit's group before it starts, and
+# The API key list copied for this unit's group before it starts, and
 # again whenever the agent's copy changes (OCCAM_CI_API_KEYS in gateway.env;
 # with `off` the copy is made and never read).
 Wants=occam-ci-api-keys.service occam-ci-api-keys.path
@@ -58,8 +57,8 @@ MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
 # One line per request: route, status, code, duration, key_id, size class;
-# never a prompt, an answer, a header value, a nonce or a key (Q-CI-10, the
-# wire contract's section 7). On the serial console at notice, as the agent's.
+# never a prompt, an answer, a header value, a nonce or a key (the wire
+# contract's section 7). On the serial console at notice, as the agent's.
 StandardOutput=journal+console
 StandardError=journal+console
 SyslogIdentifier=occam-ci-gateway

@@ -1,4 +1,4 @@
-"""A fake ``ssh`` for ``occam-k8s node add`` and ``node remove`` (K8S-13a).
+"""A fake ``ssh`` for ``occam-k8s node add`` and ``node remove``.
 
 Run as ``[sys.executable, fake_ssh.py, ...]``. It refuses (exit 255, as ssh
 does on a refused connection) a command line without ``-o BatchMode=yes``

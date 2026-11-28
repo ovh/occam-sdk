@@ -21,9 +21,8 @@ machine, never on the control plane.
 
 # A single client-side implementation
 
-``tools/sign-whitelist.py`` is only a command-line interface that imports
-this module: there is exactly one client implementation of each signed
-string. The other half is on the service side, in Rust -
+This module is the one client implementation of each signed string; a
+command-line tool that signs only imports it. The other half is on the service side, in Rust -
 ``occam_shared::whitelist_integrity`` and ``occam_shared::policy_set`` - and
 the two agree on **bytes**, not on a description: both test suites carry the
 same vectors, computed outside both implementations, and ``tests/test_tenant_signing.py`` checks this code against
@@ -477,7 +476,7 @@ def canonical_k8s_allowlist(doc: Mapping[str, Any] | str | bytes) -> bytes:
     to disagree: this function is the only writer of the form, and the
     service signs these bytes
     as stored and never writes them again; the node's NRI plugin parses them
-    (``data-plane/occam-nri``), refusing what this does not look at.
+    (``occam-nri``), refusing what this does not look at.
 
     :class:`ValueError` for a document that is not an object of that schema,
     holds a value canonical JSON cannot write exactly (a float, an integer

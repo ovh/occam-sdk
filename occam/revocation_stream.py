@@ -2,10 +2,9 @@
 
 ``GET /api/v1/revocations/stream`` is a server-sent event stream that never
 ends. Its wire format lives in one place on the service's side,
-``occam_shared::revocation_stream``, and its bytes in one file,
-``control-plane/shared/tests/fixtures/revocation_stream.json``, which
-the service's, the agent's and the dashboard's tests read, and this module's
-tests too.
+``occam_shared::revocation_stream``, and its bytes in one set of test
+vectors, which the service's, the agent's and the dashboard's tests read,
+and this module's tests too.
 Every frame is::
 
     event: revocation

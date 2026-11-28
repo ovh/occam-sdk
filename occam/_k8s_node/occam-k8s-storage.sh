@@ -1,19 +1,17 @@
 #!/bin/sh
-# The k8s-node recipe's storage step (oCCAM lot K8S-1), run by
+# The k8s-node recipe's storage step, run by
 # occam-k8s-storage.service before k3s: containerd's root on the image's /data
 # volume, bind-mounted at /var/lib/rancher/k3s/agent/containerd. POSIX sh;
-# measured with the node's dm-verity root. Written 2026-10-17; never run on a
-# node.
+# measured with the node's dm-verity root.
 #
-# Why: an oCCAM image's root is an overlayfs (deployment/image/image-init.sh,
-# `mount -t overlay ... /newroot`, then switch_root), and k3s refuses to start
+# Why: an oCCAM image's root is an overlayfs (`mount -t overlay ... /newroot`, then switch_root), and k3s refuses to start
 # its default "overlayfs" snapshotter on a root that cannot carry an overlay's
 # upper directory: pkg/agent/config/config_linux.go:24-28 at v1.37.1+k3s1
 # calls containerd's OverlaySupported(<data-dir>/agent/containerd) (the path,
 # pkg/agent/config/config.go:568), which mounts a test overlay whose upper is
 # in that directory, and Linux refuses an overlayfs as an upper (it lacks
 # RENAME_WHITEOUT: fs/overlayfs/super.c, "upper fs missing required
-# features"). Read in those sources (the review of 2026-10-17), not observed.
+# features"). Read in those sources, not observed.
 # /data is ext4 inside LUKS2 with integrity, opened by the image's /init with
 # the released key and mounted at /run/occam-image/data before switch_root:
 # the images and snapshots containerd writes are encrypted, and persist across

@@ -7,9 +7,14 @@ status: built
 
 # TEE support matrix
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 Which Trusted Execution Environments oCCAM verifies, every check it applies
 to each one's evidence, the root of trust it anchors on, and where a TCB
-verdict comes from. Read from `control-plane/verifier-svc/src/`; what the
+verdict comes from. Read from `src/`; what the
 contract asks for and the service does not do is under
 [Not yet available](#not-yet-available).
 
@@ -126,7 +131,7 @@ host stack, register the measurement the VM reports at its first boot
 (`source = observed`).
 
 **How a platform is qualified.** The host audited
-(`0_AUDIT_PLATFORM.sh`), configured and, on Intel, registered with Intel;
+(`host-audit.sh`), configured and, on Intel, registered with Intel;
 a guest launched and its evidence verified with its TCB verdict; then,
 through the service, an enrolment with a credential, periodic attestation, a
 certificate renewal, a key release and an `occam-image` cVM booted; and the

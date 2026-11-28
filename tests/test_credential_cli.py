@@ -39,7 +39,7 @@ def test_issue_writes_the_credential_and_its_sidecar(tmp_path, monkeypatch):
 
     monkeypatch.setattr(credential_cli, "OccamClient", FakeClient)
     out = tmp_path / "disk.credential"
-    rc = credential_cli.main(["issue", "--cp", "https://cp.invalid", "--tenant", T, "--expires", "7d",
+    rc = credential_cli.main(["issue", "--cp", "https://cp.invalid", "--client-id", "occam-acme", "--tenant", T, "--expires", "7d",
                               "--max-nodes", "1", "--measurement", "ab" * 48, "--out", str(out)])
     assert rc == 0
     assert sent["lifetime_secs"] == 7 * 86_400 and sent["max_nodes"] == 1 and sent["tenant_key"] is None
@@ -50,11 +50,11 @@ def test_issue_writes_the_credential_and_its_sidecar(tmp_path, monkeypatch):
 
 def test_issue_refuses_no_expiry():
     with pytest.raises(SystemExit):
-        credential_cli.main(["issue", "--cp", "https://cp.invalid", "--tenant", T, "--out", "x"])
+        credential_cli.main(["issue", "--cp", "https://cp.invalid", "--client-id", "occam-acme", "--tenant", T, "--out", "x"])
 
 
 def test_renew_issues_the_same_scope_writes_it_then_revokes_the_previous(tmp_path, monkeypatch):
-    # Review of 2026-10-05: a node that reboots after its credential expired
+    # A node that reboots after its credential expired
     # enrols no more; renew gives it a successor without a rebuild.
     calls = []
 
@@ -75,7 +75,7 @@ def test_renew_issues_the_same_scope_writes_it_then_revokes_the_previous(tmp_pat
     first = enrolment_credential.issue(T, lifetime_secs=60, max_nodes=1, measurements=["ab" * 48])
     enrolment_credential.write_credential_file(path, first)
     monkeypatch.setattr(credential_cli, "OccamClient", FakeClient)
-    rc = credential_cli.main(["renew", "--cp", "https://cp.invalid", "--credential", str(path), "--expires", "30d"])
+    rc = credential_cli.main(["renew", "--cp", "https://cp.invalid", "--client-id", "occam-acme", "--credential", str(path), "--expires", "30d"])
     assert rc == 0
     assert [c[0] for c in calls] == ["issue", "revoke"], "revoked before the successor was in place"
     issued = calls[0][1]
@@ -110,7 +110,7 @@ def test_resign_sends_the_sidecars_input_signed_under_the_given_key(tmp_path, mo
     issued = enrolment_credential.issue(T, lifetime_secs=60, max_nodes=1, measurements=["ab" * 48])
     enrolment_credential.write_credential_file(path, issued)
     monkeypatch.setattr(credential_cli, "OccamClient", FakeClient)
-    rc = credential_cli.main(["resign", "--cp", "https://cp.invalid", "--credential", str(path), "--key", str(keyfile)])
+    rc = credential_cli.main(["resign", "--cp", "https://cp.invalid", "--client-id", "occam-acme", "--credential", str(path), "--key", str(keyfile)])
     assert rc == 0 and sent["cid"] == str(issued.credential_id)
     msg = enrolment_credential.tenant_signing_input(T, issued.credential_id, issued.public_key, issued.expires_at,
                                                     1, ["ab" * 48])
@@ -119,8 +119,8 @@ def test_resign_sends_the_sidecars_input_signed_under_the_given_key(tmp_path, mo
 
 def test_an_encrypted_key_without_its_password_is_a_refusal_not_a_traceback(tmp_path, monkeypatch, capsys):
     """``issue --key`` on an encrypted key without ``--key-password-file``:
-    cryptography raises TypeError, which ``main`` let through until
-    2026-11-16. Nothing is registered: the key is loaded first."""
+    cryptography raises TypeError, which ``main`` must not let through.
+    Nothing is registered: the key is loaded first."""
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -134,15 +134,15 @@ def test_an_encrypted_key_without_its_password_is_a_refusal_not_a_traceback(tmp_
     pem.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                       serialization.BestAvailableEncryption(b"pw")))
     out = tmp_path / "node.credential"
-    rc = credential_cli.main(["issue", "--cp", "https://cp.invalid", "--tenant", T, "--expires", "1d",
+    rc = credential_cli.main(["issue", "--cp", "https://cp.invalid", "--client-id", "occam-acme", "--tenant", T, "--expires", "1d",
                               "--key", str(pem), "--out", str(out)])
     assert rc == 1 and not out.exists()
     assert "cannot load the tenant key" in capsys.readouterr().err
 
 
 def test_a_lifetime_above_a_credentials_bound_is_refused_when_the_command_line_is_read(capsys):
-    # 2026-11-16: --expires said "365d at most" and took any duration, the
-    # bound refused only once the key was loaded and the request built.
+    # --expires says "365d at most": a longer duration is refused when the
+    # command line is read, before the key is loaded or a request built.
     bound = enrolment_credential.MAX_LIFETIME_SECS
     assert credential_cli.parse_credential_lifetime("365d") == bound == 365 * 86_400
     assert credential_cli.parse_credential_lifetime(f"{bound}s") == bound
@@ -151,9 +151,9 @@ def test_a_lifetime_above_a_credentials_bound_is_refused_when_the_command_line_i
             credential_cli.parse_credential_lifetime(bad)
     for cmd in (["issue", "--tenant", T, "--out", "c"], ["renew", "--credential", "c"]):
         with pytest.raises(SystemExit) as e:
-            credential_cli.build_parser().parse_args([*cmd, "--cp", "https://cp.example", "--expires", "400d"])
+            credential_cli.build_parser().parse_args([*cmd, "--cp", "https://cp.example", "--client-id", "occam-acme", "--expires", "400d"])
         assert e.value.code == 2
         assert "a credential lives from 1s to 365d" in capsys.readouterr().err
     a = credential_cli.build_parser().parse_args(
-        ["issue", "--tenant", T, "--out", "c", "--cp", "https://cp.example", "--expires", "365d"])
+        ["issue", "--tenant", T, "--out", "c", "--cp", "https://cp.example", "--client-id", "occam-acme", "--expires", "365d"])
     assert a.expires == bound

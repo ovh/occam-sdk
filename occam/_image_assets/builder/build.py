@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """occam-image builder - runs INSIDE the pinned builder container.
 
-Specification: docs/architecture/image-builder.md ("Converting the customer's
-QCOW2" and "Interfaces between the components"). Status: **written
-2026-10-03 on the Windows workstation; never run.** The pure functions are
-unit-tested there (test_build_pure.py); every step that touches a block
-device, a loop, device-mapper or a mount has run nowhere yet.
+It converts the customer's QCOW2 into the image's files: the encrypted,
+integrity-protected root, the data volume, the measured initramfs and the
+manifest.
 
     docker run --rm --privileged -v /dev:/dev \
         -v <inputs>:/in:ro -v <out>:/out <builder image> \
@@ -14,32 +12,29 @@ device, a loop, device-mapper or a mount has run nowhere yet.
         --cp https://… --region … --tenant <uuid> --ca-cert /in/ca.crt \
         --agent /in/occam-agent --uid 1000 --gid 1000
 
-What it reuses from deployment/snp/build-disk-bound-guest.sh (validated 10/10
-on SEV-SNP, reproducible 8/8): mkfs.ext4 -d with E2FSPROGS_FAKE_TIME and
+How the image is made reproducible: mkfs.ext4 -d with E2FSPROGS_FAKE_TIME and
 SOURCE_DATE_EPOCH, a fixed filesystem UUID and hash seed, one debugfs pass
 zeroing every time field the staging tree cannot set, veritysetup format with
 a fixed salt and UUID, the ldd carry, modprobe --show-depends one module per
 call, /lib/modules-occam + /etc/occam/modules.order, cpio --reproducible over
-a sorted list with every time at 0, gzip -9n. What differs: the salt, UUIDs
-and hash seed are derived from the image id instead of being constants (two
+a sorted list with every time at 0, gzip -9n. The salt, UUIDs
+and hash seed are derived from the image id (two
 images must not share them), the customer's own mtimes are kept (they are the
 input; only atime/ctime/crtime and their _extra halves are zeroed), and the
 root plus its hash tree go inside a LUKS2 container.
 
-One deliberate deviation from the spec's wording: the spec says `losetup -P`.
+Partitions: not `losetup -P`.
 Here each partition gets its own loop device at its offset (`losetup
 --offset --sizelimit`), read from `sfdisk -J`. Inside a container the
 partition nodes /dev/loopNpK that -P makes are created by the host's udev, and
 appear in the container only if /dev is bind-mounted and only after udev ran;
 an offset loop needs no partition node at all.
 
-GPU images (B300-11, 2026-10-12): a launch profile with the key `gpu` gets
+GPU images: a launch profile with the key `gpu` gets
 the composite type and its GPU count in node.env and agent.env, a weights
 volume (weights.img) opened in the running system by occam-weights.service,
-a drop-in for the agent's NVML nodes and a version-2 manifest. Written on the
-workstation, unit-tested there; never built nor booted. Without the key,
-every file is written as before (the frozen tests of B300-02); this edit
-moved builder_digest, so every image id built from now on moves anyway.
+a drop-in for the agent's NVML nodes and a version-2 manifest. Without the key,
+every file is written as for an image without GPUs.
 """
 from __future__ import annotations
 
@@ -72,7 +67,7 @@ def _load_beside(name: str, repo_rel: str):
     (/opt/occam-image), or read from the repository when the tests run, or -
     this file being the copy packaged in the SDK (occam/_image_assets/builder/)
     - the SDK's own module two directories up. The SDK loads this file on the
-    customer's machine for parse_app_secrets (2026-10-08), so that the rule of
+    customer's machine for parse_app_secrets, so that the rule of
     an application secret has one implementation, the one the image is built
     with."""
     candidates = [HERE / f"{name}.py", HERE.parents[2] / repo_rel if len(HERE.parents) > 2 else None]
@@ -93,12 +88,12 @@ tdx_launch = _load_beside("tdx_launch", "deployment/image/builder/tdx_launch.py"
 # /compute?tee_type=TDX, and a second copy of either would be a second reading.
 tdx_image = _load_beside("tdx_image", "clients/occam-sdk-python/occam/tdx_image.py")
 tdx_measurement = _load_beside("tdx_measurement", "clients/occam-sdk-python/occam/tdx_measurement.py")
-# The key mode `okms` (2026-11-21): the SDK's one implementation of its rules
+# The key mode `okms`: the SDK's one implementation of its rules
 # (key id, URL, blob, the OCCAM_OKMS_BLOBS line) and of the OKMS client the
 # build encrypts the image's keys with. Standard library only.
 okms_release = _load_beside("okms_release", "clients/occam-sdk-python/occam/okms_release.py")
 
-TOOL_VERSION = "occam-image 0.2.0"
+TOOL_VERSION = "occam-image 0.3.0"
 INIT_SOURCE = Path("/opt/occam-image/image-init.sh")
 BUSYBOX = "/bin/busybox"
 
@@ -112,7 +107,7 @@ BLOCK = 4096
 
 # The modules the initramfs needs. Whichever are builtin in the customer's
 # kernel (modules.builtin) are skipped; modprobe --show-depends adds their
-# dependencies. dm_mod is builtin on Ubuntu kernels (disk-bound node, faa8b8d).
+# dependencies. dm_mod is builtin on Ubuntu kernels.
 BASE_MODULES = (
     "virtio_net", "virtio_blk", "virtio_pci",
     "dm_crypt", "dm_verity", "dm_integrity",
@@ -121,21 +116,19 @@ BASE_MODULES = (
 )
 TEE_MODULES = {"SEV_SNP": ("sev_guest",), "TDX": ("tdx_guest",)}
 
-# debugfs fields zeroed on every inode. The disk-bound node zeroes mtime and
-# mtime_extra as well, because every file it stages was touched to @0; here
-# the customer's mtimes are the input (spec, step 4) and are kept. ctime is
+# debugfs fields zeroed on every inode. Not mtime nor mtime_extra: the
+# customer's mtimes are the input and are kept. ctime is
 # the time of the copy and crtime that of mkfs, so both move between builds.
 DEBUGFS_INODE_FIELDS = ("atime", "ctime", "crtime",
                         "atime_extra", "ctime_extra", "crtime_extra")
-# Superblock fields, the disk-bound node's exact list.
+# Superblock fields.
 DEBUGFS_SUPER_FIELDS = ("mkfs_time", "wtime", "mtime", "lastcheck", "kbytes_written")
 
-# The agent's unit, from data-plane/occam-agent/pkg/occam-agent.service with
-# its comments removed (read them there: every line was measured). Unchanged
-# directives; ExecStart and EnvironmentFile are the package's own.
+# The agent's unit, the agent package's own with its comments removed.
+# Unchanged directives; ExecStart and EnvironmentFile are the package's own.
 AGENT_UNIT = """\
-# Installed by occam-image (docs/architecture/image-builder.md); the
-# commented original is data-plane/occam-agent/pkg/occam-agent.service.
+# Installed by occam-image, from the unit of the agent package (its
+# commented original is in that package).
 [Unit]
 Description=oCCAM Attestation Agent
 After=network-online.target
@@ -175,11 +168,11 @@ DeviceAllow=/dev/sev-guest rw
 DeviceAllow=/dev/tdx_guest rw
 # journal+console where the package says journal: a confidential VM has no
 # shell for the operator, and its serial console is the one place its agent's
-# refusals can be read (2026-10-03: the first image's agent was silent there).
+# refusals can be read (the first image's agent was silent there).
 StandardOutput=journal+console
 StandardError=journal+console
 SyslogIdentifier=occam-agent
-# Its lines at notice (2026-10-08): journald copies a line to the console only
+# Its lines at notice: journald copies a line to the console only
 # at MaxLevelConsole=notice or above, and a unit's output is logged at
 # SyslogLevel=, info by default, so after switch_root not one of the agent's
 # own lines reached the serial console - a claimed secret's "secret written"
@@ -244,19 +237,17 @@ Pin: version *
 Pin-Priority: -1
 """
 
-# ---------------------------------------------------------------- GPU images (B300-11)
-# Written 2026-10-12 on the workstation (lot B300-11, builder part); never
-# built nor booted. Everything below is taken only by a launch profile that
+# ---------------------------------------------------------------- GPU images
+# Everything below is taken only by a launch profile that
 # carries the key `gpu` (gpu_of): without it every text this file writes is
-# the one it wrote before, byte for byte (the frozen tests of B300-02).
+# the one of an image without GPUs, byte for byte.
 #
 # The kernel parameters a GPU profile may add to the measured command line: a
-# closed list, so that a profile (the operator's, not signed yet: AI-IMG-07,
-# phase 2) can never turn the command line into something else (init=,
+# closed list, so that a profile (the operator's, not signed) can never turn the command line into something else (init=,
 # rdinit=, roothash=, occam.image=, console=). `pci=realloc,nocrs` exactly,
 # which NVIDIA's deployment guide (DU-12302-001 v7.1) gives for an AMD guest;
 # and `swiotlb=<slabs>[,any|,force]` (docs.kernel.org, core-api/swiotlb), for
-# which NVIDIA publishes no value (Q-04): admitted, never imposed.
+# which NVIDIA publishes no value: admitted, never imposed.
 GPU_CMDLINE_ALLOWED = (
     re.compile(r"pci=realloc,nocrs"),
     re.compile(r"swiotlb=[1-9][0-9]{0,7}(,(any|force))?"),
@@ -268,7 +259,7 @@ _VFIO_ADDRESS = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
 # /dev/vdX (the enrolment credential's disk is optional on SEV-SNP). QEMU
 # hands a virtio-blk guest at most VIRTIO_BLK_ID_BYTES = 20 bytes of the
 # serial (hw/block/virtio-blk.c of QEMU v10.1.0, the GET_ID handler, read on
-# 2026-10-12: it truncates, it does not refuse) - "occam-weights" is 13 - and
+# it truncates, it does not refuse) - "occam-weights" is 13 - and
 # systemd's udev rule makes /dev/disk/by-id/virtio-<serial> of it
 # (rules.d/60-persistent-storage.rules.in of systemd v255, Ubuntu 24.04's,
 # read the same day). UNVERIFIED until a guest shows the link.
@@ -276,21 +267,19 @@ WEIGHTS_SERIAL = "occam-weights"
 WEIGHTS_DEVICE = "/dev/disk/by-id/virtio-" + WEIGHTS_SERIAL
 WEIGHTS_MOUNT = "/var/lib/occam-weights"
 # Where the running system's agent writes the weights key: its runtime
-# directory, as an application secret's (AI-REL-02: the initramfs never
+# directory, as an application secret's (the initramfs never
 # claims it, so a CPU-only attestation never releases it).
 WEIGHTS_KEY = "/run/occam/secrets/weights"
 GPU_DROPIN_PATH = "/etc/systemd/system/occam-agent.service.d/10-occam-gpu.conf"
 GPU_ORDER_DROPIN_PATH = "/etc/systemd/system/occam-agent.service.d/20-occam-gpu-order.conf"
 PERSISTENCED_DROPIN_PATH = "/etc/systemd/system/nvidia-persistenced.service.d/50-occam-module.conf"
-# The boot order of a GPU image (B300-19, 2026-10-23). Measured that day in
-# the first GPU image booted on the HGX B300 host: nvidia-persistenced started
+# The boot order of a GPU image. Measured in a GPU image booted on NVIDIA
+# HGX B300: nvidia-persistenced started
 # at 83.2 s, before the nvidia module was loaded (83.9 s, by udev after
 # switch_root: no nvidia module enters the initramfs), found no /dev/nvidia*,
 # exited 1 and was never started again; nothing else creates the device nodes
 # (udev did not), so the agent's NVML answered NVML_ERROR_DRIVER_NOT_LOADED at
-# every attestation and the weights stayed locked. In the lab TD, booted from
-# its disk, the module was loaded first and the agent had the order below by
-# hand (gpu-host.md step F, 20-occam-gpu-order.conf). So persistenced loads
+# every attestation and the weights stayed locked. So persistenced loads
 # the module itself before it starts and is restarted on failure, and the
 # agent starts after it.
 GPU_ORDER_DROPIN = """\
@@ -302,7 +291,7 @@ Wants=nvidia-persistenced.service
 """
 PERSISTENCED_DROPIN = """\
 # Written by occam-image (GPU image): nvidia-persistenced loads the nvidia module
-# before it starts (it found no /dev/nvidia* when it started first, 2026-10-23),
+# before it starts (it found no /dev/nvidia* when it started first),
 # and is started again when it fails. Its ExecStart is the QCOW2's.
 [Unit]
 StartLimitIntervalSec=0
@@ -324,7 +313,7 @@ WEIGHTS_PATH_UNIT_PATH = "/etc/systemd/system/occam-weights.path"
 # a host that wipes the volume loses the weights, it never reads them. A
 # cryptsetup that cannot read the device (isLuks other than 0 or 1) formats
 # nothing. Every way out removes the key. Its behaviour is held by
-# tools/test-image-weights.sh, which runs this text with recording stubs.
+# a test that runs this text with recording stubs.
 WEIGHTS_OPEN_SCRIPT = """\
 #!/bin/sh
 # Written by occam-image (GPU image): opens the weights volume with the key
@@ -437,10 +426,8 @@ SyslogLevel=notice
 """
 
 
-# ---------------------------------------------------------------- the owner's weights volume (CI-W)
-# Written 2026-10-22 on the workstation (lot CI-W of confidential inference,
-# Q-CI-12 and Q-CI-13, the user's decision of that day: a CONTRACT CHANGE of
-# a GPU image's weights volume). The model owner delivers weights.img already
+# ---------------------------------------------------------------- the owner's weights volume
+# The model owner delivers weights.img already
 # sealed: `occam-image weights pack` (weights_pack below) writes the model's
 # files into a reproducible ext4 filesystem F, its dm-verity hash tree T
 # after it, and both inside LUKS2 under a key the owner makes. The image
@@ -448,9 +435,8 @@ SyslogLevel=notice
 # root's own dm-verity, whose root hash is on the measured command line), and
 # its opener opens LUKS2 with the released key, then dm-verity against the
 # pinned root, read-only, and never formats. Taken only with
-# `--weights-image`: without it every text this file writes is the one it
-# wrote before (the empty volume of B300-11 stays, a sister path). Never
-# built nor booted.
+# `--weights-image`: without it a GPU image gets the empty volume of
+# --weights-size, a sister path.
 WEIGHTS_FORMAT = "occam-weights/v1"
 WEIGHTS_ENV_PATH = "/etc/occam/weights.env"
 WEIGHTS_CRYPT_NAME = "occam-weights-crypt"
@@ -460,7 +446,7 @@ WEIGHTS_PACK_SUFFIXES = (".json", ".key", ".held", ".kept")
 
 WEIGHTS_OWNER_OPEN_SCRIPT = """\
 #!/bin/sh
-# Written by occam-image (CI-W): opens the weights volume its model owner
+# Written by occam-image: opens the weights volume its model owner
 # sealed - LUKS2 with the key the agent claimed for <image id>-weights, then
 # dm-verity against the root hash this image pins in /etc/occam/weights.env,
 # read-only - then removes the key. It never formats: a volume without the
@@ -571,7 +557,7 @@ exit 0
 
 def render_weights_env(root_hash: str, fs_size: int) -> str:
     """/etc/occam/weights.env of an image whose weights volume its model
-    owner sealed (CI-W): the verity root hash and the size of F the opener
+    owner sealed: the verity root hash and the size of F the opener
     holds the volume to. In the root, so under the root's dm-verity and its
     root hash on the measured command line: the measured configuration of the
     running system, where the volume is opened (node.env, the initramfs's,
@@ -581,15 +567,15 @@ def render_weights_env(root_hash: str, fs_size: int) -> str:
         raise BuildError(f"weights root hash {root_hash!r} is not 64 lowercase hex characters")
     if not isinstance(fs_size, int) or isinstance(fs_size, bool) or fs_size <= 0 or fs_size % BLOCK:
         raise BuildError(f"weights filesystem size {fs_size!r} is not a positive multiple of {BLOCK}")
-    return ("# Written by occam-image: the model owner's weights volume this image opens (CI-W).\n"
+    return ("# Written by occam-image: the model owner's weights volume this image opens.\n"
             "# Part of the verified root; read by open-weights.sh, never sourced.\n"
             f"WEIGHTS_FORMAT={WEIGHTS_FORMAT}\n"
             f"WEIGHTS_ROOT_HASH={root_hash}\n"
             f"WEIGHTS_FS_SIZE={fs_size}\n")
 
 
-# ---------------------------------------------------------------- plain volumes (PLAIN-VOL)
-# 2026-11-20, the user's decision: a customer whose data is public and held
+# ---------------------------------------------------------------- plain volumes
+# For a customer whose data is public and held
 # by its own application (a blockchain ledger) does not want /data's
 # encryption and per-block integrity on it. `--plain-volume NAME=PATH:SIZE`
 # gives the cVM a dedicated disk that is NOT encrypted and has NO integrity:
@@ -659,8 +645,7 @@ PLAIN_SCRIPT_PATH = "/usr/lib/occam-image/mount-plain-volume.sh"
 PLAIN_UNIT_PATH = "/etc/systemd/system/occam-plain-volume@.service"
 
 # Run by occam-plain-volume@NAME.service in the running system, as root.
-# /bin/sh is dash on Ubuntu; tools/test-image-plain-volume.sh runs this text
-# with recording stubs.
+# /bin/sh is dash on Ubuntu.
 PLAIN_MOUNT_SCRIPT = """\
 #!/bin/sh
 # Written by occam-image: mounts one plain volume of this image. A plain
@@ -866,27 +851,26 @@ def mount_package_version(stage: Path):
     return None
 
 
-# The GPUs' ready state (B300-READY, 2026-10-22): the agent runs as
+# The GPUs' ready state: the agent runs as
 # occam:occamgrp without CAP_SYS_ADMIN, and NVIDIA's driver refuses it the
 # ready state (NVML_ERROR_NO_PERMISSION, observed on the HGX B300 TD that
 # day). A root oneshot sets it on the agent's request. These three texts are
-# the agent package's, byte for byte (data-plane/occam-agent/pkg/gpu-ready/,
-# held equal by test_build_pure.py); the helper's path is the one the agent
-# looks for (src/gpu_ready.rs, HELPER).
+# the agent package's, byte for byte (a test holds them equal); the helper's path is the one the
+# agent looks for.
 GPU_READY_SCRIPT_PATH = "/usr/lib/occam/occam-gpu-ready"
 GPU_READY_UNIT_PATH = "/etc/systemd/system/occam-gpu-ready.service"
 GPU_READY_PATH_UNIT_PATH = "/etc/systemd/system/occam-gpu-ready.path"
 GPU_READY_SCRIPT = r"""#!/bin/sh
 # occam-gpu-ready - set the NVIDIA GPUs' confidential-computing ready state
-# to accepting, on the oCCAM agent's request (B300-READY, 2026-10-22).
+# to accepting, on the oCCAM agent's request.
 #
 # Run as root by occam-gpu-ready.service, which occam-gpu-ready.path starts
 # whenever the agent writes its request. The agent runs as occam:occamgrp
 # with CAP_DAC_OVERRIDE alone, and NVIDIA's driver refuses it the ready
-# state: observed on the HGX B300 TD on 2026-10-22,
+# state: observed in a TD on NVIDIA HGX B300,
 # nvmlSystemSetConfComputeGpusReadyState answered NVML_ERROR_NO_PERMISSION.
 # Read in NVIDIA's open kernel modules (open-gpu-kernel-modules, main at
-# 615.78.08, 2026-10-22; the TD's 595.58.03 not read): the control behind it,
+# 615.78.08; 595.58.03 not read): the control behind it,
 # NV_CONF_COMPUTE_CTRL_CMD_SYSTEM_SET_GPUS_STATE (0xcb330105), carries
 # RMCTRL_FLAGS_PRIVILEGED (g_conf_compute_api_nvoc.c, flags 0x4u;
 # rmapi/control.h), which a user-mode caller passes only at
@@ -899,7 +883,7 @@ GPU_READY_SCRIPT = r"""#!/bin/sh
 #     (the directory resolved first, the file opened O_NOFOLLOW and
 #     O_NONBLOCK by dd, at most 64 bytes);
 #   - runs `nvidia-smi conf-compute -srs 1`: accepting, never 0
-#     (AI-DRV-03: "If the ready-state is set to 0 after attestation, the
+#     ("If the ready-state is set to 0 after attestation, the
 #     driver fails to load"); no argument of the request reaches it;
 #   - answers `<tag> ok` or `<tag> error: <nvidia-smi's output>`, the tag the
 #     SHA-256 of the request's line in hex, never the line itself, in its own
@@ -910,12 +894,12 @@ GPU_READY_SCRIPT = r"""#!/bin/sh
 #     most 64 bytes of it and publishes only their hash, never them.
 #
 # It decides nothing about attestation: the agent writes the request only
-# after the first passing result that carried every GPU's evidence (B300-16b),
+# after the first passing result that carried every GPU's evidence,
 # and reads the state back through NVML itself. Root on the TD can always set
 # the state by hand; this helper gives that one action to the occam user, and
 # no other.
 #
-# The paths can be moved for the tests (tools/test-gpu-ready-helper.sh) by
+# The paths can be moved for the tests by
 # the environment, which only the unit sets.
 set -u
 
@@ -976,13 +960,13 @@ answer "$tag" ok
 say "request $tag: the GPUs' ready state set to accepting (nvidia-smi conf-compute -srs 1)"
 exit 0
 """
-GPU_READY_UNIT = r"""# oCCAM (B300-READY): sets the NVIDIA GPUs' ready state to accepting, as
+GPU_READY_UNIT = r"""# oCCAM: sets the NVIDIA GPUs' ready state to accepting, as
 # root, when the agent asks (occam-gpu-ready.path). The control needs
 # CAP_SYS_ADMIN, which the agent never holds (the script's header cites the
 # driver's source). Two capabilities: CAP_SYS_ADMIN for the driver,
 # CAP_DAC_OVERRIDE to read the request in the agent's 0700 directory. The
-# agent reads NVML with CAP_DAC_OVERRIDE alone (observed on 2026-10-22), so
-# nvidia-smi is not given more. Written 2026-10-22, never run on a TD.
+# agent reads NVML with CAP_DAC_OVERRIDE alone (observed), so
+# nvidia-smi is not given more.
 [Unit]
 Description=oCCAM: set the NVIDIA GPUs' ready state on the agent's request
 After=nvidia-persistenced.service
@@ -1008,11 +992,11 @@ StandardError=journal+console
 SyslogIdentifier=occam-gpu-ready
 SyslogLevel=notice
 """
-GPU_READY_PATH_UNIT = r"""# oCCAM (B300-READY): the agent's request to set the NVIDIA GPUs' ready
+GPU_READY_PATH_UNIT = r"""# oCCAM: the agent's request to set the NVIDIA GPUs' ready
 # state. The agent creates /run/occam/gpu-ready (0700, its own) and writes the
 # request there after its first passing composite result; systemd watches the
 # nearest existing parent until then. Enabled on a GPU machine only (a GPU
-# image does it; on a TD with the package, docs/operations/gpu-host.md).
+# image does it).
 [Unit]
 Description=oCCAM agent's request to set the NVIDIA GPUs' ready state
 
@@ -1096,7 +1080,7 @@ def sha256_file(path) -> str:
 def build_config_bytes(args) -> bytes:
     """Every build setting that changes the image other than the qcow2, the
     agent, the profile and the key mode, one `name=value` line each in a fixed
-    order. Part of the image id since 2026-10-03: two images of one tenant
+    order. Part of the image id: two images of one tenant
     that differed only in their network, overlay, control plane or releaser
     had the same id and so the same secret names, and the second register
     would have overwritten the first image's keys."""
@@ -1104,7 +1088,7 @@ def build_config_bytes(args) -> bytes:
               ("net", args.net), ("overlay", args.overlay), ("data_size", args.data_size),
               ("share_releaser", args.share_releaser or ""), ("claim_tries", args.claim_tries),
               ("kernel_version", args.kernel_version or ""),
-              # The application secrets' names and paths (2026-10-08): they
+              # The application secrets' names and paths: they
               # are in the measured agent.env, so two images differing only in
               # them are two images. This change to build.py moved every
               # builder_digest, so every image id moved anyway.
@@ -1112,20 +1096,19 @@ def build_config_bytes(args) -> bytes:
               # The builder itself, by content (builder_digest): a fixed
               # builder changes the image, so the same inputs through it must
               # not reuse the previous image's id, policy and secret names
-              # (2026-10-03: the network fix gave a55837b7cf68 a new root).
-              # Not the container's local image id, which f2b7c34 used: it
-              # changes at every `docker build`, and two builds of one image
-              # got two ids and two measurements (the reference SNP host, 2026-10-03).
+              # Not the container's local image id: it changes at every
+              # `docker build`, and two builds of one image would get two ids
+              # and two measurements.
               ("builder", getattr(args, "builder_digest", "unknown")))
     text = "".join(f"{k}={v}\n" for k, v in fields)
-    # A GPU image's weights volume size (B300-11, 2026-10-12): two GPU images
+    # A GPU image's weights volume size: two GPU images
     # differing only in it are two images. Written only when given, which
     # only a GPU profile allows (check_weights_size): the bytes of an image
     # without a GPU are what they were.
     weights_size = getattr(args, "weights_size", None)
     if weights_size:
         text += f"weights_size={weights_size}\n"
-    # The owner's weights volume (CI-W): its pinned root hash, and its LUKS2
+    # The owner's weights volume: its pinned root hash, and its LUKS2
     # header's digest, so that two packs of one model under two keys are two
     # images with two weights keys. Written only when given.
     weights_root_hash = getattr(args, "weights_root_hash", None)
@@ -1134,7 +1117,7 @@ def build_config_bytes(args) -> bytes:
         text += f"weights_header={getattr(args, 'weights_header_sha256', 'unknown')}\n"
         if getattr(args, "weights_cpu_dev", False):
             text += "weights_cpu_dev=1\n"
-    # S-KEYCOMMIT (2026-11-07): the application secrets' values given at
+    # The application secrets' values given at
     # build, by their commitment under the short name (the stored name needs
     # the image id this derives), so that two builds differing only in a
     # value are two images. Written only when given.
@@ -1142,11 +1125,15 @@ def build_config_bytes(args) -> bytes:
     if values:
         parsed = parse_secret_values(values, parse_app_secrets(getattr(args, "secret", None) or []))
         text += "secret_values=" + ",".join(f"{n}={key_commitment(n, v)}" for n, v in sorted(parsed.items())) + "\n"
-    # PLAIN-VOL (2026-11-20): the plain volumes, written only when given.
+    # The plain volumes, written only when given.
     plain = parse_plain_volumes(getattr(args, "plain_volume", None))
     if plain:
         text += f"plain_volumes={render_plain_volumes(plain)}\n"
-    # The key mode okms (2026-11-21): the customer's OKMS and its key, which
+    # An image built for Nova is another image (its
+    # node.env names the target). Written for that target only.
+    if getattr(args, "target", None) == "nova":
+        text += "target=nova\n"
+    # The key mode okms: the customer's OKMS and its key, which
     # the measured environment names. Written in that mode only: the bytes of
     # every other mode are what they were.
     if getattr(args, "key_mode", None) == "okms":
@@ -1159,7 +1146,7 @@ def build_config_bytes(args) -> bytes:
             okms_url = okms_release.normalize_url(okms_url)
         text += f"okms_url={okms_url}\n"
         text += f"okms_key_id={getattr(args, 'okms_key_id', None) or ''}\n"
-        # The measured trust anchors (2026-11-21), by the SHA-256 of their
+        # The measured trust anchors, by the SHA-256 of their
         # OCCAM_OKMS_CA line, only when a CA is given: another CA, another id.
         ca = getattr(args, "okms_ca_cert", None)
         if ca:
@@ -1186,26 +1173,24 @@ def builder_digest(files, base_digest: str, snapshot: str) -> str:
 
 def builder_files(init_src: Path) -> list[Path]:
     """build.py, its four loaded modules and the guest init, as this run
-    reads them (in the container: /opt/occam-image). okms_release.py since
-    2026-11-21: every image built afterwards, in any mode, has another id."""
+    reads them (in the container: /opt/occam-image)."""
     return [Path(__file__).resolve(), Path(tdx_launch.__file__), Path(tdx_image.__file__),
             Path(tdx_measurement.__file__), Path(okms_release.__file__), Path(init_src)]
 
 
-# The image key modes (2026-10-30: `customer` added). whole: oCCAM stores each
+# The image key modes (`customer` added). whole: oCCAM stores each
 # key whole (sealed under the tenant's OKMS key, which the operator can read);
 # split: 2-of-2, oCCAM one share, the customer's releaser the other; customer:
 # oCCAM stores NO value, the customer's releaser holds each key whole and
-# releases it on a result it verified itself (docs/architecture/
-# customer-key-mode.md).
+# releases it on a result it verified itself.
 KEY_MODES = ("whole", "split", "customer")
 # The modes whose keys a customer's releaser serves (OCCAM_SHARE_RELEASER_URL).
 RELEASER_KEY_MODES = ("split", "customer")
 # What node.env and agent.env of a `customer` image add: the agent asks the
-# releaser alone (data-plane/occam-agent/src/config.rs, SECRET_SOURCE_VAR).
+# releaser alone (SECRET_SOURCE_VAR).
 SECRET_SOURCE_RELEASER = "OCCAM_SECRET_SOURCE=releaser"
-# The key mode `okms` (2026-11-21, docs/architecture/okms-key-mode.md; built
-# against a fake OKMS, never observed): oCCAM stores nothing, each key
+# The key mode `okms` (experimental, tested against a stand-in OKMS only):
+# oCCAM stores nothing, each key
 # travels in the image encrypted under the customer's OKMS key, and OKMS
 # decrypts it only for an attested cVM, in HPKE to the key its result names.
 # KEY_MODES keeps its three values on purpose: api-gw's test reads that line
@@ -1221,14 +1206,13 @@ SECRET_SOURCE_OKMS = "OCCAM_SECRET_SOURCE=okms"
 OKMS_URL_VAR = "OCCAM_OKMS_URL"
 OKMS_KEY_ID_VAR = "OCCAM_OKMS_KEY_ID"
 OKMS_BLOBS_VAR = "OCCAM_OKMS_BLOBS"
-# The trust anchors of the cVM's OKMS client (2026-11-21, the user's
-# decision: the most robust option): written right after OCCAM_OKMS_URL for
+# The trust anchors of the cVM's OKMS client: written right after OCCAM_OKMS_URL for
 # an https OKMS, never for http; the agent trusts these and nothing else.
 OKMS_CA_VAR = "OCCAM_OKMS_CA"
 # The blob of each key, in keys/ (text, a newline, 0600).
 OKMS_BLOB_SUFFIX = ".okms"
 
-# A released key's commitment (S-KEYCOMMIT, 2026-11-07). A value released to
+# A released key's commitment. A value released to
 # a cVM is wrapped to the cVM's public key, which anyone can wrap to: the
 # host, which carries the customer's releaser and can wipe a LUKS header,
 # could impose its own /data key or its own application secret in the modes
@@ -1237,8 +1221,7 @@ OKMS_BLOB_SUFFIX = ".okms"
 # value) of each value it knows, and the agent (occam_shared::key_commitment)
 # and the initramfs (image-init.sh) refuse a value whose commitment differs.
 # The one Python implementation (the SDK loads this file for it); held to
-# control-plane/shared/tests/fixtures/key_commitment.json, written outside it
-# by tools/testdata/key-commitment-vectors.py.
+# shared vectors computed outside it.
 KEY_COMMIT_DOMAIN = b"occam/key-commit/v1\0"
 COMMITMENTS_VAR = "OCCAM_SECRET_COMMITMENTS"
 UNCOMMITTED_VAR = "OCCAM_SECRETS_UNCOMMITTED"
@@ -1259,7 +1242,7 @@ APP_SECRET_VALUE_MAX = 65536
 
 
 def parse_secret_values(entries, app_secrets) -> dict:
-    """``--secret-value NAME=FILE`` (S-KEYCOMMIT): the value of an
+    """``--secret-value NAME=FILE``: the value of an
     application secret of this build, read only to commit to it (the
     builder writes it nowhere; ``register`` stores it). NAME one of this
     build's ``--secret``, given once; FILE non-empty, at most
@@ -1311,7 +1294,7 @@ def check_key_mode_releaser(key_mode: str, share_releaser) -> None:
 
 
 def check_customer_mode(key_mode: str, gpu, weights_kind) -> None:
-    """customer (2026-10-30) is for an image without GPU and without a
+    """customer is for an image without GPU and without a
     weights volume: a GPU image's weights key is held to its GPUs' evidence by
     oCCAM's release condition 13, which a key oCCAM does not hold escapes,
     and that path is not built for the customer's releaser alone."""
@@ -1332,14 +1315,14 @@ OKMS_OPTIONS = ("okms_url", "okms_key_id", "okms_client_cert", "okms_client_key"
 def check_okms_mode(key_mode: str, gpu, weights_kind, *, share_releaser=None, okms_url=None, okms_key_id=None,
                     insecure_http=False, okms_options_given=False, secret_entries=(), secret_value_entries=(),
                     okms_client_cert=None, okms_client_key=None, okms_ca_cert=None):
-    """The key mode `okms` (2026-11-21): checked before anything is hashed.
+    """The key mode `okms`: checked before anything is hashed.
     Its OKMS address and key id are required; a GPU profile, a weights
     volume and a releaser are refused; the URL is https unless
     ``--okms-insecure-http`` (a fake OKMS only: the build sends the keys
     there); every application secret's value is given at build (a value
     unknown at build has no blob and no commitment), each at most OKMS's
     cap; an https OKMS needs its CA (``--okms-ca-cert``, measured as
-    OCCAM_OKMS_CA, 2026-11-21) and an http one refuses it. Any OKMS option
+    OCCAM_OKMS_CA) and an http one refuses it. Any OKMS option
     under another mode is refused. Returns
     ``(normalized url, key id, {short name: value})`` in mode okms, None
     otherwise."""
@@ -1373,7 +1356,7 @@ def check_okms_mode(key_mode: str, gpu, weights_kind, *, share_releaser=None, ok
         # An http URL (--okms-insecure-http, a fake) needs neither.
         raise BuildError("--key-mode okms with an https OKMS needs --okms-client-cert and --okms-client-key: "
                          "OKMS's encrypt is the owner's mTLS call")
-    # The measured trust anchor (2026-11-21, the most robust option): the cVM
+    # The measured trust anchor (the most robust option): the cVM
     # trusts the CA named here for its OKMS and never the public roots, so an
     # https OKMS needs it; an http one (a fake) has no TLS to anchor.
     if url.startswith("https://") and not okms_ca_cert:
@@ -1441,7 +1424,7 @@ def okms_blobs(encrypt, values) -> dict:
 def render_okms_lines(okms, names) -> list:
     """The lines of an `okms` image's node.env or agent.env, for the stored
     ``names`` in order: OCCAM_OKMS_URL, OCCAM_OKMS_CA for an https OKMS
-    (2026-11-21, never for http), OCCAM_OKMS_KEY_ID, OCCAM_OKMS_BLOBS and
+    (never for http), OCCAM_OKMS_KEY_ID, OCCAM_OKMS_BLOBS and
     OCCAM_SECRET_SOURCE=okms."""
     blobs = okms["blobs"]
     missing = [n for n in names if n not in blobs]
@@ -1504,6 +1487,11 @@ def derive_identifiers(image_id: str) -> dict:
         "fs_hash_seed": derive_uuid("fs-hash-seed", image_id),
         "verity_uuid": derive_uuid("verity-uuid", image_id),
         "verity_salt": _derived("verity-salt", image_id).hex(),
+        # The GPT of a Nova image's root disk (gpt_wrap): its disk GUID and
+        # its one partition's, fixed per image so that two builds of one image
+        # give the same bytes.
+        "gpt_disk_guid": derive_uuid("gpt-disk-guid", image_id),
+        "gpt_part_guid": derive_uuid("gpt-part-guid", image_id),
     }
 
 
@@ -1547,12 +1535,117 @@ def _no_newline(name: str, value: str) -> str:
     return value
 
 
-def node_id(image_id: str) -> str:
+def node_id(image_id: str, target: str | None = None) -> str:
+    """The node id the measured environment names, without the instance
+    suffix image-init.sh appends at every boot. ``target`` "nova"
+: ``occam-nova-image-<id>``, which the listings
+    show as the role cvm_nova_image (occam_shared::enclave_role's
+    NOVA_IMAGE_HOST_PREFIX); any other target ``occam-image-<id>``, as
+    every image built before. The default's literal stays written out: the
+    agent's k8s_policy test reads it here."""
+    if target == "nova":
+        return f"{NOVA_NODE_PREFIX}-{image_id}"
     return f"occam-image-{image_id}"
 
 
+# The launchers an image is built for. image-guest:
+# image-guest.sh on an oCCAM SEV-SNP or TDX host, the default;
+# nova: an OpenStack Nova direct kernel boot of the
+# Glance images the manifest's `nova` names.
+TARGETS = ("image-guest", "nova")
+IMAGE_NODE_PREFIX = "occam-image"
+NOVA_NODE_PREFIX = "occam-nova-image"
+# Nova's metadata service, where a Nova image's /init reads the enrolment
+# credential (the instance's user data); image-init.sh's CRED_URL default.
+NOVA_USER_DATA_URL = "http://169.254.169.254/openstack/latest/user_data"
+
+
+def check_target(target: str, *, tee: str, net: str, gpu, weights_kind, plain_volumes, overlay: str,
+                 snp=None, nova_custom_cpu: bool = False) -> str:
+    """The target, or BuildError with its reason. A Nova image is SEV-SNP
+    (Nova's TDX launch measures its own ACPI tables, which no profile
+    models), DHCP (Neutron gives the address), without GPU, weights volume
+    or plain volumes (Nova gives one ephemeral disk, which is /data), and
+    keeps its overlay on /data or tmpfs as any image.
+
+    ``snp`` (the profile's): Nova's default CPU mode on the hosts it was
+    read on is host-passthrough (`-cpu host`), whose save areas carry the
+    host's own signature, so a Nova profile names ``vcpu_sig``. A profile
+    naming ``vcpu_type`` (a QEMU model) builds an image every attestation
+    under `-cpu host` refuses, with nothing saying why: refused unless
+    ``nova_custom_cpu`` says the compute host runs Nova's `cpu_mode =
+    custom` with exactly that model."""
+    if target not in TARGETS:
+        raise BuildError(f"--target {target!r} is neither image-guest nor nova")
+    if target != "nova":
+        return target
+    if tee != "SEV_SNP":
+        raise BuildError("--target nova is SEV-SNP only: Nova's TDX launch measures ACPI tables no profile models")
+    if net != "dhcp":
+        raise BuildError("--target nova needs --net dhcp: Neutron gives the cVM its address")
+    if gpu or weights_kind:
+        raise BuildError("--target nova is refused with a GPU profile or a weights volume: not built for Nova")
+    if plain_volumes:
+        raise BuildError("--target nova is refused with plain volumes: Nova gives one ephemeral disk, which is /data")
+    if overlay not in ("data", "tmpfs"):
+        raise BuildError(f"overlay {overlay!r} is neither data nor tmpfs")
+    snp = snp or {}
+    if snp.get("vcpu_sig") is None and not nova_custom_cpu:
+        raise BuildError("--target nova with a profile naming snp.vcpu_type: Nova's guests run -cpu host, whose save "
+                         "areas carry the host's own CPU signature, so every attestation would be refused. Use a "
+                         "profile with snp.vcpu_sig (occam-image nova-profile --family F --model M --stepping S), or "
+                         "--nova-custom-cpu when the compute host runs Nova's cpu_mode = custom with that model")
+    if snp.get("vcpu_sig") is not None and nova_custom_cpu:
+        raise BuildError("--nova-custom-cpu is for a profile naming snp.vcpu_type (Nova's cpu_mode = custom); this "
+                         "profile names snp.vcpu_sig, the host-passthrough signature")
+    return target
+
+
+def nova_manifest(*, image_id: str, profile: dict, cmdline: str) -> dict:
+    """The manifest's ``nova``: what the operator uploads to Glance and how
+    Nova must launch it, every value the measurement depends on. Nova takes
+    ``os_command_line`` as the whole command line of a kernel_id boot
+    (nova/virt/libvirt/driver.py, _set_guest_for_inst_kernel) and turns
+    kernelHashes on for it (_guest_configure_sev_mem_encryption)."""
+    name = f"occam-nova-{image_id}"
+    return {
+        "glance": {
+            "kernel": {"file": "vmlinuz", "name": f"{name}-kernel",
+                       "disk_format": "aki", "container_format": "aki"},
+            "ramdisk": {"file": "initrd.img", "name": f"{name}-ramdisk",
+                        "disk_format": "ari", "container_format": "ari"},
+            "root": {"file": "root.img", "name": name, "disk_format": "raw", "container_format": "bare"},
+            "properties": {
+                "os_command_line": cmdline,
+                "hw_firmware_type": "uefi",
+                "hw_machine_type": "q35",
+                "hw_firmware_stateless": "true",
+                "hw_disk_bus": "virtio",
+                "hw_mem_encryption": "true",
+                "hw_mem_encryption_model": "amd-sev-snp",
+            },
+        },
+        "flavor": {
+            "vcpus": int(profile["vcpus"]),
+            "ephemeral_gb_min": 1,
+            "swap": 0,
+            "extra_specs": {"hw:mem_encryption": "true", "hw:mem_encryption_model": "amd-sev-snp"},
+        },
+        "data_disk": "the flavor's ephemeral disk (vdb), formatted LUKS2 by the cVM at its first boot; "
+                     "data.img is not uploaded",
+        "credential": f"the instance's user data, read at {NOVA_USER_DATA_URL}",
+        "firmware_sha256": profile["ovmf"]["sha256"],
+        # The CPU mode the compute host's Nova must run, which the
+        # measurement assumes: host-passthrough (-cpu host) for vcpu_sig, or
+        # cpu_mode = custom with the profile's model (--nova-custom-cpu).
+        "cpu": ({"cpu_mode": "host-passthrough", "vcpu_sig": int(profile["snp"]["vcpu_sig"])}
+                if profile["snp"].get("vcpu_sig") is not None
+                else {"cpu_mode": "custom", "cpu_model": profile["snp"]["vcpu_type"]}),
+    }
+
+
 def secret_names(image_id: str, gpu: bool = False) -> dict:
-    """The disk keys' stored names; a GPU image's weights key too (B300-11),
+    """The disk keys' stored names; a GPU image's weights key too,
     which the running system's agent claims, never the initramfs."""
     names = {"root": f"{image_id}-root", "data": f"{image_id}-data"}
     if gpu:
@@ -1570,10 +1663,10 @@ _APP_SECRET_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 # <id>-data-next. An application secret named after one of them would be that
 # key once prefixed with the image id.
 DISK_KEY_SUFFIXES = ("root", "data", "data-next")
-# A GPU image's own disk key besides them, <id>-weights (B300-11). Refused as
+# A GPU image's own disk key besides them, <id>-weights. Refused as
 # an application secret's name for a GPU image only: an image without a GPU
 # has no weights key, and a manifest an earlier builder wrote with
-# `--secret weights=...` (admitted until then) must stay readable.
+# `--secret weights=...` must stay readable.
 GPU_DISK_KEY_SUFFIXES = ("weights",)
 
 
@@ -1583,7 +1676,7 @@ def app_secret_name(image_id: str, name: str) -> str:
     one policy, and each image has its own (image-<id>): with one name for
     every image, registering a rebuilt image's value would bind it to the new
     image, and the cVMs of the old one would fail their claim at their next
-    boot. Per image, two images run side by side (2026-10-08)."""
+    boot. Per image, two images run side by side."""
     return f"{image_id}-{name}"
 
 
@@ -1592,16 +1685,16 @@ def parse_app_secrets(entries, gpu: bool = False) -> tuple:
     enrolled (`--secret NAME=PATH`, `NAME?=PATH` for one that may be absent),
     as (name, path, optional) in the order given.
 
-    The syntax is the agent's own (data-plane/occam-agent/src/config.rs,
+    The syntax is the agent's own (its
     `parse_secrets`): one entry per --secret, so no comma; NAME and FILE of
     1 to 128 of A-Z a-z 0-9 . _ -, starting with a letter or a digit; PATH is
     APP_SECRET_DIR + FILE, no subdirectory. No name and no path twice, and no
     NAME that is a disk key's suffix (`app_secret_name` prefixes it): with
-    ``gpu`` (a GPU image, B300-11), `weights` too, and no PATH that is
+    ``gpu`` (a GPU image), `weights` too, and no PATH that is
     WEIGHTS_KEY, the weights key's file under another name (the agent would
     write both, the opener reading whichever came last). The one rule: the SDK's
     `occam-image build` loads this function to check the entries before it
-    starts a container (2026-10-08), and its manifest reader to check them
+    starts a container, and its manifest reader to check them
     again."""
     suffixes = DISK_KEY_SUFFIXES + (GPU_DISK_KEY_SUFFIXES if gpu else ())
     parsed, names, paths = [], set(), set()
@@ -1651,37 +1744,42 @@ def render_node_env(*, image_id, tee, key_mode, fs_size, overlay, net, claim_tri
     """/etc/occam/node.env of the initramfs, in the spec's order. Read by
     image-init.sh with sed, never sourced; each key written once.
 
-    Its signature is frozen (B300-02, the frozen tests of 2026-10-12): it
+    Its signature is frozen (tests hold its text byte for byte): it
     writes an image without a GPU, and delegates to render_node_env_gpu, the
-    sister function that takes the GPU input B300-11 needs."""
+    sister function that takes the GPU input."""
     return render_node_env_gpu(image_id=image_id, tee=tee, key_mode=key_mode, fs_size=fs_size, overlay=overlay,
                                net=net, claim_tries=claim_tries, cp=cp, region=region, tenant=tenant,
                                has_ca=has_ca, share_releaser=share_releaser, gpu=None)
 
 
 def render_node_env_gpu(*, image_id, tee, key_mode, fs_size, overlay, net, claim_tries,
-                        cp, region, tenant, has_ca, share_releaser, gpu, commitments=None, okms=None) -> str:
-    """render_node_env, with ``gpu`` (B300-11): None for an image without a
+                        cp, region, tenant, has_ca, share_releaser, gpu, commitments=None, okms=None,
+                        target=None) -> str:
+    """render_node_env, with ``gpu``: None for an image without a
     GPU, whose text is render_node_env's byte for byte.
 
-    ``okms`` (the key mode `okms`, 2026-11-21): ``{"url", "key_id",
+    ``target``: None or "image-guest" writes what it
+    wrote before; "nova" adds ``TARGET=nova`` after CLAIM_TRIES and names
+    the node ``occam-nova-image-<id>`` (node_id).
+
+    ``okms`` (the key mode `okms`): ``{"url", "key_id",
     "blobs": {stored name: blob}}``, required in that mode and refused in
     every other: the four lines OCCAM_OKMS_URL, OCCAM_OKMS_KEY_ID,
     OCCAM_OKMS_BLOBS (the two disk keys) and OCCAM_SECRET_SOURCE=okms, right
     after OCCAM_SECRET_COMMITMENTS, which that mode requires. None writes
     what it wrote before.
 
-    ``commitments`` (S-KEYCOMMIT, 2026-11-07): ``{"root": hex, "data": hex}``,
+    ``commitments``: ``{"root": hex, "data": hex}``,
     the commitments of the two disk keys under their stored names, written
     as OCCAM_SECRET_COMMITMENTS right after OCCAM_SECRETS. None (the frozen
-    render_node_env, and every image built before) writes no line: the
-    builder's ``build`` always passes them since that day.
+    render_node_env) writes no line: the
+    builder's ``build`` always passes them.
 
     ``gpu`` (a GPU profile's ``gpu_of``): OCCAM_TEE_TYPE is the
     composite type, ``<TEE>_WITH_NVIDIA_GPU``, followed by OCCAM_GPU_COUNT -
     the profile, measured, says the cVM has GPUs; the agent never detects one
-    (Q-27). TEE stays the platform's, and OCCAM_SECRETS the two disk keys
-    only: the initramfs never claims the weights key (AI-REL-02)."""
+. TEE stays the platform's, and OCCAM_SECRETS the two disk keys
+    only: the initramfs never claims the weights key."""
     if tee not in ("SEV_SNP", "TDX"):
         raise BuildError(f"TEE {tee!r} is neither SEV_SNP nor TDX")
     check_key_mode(key_mode)
@@ -1703,14 +1801,17 @@ def render_node_env_gpu(*, image_id, tee, key_mode, fs_size, overlay, net, claim
         f"OVERLAY={overlay}",
         f"NET={parse_net(net)}",
         f"CLAIM_TRIES={int(claim_tries)}",
+        *(["TARGET=nova"] if target == "nova" else []),
         f"OCCAM_CP_ENDPOINT={_no_newline('--cp', cp)}",
         f"OCCAM_REGION={_no_newline('--region', region)}",
         f"OCCAM_TENANT_ID={_no_newline('--tenant', tenant)}",
         *_tee_type_lines(tee, gpu),
     ]
+    if target not in (None, *TARGETS):
+        raise BuildError(f"target {target!r} is neither image-guest nor nova")
     if has_ca:
         lines.append("OCCAM_CA_CERT_PATH=/etc/occam/ca.crt")
-    lines.append(f"OCCAM_NODE_ID={node_id(image_id)}")
+    lines.append(f"OCCAM_NODE_ID={node_id(image_id, target)}")
     lines.append(f"OCCAM_SECRETS={names['root']}=/run/occam-image/secrets/root,"
                  f"{names['data']}=/run/occam-image/secrets/data")
     if commitments is not None:
@@ -1723,39 +1824,40 @@ def render_node_env_gpu(*, image_id, tee, key_mode, fs_size, overlay, net, claim
     if key_mode in RELEASER_KEY_MODES:
         lines.append(f"OCCAM_SHARE_RELEASER_URL={_no_newline('--share-releaser', share_releaser)}")
     if key_mode == "customer":
-        # The agent asks the releaser alone: oCCAM holds no value (2026-10-30).
+        # The agent asks the releaser alone: oCCAM holds no value.
         lines.append(SECRET_SOURCE_RELEASER)
     return "\n".join(lines) + "\n"
 
 
 def render_agent_env(*, image_id, tee, cp, region, tenant, has_ca, app_secrets=(), share_releaser=None,
-                     gpu=None, weights=False, customer=False, commitments=None, okms=None) -> str:
+                     gpu=None, weights=False, customer=False, commitments=None, okms=None,
+                     target=None) -> str:
     """/etc/occam/agent.env of the root: the running system's agent, which
     attests every minute after switch_root. With application secrets
-    (2026-10-08) it also names them, OCCAM_SECRETS, and in split mode the
+ it also names them, OCCAM_SECRETS, and in split mode the
     customer's releaser, which serves their other share: a split-mode image's
     policy requires split secrets. Without them the file is what it was.
 
-    ``gpu`` (B300-11): the composite type and OCCAM_GPU_COUNT, as in
+    ``gpu``: the composite type and OCCAM_GPU_COUNT, as in
     node.env, and the weights key first in OCCAM_SECRETS, written where the
     opener of the weights volume reads it (WEIGHTS_KEY): the running system's
-    agent claims it, never the initramfs (AI-REL-02).
+    agent claims it, never the initramfs.
 
-    ``weights`` (CI-W, --weights-cpu-dev): a CPU image that opens an owner's
+    ``weights`` (--weights-cpu-dev): a CPU image that opens an owner's
     weights volume names the weights key the same way, its type the CPU's.
 
-    ``customer`` (the key mode `customer`, 2026-10-30): the application
+    ``customer`` (the key mode `customer`): the application
     secrets come whole from the customer's releaser, never from oCCAM
     (OCCAM_SECRET_SOURCE=releaser); without them the file is unchanged.
 
-    ``commitments`` (S-KEYCOMMIT, 2026-11-07): by stored name, the
+    ``commitments``: by stored name, the
     commitment of each secret this file names that the build knows the
     value of (the weights key; an application secret given with
     ``--secret-value``); every other one it names is written in
     OCCAM_SECRETS_UNCOMMITTED, a value the host can substitute, said in the
     build's log. None (and no secret named) writes neither line.
 
-    ``okms`` (the key mode `okms`, 2026-11-21): ``{"url", "key_id",
+    ``okms`` (the key mode `okms`): ``{"url", "key_id",
     "blobs": {stored name: blob}}``. With application secrets, every one is
     committed (none uncommitted) and the four OKMS lines follow
     OCCAM_SECRET_COMMITMENTS, the blobs in OCCAM_SECRETS' order; without
@@ -1768,7 +1870,8 @@ def render_agent_env(*, image_id, tee, cp, region, tenant, has_ca, app_secrets=(
         f"OCCAM_REGION={_no_newline('--region', region)}",
         f"OCCAM_TENANT_ID={_no_newline('--tenant', tenant)}",
         *_tee_type_lines(tee, gpu),
-        f"OCCAM_NODE_ID={node_id(image_id)}",
+        # A Nova image's node is occam-nova-image-<id>.
+        f"OCCAM_NODE_ID={node_id(image_id, target)}",
     ]
     if has_ca:
         lines.append("OCCAM_CA_CERT_PATH=/etc/occam/ca.crt")
@@ -1802,8 +1905,8 @@ def render_agent_env(*, image_id, tee, cp, region, tenant, has_ca, app_secrets=(
 
 
 def _tee_type_lines(tee: str, gpu) -> list:
-    """OCCAM_TEE_TYPE; with a GPU (B300-11, Q-27) the composite type, in the
-    spelling of control-plane/shared/src/types.rs (SEV_SNP_WITH_NVIDIA_GPU,
+    """OCCAM_TEE_TYPE; with a GPU the composite type, in the
+    service's spelling (SEV_SNP_WITH_NVIDIA_GPU,
     TDX_WITH_NVIDIA_GPU), then OCCAM_GPU_COUNT."""
     if not gpu:
         return [f"OCCAM_TEE_TYPE={tee}"]
@@ -1813,7 +1916,7 @@ def _tee_type_lines(tee: str, gpu) -> list:
 # systemd's own notices on the serial console: a unit that dies before its
 # first line (a 2xx exit of the service manager) leaves nothing there
 # otherwise. The first image's agent was killed that way at every start and
-# the console showed only "Started occam-agent.service" (2026-10-03).
+# the console showed only "Started occam-agent.service".
 JOURNALD_DROPIN = """\
 # Written by occam-image: the console is the only window on a confidential VM.
 [Journal]
@@ -1825,7 +1928,7 @@ MaxLevelConsole=notice
 def render_networkd(net: str) -> str:
     """/etc/systemd/network/10-occam-image.network: the address the initramfs
     used, kept by the running system. Without it nothing configured the NIC
-    after switch_root (the first image, 2026-10-03): the initramfs's address
+    after switch_root (the first image): the initramfs's address
     stayed, systemd-networkd-wait-online failed, systemd-resolved had no
     server, and the agent never reached the control plane. Matched on the
     driver, because the running system may rename eth0."""
@@ -1845,7 +1948,7 @@ def render_cmdline(root_hash: str, image_id: str, params=()) -> str:
     if not re.fullmatch(r"[0-9a-f]{64}", root_hash or ""):
         raise BuildError(f"root hash {root_hash!r} is not 64 lowercase hex characters")
     check_image_id(image_id)
-    # A GPU profile's kernel parameters (B300-11), after the line, each held
+    # A GPU profile's kernel parameters, after the line, each held
     # again to GPU_CMDLINE_ALLOWED here: whatever reaches this function, the
     # command line it writes is the frozen one plus admitted parameters only.
     for p in params:
@@ -1853,20 +1956,20 @@ def render_cmdline(root_hash: str, image_id: str, params=()) -> str:
     # systemd.verity=no: the running system's systemd-veritysetup-generator
     # reads roothash= too and tried to set up its own /dev/mapper/root, which
     # failed on every boot ("Dependency failed for … Integrity Protection
-    # Setup for root", 2026-10-03). The root is image-init.sh's.
+    # Setup for root"). The root is image-init.sh's.
     return (f"console=ttyS0 rdinit=/init panic=-1 systemd.verity=no "
             f"roothash={root_hash} occam.image={image_id}") + "".join(" " + p for p in params)
 
 
 def gpu_cmdline_problem(param, where: str) -> None:
-    """Refuse a kernel parameter outside GPU_CMDLINE_ALLOWED (B300-11)."""
+    """Refuse a kernel parameter outside GPU_CMDLINE_ALLOWED."""
     if not isinstance(param, str) or not any(r.fullmatch(param) for r in GPU_CMDLINE_ALLOWED):
         raise BuildError(f"{where}: kernel parameter {param!r} is not one a GPU profile may add "
                          "(pci=realloc,nocrs, or swiotlb=<slabs>[,any|,force])")
 
 
 def gpu_of(prof: dict):
-    """A launch profile's GPUs (B300-11): None without the key `gpu` (or with
+    """A launch profile's GPUs: None without the key `gpu` (or with
     `gpu: null`), the cVM then has none; else the checked object
     {"count": N, "vfio": ["DDDD:BB:DD.F", ...], "kernel_params": [...]}:
     count 1 to GPU_MAX_COUNT, one distinct VFIO function per GPU,
@@ -1901,18 +2004,18 @@ def gpu_of(prof: dict):
 
 
 #: What a GPU image's root must hold for its agent to read its GPUs and set
-#: their ready state (B300-19, 2026-10-22): NVML, which the agent loads
+#: their ready state: NVML, which the agent loads
 #: (occam-nvml dlopens libnvidia-ml.so.1), nvidia-smi, which occam-gpu-ready
 #: runs (`conf-compute -srs 1`), and nvidia-persistenced, which keeps the
 #: SPDM session the evidence comes from (NVIDIA DU-12302-001 v7.1 p.29-30;
 #: the agent's unit is ordered after it). The paths of Ubuntu's packages, as
-#: measured in the B300 TD on 2026-10-21 (gpu-host.md, step B).
+#: measured in a TD on NVIDIA HGX B300.
 GPU_DRIVER_FILES = ("usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1", "usr/bin/nvidia-smi", "usr/bin/nvidia-persistenced")
 
 
 def gpu_driver_problem(root: Path, kver: str) -> str | None:
     """Why the root tree ``root`` cannot drive a GPU image's GPUs under the
-    kernel ``kver``, or None (B300-19). The image builder installs no NVIDIA
+    kernel ``kver``, or None. The image builder installs no NVIDIA
     driver: the customer's QCOW2 carries it (NVIDIA's open kernel module for
     the image's kernel, built by DKMS, and its user space). Built without
     it, a GPU image boots, opens its root and /data, and its agent never
@@ -1930,18 +2033,18 @@ def gpu_driver_problem(root: Path, kver: str) -> str | None:
     if not missing:
         return None
     return (f"a GPU image's QCOW2 must carry NVIDIA's driver for its kernel, and this one lacks "
-            f"{', '.join(missing)}: install it in the QCOW2 first (the B300 TD's steps, "
-            "docs/operations/gpu-host.md, step B: linux-modules-extra, the driver pinned to the host's Fabric "
+            f"{', '.join(missing)}: install it in the QCOW2 first ("
+            "linux-modules-extra, the driver pinned to the host's Fabric "
             "Manager version, nvidia-persistenced in UVM persistence mode), then build again")
 
 
 def render_gpu_dropin(count: int) -> str:
-    """occam-agent.service.d/10-occam-gpu.conf of a GPU image (AI-DRV-04): the
+    """occam-agent.service.d/10-occam-gpu.conf of a GPU image: the
     agent's unit, AGENT_UNIT, is not edited; this adds the NVML device nodes
     only - /dev/nvidiactl and one /dev/nvidiaN per GPU. The CUDA nodes
     (nvidia-uvm, nvidia-caps) are the model server's, not the agent's.
     MemoryDenyWriteExecute stays as the unit sets it: whether NVML runs
-    under it is measured in phase 1 (Q-18)."""
+    under it is measured in phase 1."""
     lines = ["# Written by occam-image (GPU image): the NVML device nodes the agent reads, no other.",
              "[Service]", "DeviceAllow=/dev/nvidiactl rw"]
     lines += [f"DeviceAllow=/dev/nvidia{i} rw" for i in range(int(count))]
@@ -1949,7 +2052,7 @@ def render_gpu_dropin(count: int) -> str:
 
 
 def check_weights_size(gpu, text):
-    """--weights-size (B300-11): required with a GPU profile, refused without
+    """--weights-size: required with a GPU profile, refused without
     one; the size in bytes, or None without a GPU."""
     if gpu is None:
         if text:
@@ -1963,7 +2066,7 @@ def check_weights_size(gpu, text):
 
 
 def read_weights_pack(image, root_hash: str, key_mode: str) -> dict:
-    """The volume `occam-image weights pack` wrote (CI-W), held to the root
+    """The volume `occam-image weights pack` wrote, held to the root
     hash the owner gave and to the image's key mode, or BuildError. Returns
     {root_hash, fs_size, size, header_sha256, keys}: ``keys`` the owner's key
     files beside the volume this build copies into keys/ (whole:
@@ -2034,8 +2137,8 @@ def read_weights_pack(image, root_hash: str, key_mode: str) -> dict:
 
 def check_weights_args(gpu, tee: str, key_mode: str, weights_size, weights_image, weights_root_hash,
                        cpu_dev: bool = False):
-    """Which weights volume an image has (CI-W): None, or ``"cvm"`` (the
-    empty volume of B300-11, --weights-size, formatted in the cVM), or
+    """Which weights volume an image has: None, or ``"cvm"`` (the
+    empty volume of --weights-size, formatted in the cVM), or
     ``"owner"`` (--weights-image and --weights-root-hash, the volume its
     model owner sealed). ``cpu_dev`` (--weights-cpu-dev): an owner's volume
     on a CPU profile, for development only - its key is released on a CPU
@@ -2074,13 +2177,14 @@ def render_manifest(*, image_id, container, profile, key_mode, root_hash, fs_siz
                     kernel_version, kernel_sha256, initrd_sha256, cmdline, agent_sha256,
                     expected_measurement, changes, tdx=None, app_secrets=(), cp=None,
                     share_releaser_url=None, gpu=None, weights_size=None, weights_owner=None,
-                    secret_commitments=None, uncommitted_secrets=None, plain_volumes=(), okms=None) -> str:
-    # weights_owner (CI-W): {root_hash, fs_size, size, cpu_dev} of the volume
+                    secret_commitments=None, uncommitted_secrets=None, plain_volumes=(), okms=None,
+                    nova=None) -> str:
+    # weights_owner: {root_hash, fs_size, size, cpu_dev} of the volume
     # its model owner sealed, in place of weights_size.
     m = {
-        # 2 for a GPU image (B300-11): its weights key, and the key `weights`
+        # 2 for a GPU image: its weights key, and the key `weights`
         # below. A version-1 reader (occam-sdk 0.7.x) refuses it rather than
-        # register the image without its weights key. 3 (CI-W) for a CPU image
+        # register the image without its weights key. 3 for a CPU image
         # that opens an owner's weights volume (--weights-cpu-dev, development
         # only): a reader of 1 and 2 refuses it rather than store its weights
         # key as a GPU image's.
@@ -2091,19 +2195,18 @@ def render_manifest(*, image_id, container, profile, key_mode, root_hash, fs_siz
         "builder": builder,
         "profile": profile,
         "key_mode": key_mode,
-        # 2026-10-08: the control plane the image was built for (its --cp, the
+        # the control plane the image was built for (its --cp, the
         # agent's OCCAM_CP_ENDPOINT) and, split mode, the releaser address its
         # cVMs ask (--share-releaser; null in whole mode). Always present.
         # `verify --firmware` takes the control plane from here, `register`
         # refuses another one, and the releaser listens on this address by
-        # default: each was a flag the customer had to repeat, and got wrong
-        # (the customer rehearsal of 2026-10-08).
+        # default: each would be a flag the customer has to repeat, and gets wrong.
         "cp": cp,
         "share_releaser_url": share_releaser_url,
         "root_hash": root_hash,
         "fs_size": fs_size,
         "secrets": secret_names(image_id, gpu=bool(gpu) or bool(weights_owner)),
-        # 2026-10-08: what the running system's agent claims besides the
+        # what the running system's agent claims besides the
         # disk keys; always present, empty when none. register stores their
         # values under "secret", never measured; the names and paths are.
         "app_secrets": [{"name": n, "secret": app_secret_name(image_id, n), "path": p, "optional": o}
@@ -2127,7 +2230,7 @@ def render_manifest(*, image_id, container, profile, key_mode, root_hash, fs_siz
     if weights_owner:
         if bool(weights_owner.get("cpu_dev")) == bool(gpu):
             raise BuildError("an owner's weights volume is a GPU image's, or a CPU image's under --weights-cpu-dev")
-        # The owner's volume (CI-W): its size, and what the image pins of it.
+        # The owner's volume: its size, and what the image pins of it.
         m["weights"] = {"size": int(weights_owner["size"]), "serial": WEIGHTS_SERIAL, "device": WEIGHTS_DEVICE,
                         "mount": WEIGHTS_MOUNT, "source": "owner", "format": WEIGHTS_FORMAT,
                         "root_hash": weights_owner["root_hash"], "fs_size": int(weights_owner["fs_size"]),
@@ -2139,34 +2242,42 @@ def render_manifest(*, image_id, container, profile, key_mode, root_hash, fs_siz
         m["weights"] = {"size": int(weights_size), "serial": WEIGHTS_SERIAL, "device": WEIGHTS_DEVICE,
                         "mount": WEIGHTS_MOUNT}
     if secret_commitments is not None:
-        # S-KEYCOMMIT (2026-11-07): what the measured environment commits to,
+        # What the measured environment commits to,
         # by stored name, and the secrets it names without a commitment (a
         # value the host can substitute). `register` holds every value it
         # stores to its commitment. Absent from earlier builders' manifests.
         m["secret_commitments"] = dict(sorted(secret_commitments.items()))
         m["uncommitted_secrets"] = list(uncommitted_secrets or [])
     if plain_volumes:
-        # PLAIN-VOL (2026-11-20): the disks the launcher attaches besides
+        # The disks the launcher attaches besides
         # data.img, NOT encrypted. Absent when the image has none.
         m["plain_volumes"] = plain_volumes_manifest(plain_volumes)
     if okms is not None:
-        # The key mode okms (2026-11-21): the customer's OKMS and its key,
+        # The key mode okms: the customer's OKMS and its key,
         # which the measured environment names; the blobs are in keys/.
         # Absent in every other mode.
         if key_mode != "okms" or share_releaser_url is not None or gpu or weights_owner:
             raise BuildError("a manifest names an OKMS for an okms image without GPU, weights or releaser only")
         m["okms"] = {"url": okms["url"], "key_id": okms["key_id"]}
         if okms.get("ca") is not None:
-            # The SHA-256 of the measured OCCAM_OKMS_CA line (2026-11-21).
+            # The SHA-256 of the measured OCCAM_OKMS_CA line.
             m["okms"]["ca_sha256"] = hashlib.sha256(okms["ca"].encode()).hexdigest()
     elif key_mode == "okms":
         raise BuildError("an okms image's manifest names its OKMS")
+    if nova is not None:
+        # An image for OpenStack Nova: what Glance
+        # takes and how Nova must launch it (nova_manifest). Absent for an
+        # image-guest.sh image.
+        if gpu or weights_owner or plain_volumes or profile.get("tee") != "SEV_SNP":
+            raise BuildError("a Nova image's manifest is SEV-SNP, without GPU, weights or plain volumes")
+        m["target"] = "nova"
+        m["nova"] = nova
     return json.dumps(m, indent=2) + "\n"
 
 
 def pack_weights_value(keys: dict):
     """The owner's weights key, whole, from the files ``read_weights_pack``
-    found beside the volume (S-KEYCOMMIT): ``weights.key``, or the XOR of
+    found beside the volume: ``weights.key``, or the XOR of
     ``weights.held`` and ``weights.kept``; None when the kept share is not
     there (the owner kept it elsewhere), whose key is then not committed."""
     if "weights.key" in keys:
@@ -2181,12 +2292,12 @@ def pack_weights_value(keys: dict):
 
 
 def b64u(raw: bytes) -> str:
-    """tools/split-secret.py's encoding: urlsafe base64, padding stripped."""
+    """The encoding of a share: urlsafe base64, padding stripped."""
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
 def split_key(secret: bytes, held: bytes | None = None) -> tuple[str, str]:
-    """2-of-2 XOR split as tools/split-secret.py does it; returns the file
+    """2-of-2 XOR split, as `occam-secret split` does it; returns the file
     texts (base64url + newline) of held (→ oCCAM) and kept (→ customer)."""
     if not secret:
         raise BuildError("refusing to split an empty secret")
@@ -2270,8 +2381,8 @@ def missing_modules(wanted, modules_dep_text: str) -> list[str]:
 def modules_extra_package(kver: str) -> str:
     """Ubuntu's package for the modules its cloud kernel leaves out, for the
     image's exact kernel. On 24.04 the cloud image installs linux-modules
-    only, and sev_guest lives in linux-modules-extra (measured on
-    6.8.0-142-generic, 2026-10-03)."""
+    only, and sev_guest lives in linux-modules-extra (as on
+    6.8.0-142-generic)."""
     if not re.fullmatch(r"[0-9][0-9A-Za-z.+~-]*", kver):
         raise BuildError(f"kernel version {kver!r} does not name a package")
     return f"linux-modules-extra-{kver}"
@@ -2523,8 +2634,8 @@ def clamp_build_mtimes(root: Path, since_ns: int) -> int:
     directories it rewrote, a directory an extraction added entries to.
     The customer's own times, all earlier, are kept. Returns the count.
 
-    Two builds of one image on the reference SNP host (2026-10-03) gave the same id and
-    initrd and two root hashes: those times were the build's clock."""
+    Without it two builds of one image give the same id and
+    initrd and two root hashes: those times are the build's clock."""
     n = 0
     for dirpath, dirnames, filenames in os.walk(root):
         for name in [None] + dirnames + filenames:
@@ -2560,7 +2671,7 @@ def load_profile(path: Path) -> tuple[bytes, dict]:
         raise BuildError(f"--profile {path}: tee {prof.get('tee')!r} is neither SEV_SNP nor TDX")
     if not isinstance(prof.get("vcpus"), int) or prof["vcpus"] < 1:
         raise BuildError(f"--profile {path}: vcpus must be a positive integer")
-    # B300-11: a profile's GPUs, when it names any (absent: none); before the
+    # A profile's GPUs, when it names any (absent: none); before the
     # TDX device list, which a GPU profile extends.
     try:
         gpu_of(prof)
@@ -2568,8 +2679,10 @@ def load_profile(path: Path) -> tuple[bytes, dict]:
         raise BuildError(f"--profile {path}: {e}") from None
     if not re.fullmatch(r"[0-9a-f]{64}", str((prof.get("ovmf") or {}).get("sha256", ""))):
         raise BuildError(f"--profile {path}: ovmf.sha256 must be 64 lowercase hex characters")
-    if prof["tee"] == "SEV_SNP" and not (prof.get("snp") or {}).get("vcpu_type"):
-        raise BuildError(f"--profile {path}: an SEV_SNP profile needs snp.vcpu_type")
+    if prof["tee"] == "SEV_SNP":
+        problem = snp_cpu_problem(prof.get("snp") or {})
+        if problem:
+            raise BuildError(f"--profile {path}: {problem}")
     if prof["tee"] == "TDX":
         try:
             tdx_launch.parse_memory(str(prof.get("memory", "")))
@@ -2579,8 +2692,8 @@ def load_profile(path: Path) -> tuple[bytes, dict]:
         for k in tdx_launch.ACPI_ORDER:
             if not re.fullmatch(r"[0-9a-f]{96}", str(acpi.get(k, ""))):
                 raise BuildError(f"--profile {path}: tdx.acpi.{k} must be the blob's SHA-384, "
-                                 "96 lowercase hex (deployment/tdx/tdx-acpi-tables.sh)")
-        # 2026-10-06: the digests must be those of an image's launch, the
+                                 "96 lowercase hex (generated on the TDX host by its operator)")
+        # the digests must be those of an image's launch, the
         # enrolment credential's drive included, or the expected measurement
         # is one no launch of this image gives.
         problem = tdx_launch.image_launch_problem(prof)
@@ -2607,15 +2720,40 @@ def tdx_expected(prof: dict, fw: bytes, kernel: bytes, initrd_sha384_hex: str, c
     }
 
 
+def snp_cpu_problem(snp: dict) -> str | None:
+    """An SEV-SNP profile names its vCPUs' signature once: ``vcpu_type``,
+    QEMU's -cpu model, or ``vcpu_sig``, CPUID leaf 1
+    EAX as an integer, for a launcher that runs ``-cpu host`` (Nova's
+    host-passthrough): the save areas carry the host's own signature, which
+    no model name gives. None when it does."""
+    vt, sig = snp.get("vcpu_type"), snp.get("vcpu_sig")
+    if (vt is None) == (sig is None):
+        return "an SEV_SNP profile needs exactly one of snp.vcpu_type and snp.vcpu_sig"
+    if vt is not None and not (isinstance(vt, str) and vt):
+        return "snp.vcpu_type must be QEMU's -cpu model, a non-empty string"
+    if sig is not None and (not isinstance(sig, int) or isinstance(sig, bool) or not 0 < sig < 2 ** 32):
+        return "snp.vcpu_sig must be CPUID leaf 1 EAX, an integer from 1 to 2^32 - 1"
+    return None
+
+
+def snp_vcpu_option(snp: dict) -> str:
+    """sev-snp-measure's option for the profile's vCPU signature. Its twin
+    is the SDK's occam.image.snp_vcpu_option (the SDK runs sev-snp-measure
+    itself in `verify`): change both."""
+    if snp.get("vcpu_sig") is not None:
+        return f"--vcpu-sig={int(snp['vcpu_sig'])}"
+    return f"--vcpu-type={snp['vcpu_type']}"
+
+
 def snp_measure_cmd(prof: dict, ovmf, kernel, initrd, cmdline) -> list[str]:
     snp = prof["snp"]
     cmd = ["sev-snp-measure", "--mode", "snp", f"--vcpus={prof['vcpus']}",
-           f"--vcpu-type={snp['vcpu_type']}", f"--ovmf={ovmf}",
+           snp_vcpu_option(snp), f"--ovmf={ovmf}",
            f"--kernel={kernel}", f"--initrd={initrd}", f"--append={cmdline}",
            "--output-format=hex"]
     feats = snp.get("sev_features", 1)
     if feats != 1:
-        # The validated invocations (disk-bound-guest.sh) rely on the default 0x1.
+        # The validated launches rely on the default 0x1.
         # UNVERIFIED: the option name --guest-features in sev-snp-measure 0.0.13.
         cmd.insert(-1, f"--guest-features={hex(int(feats))}")
     return cmd
@@ -2652,8 +2790,8 @@ def boot_partition(fstab_text: str, parts: list[dict]) -> dict | None:
     LABEL= or UUID= against blkid's probe; None when /boot is not separate.
 
     Ubuntu 24.04's current cloud image has one (ext4, label BOOT, partition
-    16, measured on 2026-10-03): its kernels live there and only their modules
-    in the root, so the first build found modules and no vmlinuz."""
+    16): its kernels live there and only their modules
+    in the root, so a build reading the root alone finds modules and no vmlinuz."""
     for line in fstab_text.splitlines():
         f = line.split()
         if len(f) < 2 or f[0].startswith("#") or f[1] != "/boot":
@@ -2717,10 +2855,10 @@ def tree_inventory(root: Path):
 
 def apply_changes(stage: Path, *, image_id, tee, cp, region, tenant, ca_cert, agent, net="dhcp",
                   app_secrets=(), share_releaser=None, gpu=None, weights=None, customer=False,
-                  commitments=None, plain_volumes=(), okms=None) -> list[str]:
-    # weights (CI-W): {root_hash, fs_size, cpu_dev} of the volume its model
+                  commitments=None, plain_volumes=(), okms=None, target=None) -> list[str]:
+    # weights: {root_hash, fs_size, cpu_dev} of the volume its model
     # owner sealed, opened read-only against that pin; None for the empty
-    # volume of B300-11 (a GPU image without --weights-image) or no volume.
+    # volume of a GPU image without --weights-image, or no volume.
     step("Changes to the root")
     if weights is not None:
         # The owner's volume is opened in the running system with cryptsetup
@@ -2786,7 +2924,7 @@ def apply_changes(stage: Path, *, image_id, tee, cp, region, tenant, ca_cert, ag
     # cloud-init would run, as root and after switch_root, the user-data
     # and metadata the HOST serves (a NoCloud drive, 169.254.169.254): an SSH
     # key, a password, a runcmd, in a VM the measurement says is the
-    # customer's (Fable review, 2026-10-03). A confidential VM takes no
+    # customer's. A confidential VM takes no
     # configuration from its host; the customer's belongs in the QCOW2.
     ch.write("/etc/cloud/cloud-init.disabled",
              "Written by occam-image: a confidential VM takes no user-data or metadata from its host.\n",
@@ -2832,13 +2970,12 @@ def apply_changes(stage: Path, *, image_id, tee, cp, region, tenant, ca_cert, ag
              render_agent_env(image_id=image_id, tee=tee, cp=cp, region=region, tenant=tenant,
                               has_ca=ca_cert is not None, app_secrets=app_secrets, share_releaser=share_releaser,
                               gpu=gpu, weights=weights is not None, customer=customer,
-                              commitments=commitments, okms=okms),
+                              commitments=commitments, okms=okms, target=target),
              mode=0o640, uid=0, gid=gid, note="/etc/occam/agent.env written" + secrets_note)
     if gpu or weights is not None:
-        # B300-11: the agent's NVML nodes by a drop-in (AGENT_UNIT is not
+        # The agent's NVML nodes by a drop-in (AGENT_UNIT is not
         # edited), and the opener of the weights volume, started whenever the
-        # agent writes the weights key. In this order for a GPU image, as
-        # before CI-W.
+        # agent writes the weights key. In this order for a GPU image.
         if gpu:
             ch.write(GPU_DROPIN_PATH, render_gpu_dropin(gpu["count"]),
                      note=f"{GPU_DROPIN_PATH} written: the agent may open /dev/nvidiactl and "
@@ -2852,7 +2989,7 @@ def apply_changes(stage: Path, *, image_id, tee, cp, region, tenant, ca_cert, ag
             ch.write(WEIGHTS_SCRIPT_PATH, WEIGHTS_OPEN_SCRIPT, mode=0o755,
                      note=f"{WEIGHTS_SCRIPT_PATH} installed: opens the weights volume ({WEIGHTS_DEVICE})")
         else:
-            # CI-W: the owner's volume, opened read-only against the pin.
+            # The owner's volume, opened read-only against the pin.
             ch.write(WEIGHTS_SCRIPT_PATH, WEIGHTS_OWNER_OPEN_SCRIPT, mode=0o755,
                      note=f"{WEIGHTS_SCRIPT_PATH} installed: opens the model owner's weights volume "
                           f"({WEIGHTS_DEVICE}) read-only, LUKS2 then dm-verity, never formats it")
@@ -2866,7 +3003,7 @@ def apply_changes(stage: Path, *, image_id, tee, cp, region, tenant, ca_cert, ag
                  note=f"{WEIGHTS_PATH_UNIT_PATH} installed and enabled: started when the agent writes {WEIGHTS_KEY}")
         ch.symlink("/etc/systemd/system/multi-user.target.wants/occam-weights.path", WEIGHTS_PATH_UNIT_PATH)
         if gpu:
-            # B300-READY: the root helper that sets the GPUs' ready state on the
+            # The root helper that sets the GPUs' ready state on the
             # agent's request, its path unit enabled.
             ch.write(GPU_READY_SCRIPT_PATH, GPU_READY_SCRIPT, mode=0o755,
                      note=f"{GPU_READY_SCRIPT_PATH} installed: sets the GPUs' ready state on the agent's request")
@@ -2957,9 +3094,9 @@ def luks_root(runner, mounts, root_img: Path, key_file: Path, fs_path: Path, tre
                 "--key-file", str(key_file), str(root_img)], f"cryptsetup luksFormat {what}")
     # A per-run suffix: /dev/mapper is the host's, and a run killed before
     # its `finally` (SIGKILL, OOM) leaves its mapper open there; the next
-    # build of the same image must not collide with it (Fable review,
-    # 2026-10-03). Such a leftover is removed by hand: `dmsetup remove
-    # occam-build-<id>-<suffix>` and `losetup -d` (docs/architecture/image-builder.md).
+    # build of the same image must not collide with it.
+    # Such a leftover is removed by hand: `dmsetup remove
+    # occam-build-<id>-<suffix>` and `losetup -d`.
     mapper = f"occam-build-{image_id}-{secrets.token_hex(3)}"
     runner.run(["cryptsetup", "open", "--key-file", str(key_file), str(root_img), mapper],
                f"cryptsetup open {what}")
@@ -2979,6 +3116,123 @@ def luks_root(runner, mounts, root_img: Path, key_file: Path, fs_path: Path, tre
                "veritysetup verify through the container")
     mounts.pop_named(f"mapper {mapper}")
     log(f"  {what} {root_img.stat().st_size} bytes: header {LUKS_HEADER_BYTES}, F {fs_size}, T {tree_size}")
+
+
+# A Nova image's root disk (section 3b). Nova launches no disk image that starts with a LUKS header:
+# oslo.utils' format inspector refuses LUKS2 (Glance and Nova's image cache),
+# Nova's deep inspection refuses a LUKS1 image declared raw, and once that is
+# passed Nova's `qemu-img info` detects `luks` and refuses it as not the
+# declared format (nova/virt/images.py), all observed on a Nova compute host.
+# A raw disk image detected as GPT is admitted ("legacy whole disk"), and
+# qemu-img reads it as raw. So root.img is a GPT disk whose ONE partition
+# holds the LUKS2 container, built exactly as image-guest.sh's root.img is:
+# the partition starts at sector 2048 (1 MiB), covers the container exactly,
+# and 1 MiB follows it for the backup GPT. The disk and partition GUIDs come
+# from the image id (derive_identifiers), the type is Linux filesystem data.
+# The /init opens /dev/vda1 and refuses a disk with any other partition
+# (image-init.sh, root-device).
+NOVA_ROOT_CONTAINER = "root.luks"
+GPT_SECTOR = 512
+GPT_START_SECTOR = 2048
+GPT_START_BYTES = GPT_START_SECTOR * GPT_SECTOR
+GPT_TAIL_BYTES = MIB
+GPT_BACKUP_SECTORS = 33          # the backup header and its 128-entry array
+GPT_PART_TYPE = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"   # Linux filesystem data
+LUKS_MAGIC = b"LUKS\xba\xbe"
+
+
+def gpt_layout(container_bytes: int, ids: dict) -> dict:
+    """The GPT of a Nova root disk holding a container of ``container_bytes``
+    (a multiple of 1 MiB, as luks_root writes it)."""
+    if container_bytes <= 0 or container_bytes % MIB:
+        raise BuildError(f"the root container is {container_bytes} bytes, not a positive multiple of 1 MiB")
+    total = GPT_START_BYTES + container_bytes + GPT_TAIL_BYTES
+    return {"disk_bytes": total, "start": GPT_START_SECTOR, "size": container_bytes // GPT_SECTOR,
+            "last_lba": total // GPT_SECTOR - GPT_BACKUP_SECTORS - 1,
+            "type": GPT_PART_TYPE, "disk_guid": ids["gpt_disk_guid"].upper(),
+            "part_guid": ids["gpt_part_guid"].upper()}
+
+
+def sfdisk_script(layout: dict) -> str:
+    return (f"label: gpt\nlabel-id: {layout['disk_guid']}\nunit: sectors\n"
+            f"first-lba: {layout['start']}\nlast-lba: {layout['last_lba']}\n\n"
+            f"start={layout['start']}, size={layout['size']}, type={layout['type']}, uuid={layout['part_guid']}\n")
+
+
+def gpt_table_problem(sfdisk_json: str, layout: dict) -> str | None:
+    """None when `sfdisk --json` of the disk reads back exactly ``layout``:
+    a GPT, its disk GUID, one partition at its start, of its size, type and
+    GUID. Else what differs."""
+    try:
+        pt = json.loads(sfdisk_json)["partitiontable"]
+    except (ValueError, KeyError, TypeError):
+        return "sfdisk --json gave no partition table"
+    if not isinstance(pt, dict) or pt.get("label") != "gpt":
+        return f"the label is {pt.get('label') if isinstance(pt, dict) else pt!r}, not gpt"
+    if str(pt.get("id", "")).upper() != layout["disk_guid"]:
+        return f"the disk GUID is {pt.get('id')!r}, not {layout['disk_guid']}"
+    if pt.get("sectorsize", GPT_SECTOR) != GPT_SECTOR:
+        return f"the sector size is {pt.get('sectorsize')!r}, not {GPT_SECTOR}"
+    parts = pt.get("partitions")
+    if not isinstance(parts, list) or len(parts) != 1:
+        return f"{len(parts) if isinstance(parts, list) else 'no'} partitions, not exactly one"
+    p = parts[0]
+    for key, want in (("start", layout["start"]), ("size", layout["size"])):
+        if p.get(key) != want:
+            return f"the partition's {key} is {p.get(key)!r}, not {want}"
+    if str(p.get("type", "")).upper() != layout["type"]:
+        return f"the partition's type is {p.get('type')!r}, not {layout['type']}"
+    if str(p.get("uuid", "")).upper() != layout["part_guid"]:
+        return f"the partition's GUID is {p.get('uuid')!r}, not {layout['part_guid']}"
+    return None
+
+
+def copy_sparse(src: Path, dst: Path, offset: int, chunk: int = 4 * MIB) -> None:
+    """``src`` into ``dst`` at ``offset``, without writing its zero chunks
+    (dst is a sparse file of zeros there already), dst's size unchanged."""
+    with open(src, "rb") as fi, open(dst, "r+b") as fo:
+        pos = offset
+        while True:
+            buf = fi.read(chunk)
+            if not buf:
+                break
+            if buf.count(0) != len(buf):
+                fo.seek(pos)
+                fo.write(buf)
+            pos += len(buf)
+        fo.flush()
+        os.fsync(fo.fileno())
+
+
+def gpt_wrap(runner, container: Path, disk: Path, ids: dict) -> dict:
+    """``disk``: a GPT disk whose one partition is ``container``, read back
+    before it is declared done."""
+    step(f"GPT disk {disk.name}: one partition at sector {GPT_START_SECTOR} holding {container.name}")
+    with open(container, "rb") as f:
+        magic = f.read(len(LUKS_MAGIC))
+    if magic != LUKS_MAGIC:
+        raise BuildError(f"{container.name} does not start with a LUKS header")
+    layout = gpt_layout(container.stat().st_size, ids)
+    with open(disk, "wb") as f:
+        f.truncate(layout["disk_bytes"])
+    runner.run(["sfdisk", "--quiet", str(disk)], f"sfdisk {disk.name}",
+               input_bytes=sfdisk_script(layout).encode())
+    copy_sparse(container, disk, GPT_START_BYTES)
+    problem = gpt_table_problem(runner.run(["sfdisk", "--json", str(disk)], f"sfdisk --json {disk.name}"), layout)
+    if problem:
+        raise BuildError(f"{disk.name}'s partition table read back wrong: {problem}")
+    if disk.stat().st_size != layout["disk_bytes"]:
+        raise BuildError(f"{disk.name} is {disk.stat().st_size} bytes, not {layout['disk_bytes']}")
+    with open(disk, "rb") as f:
+        f.seek(GPT_SECTOR)
+        efi = f.read(8)
+        f.seek(GPT_START_BYTES)
+        head = f.read(len(LUKS_MAGIC))
+    if efi != b"EFI PART" or head != LUKS_MAGIC:
+        raise BuildError(f"{disk.name}: no GPT header at sector 1 or no LUKS header at its partition's start")
+    log(f"  {disk.name} {layout['disk_bytes']} bytes: GPT {layout['disk_guid']}, partition 1 at sector "
+        f"{layout['start']}, {layout['size']} sectors, {layout['part_guid']}")
+    return layout
 
 
 def carry(runner, initrd: Path, binary: str, target: str):
@@ -3002,8 +3256,8 @@ def carry(runner, initrd: Path, binary: str, target: str):
 APT_PACKAGE_ABSENT = ("Unable to locate package", "has no installation candidate",
                       "Can't find a source to download version", "No packages found")
 # apt's lines when the snapshot could not be reached or answered with a fault
-# (2026-11-11 on the reference SNP host: `Connection timed out` to snapshot.ubuntu.com,
-# which the build then reported as a package missing for the kernel).
+# (`Connection timed out` to snapshot.ubuntu.com, which would otherwise be
+# reported as a package missing for the kernel).
 APT_NETWORK_FAULT = ("Connection timed out", "Could not connect", "Failed to fetch",
                      "Temporary failure resolving", "Could not resolve", "Connection failed",
                      "Unable to connect", "502 ", "503 ", "504 ", "Connection reset")
@@ -3062,7 +3316,7 @@ def add_modules_extra(runner, stage: Path, kver: str, work: Path, missing: list[
     dl = work / "modules-extra"
     dl.mkdir()
     # --error-on=any: apt-get update exits 0 when every index fails to download
-    # (measured 2026-10-14, snapshot.ubuntu.com answering 502), and the download
+    # (snapshot.ubuntu.com answering 502), and the download
     # below then reported a package missing from a snapshot nobody had read.
     runner.run(["apt-get", "update", "-q", "--error-on=any"],
                "apt-get update against the pinned snapshot: an index was not fetched "
@@ -3189,6 +3443,16 @@ def build_initrd(runner, initrd: Path, out_path: Path, *, agent, init_src, node_
     log(f"  initrd.img {out_path.stat().st_size} bytes")
 
 
+def check_busybox_wget(runner) -> None:
+    """A Nova image's /init reads its credential with busybox's wget
+    (block credential-metadata of image-init.sh): its applet list must name
+    it, or BuildError."""
+    listing = runner.run([BUSYBOX, "--list"], "busybox --list")
+    if "wget" not in listing.split():
+        raise BuildError(f"{BUSYBOX} has no wget applet: a Nova image's /init reads its enrolment credential "
+                         "from the metadata service with it")
+
+
 def write_private(path: Path, data):
     if isinstance(data, str):
         data = data.encode()
@@ -3213,7 +3477,7 @@ def build(args, runner=None, okms=None) -> None:
     profile_bytes, prof = load_profile(Path(args.profile))
     tee = prof["tee"]
     gpu = gpu_of(prof)
-    # The key mode okms (2026-11-21), before the weights checks, so that a
+    # The key mode okms, before the weights checks, so that a
     # weights option in that mode gets that mode's sentence.
     okms_conf = check_okms_mode(
         args.key_mode, gpu,
@@ -3228,12 +3492,12 @@ def build(args, runner=None, okms=None) -> None:
         okms_client_cert=getattr(args, "okms_client_cert", None),
         okms_client_key=getattr(args, "okms_client_key", None),
         okms_ca_cert=getattr(args, "okms_ca_cert", None))
-    # The measured trust anchors (2026-11-21), read and checked now, before
+    # The measured trust anchors, read and checked now, before
     # any key is drawn: a CA file the builder cannot read stops the build.
     okms_ca = None
     if okms_conf is not None and okms_conf[0].startswith("https://"):
         okms_ca = okms_ca_line(args.okms_ca_cert)
-    # The weights volume (B300-11's empty one, or CI-W's owner's), checked
+    # The weights volume (the empty one, or its model owner's), checked
     # before anything is hashed or written.
     weights_kind = check_weights_args(gpu, tee, args.key_mode, getattr(args, "weights_size", None),
                                       getattr(args, "weights_image", None), getattr(args, "weights_root_hash", None),
@@ -3252,6 +3516,10 @@ def build(args, runner=None, okms=None) -> None:
     check_key_mode_releaser(args.key_mode, args.share_releaser)
     check_customer_mode(args.key_mode, gpu, weights_kind)
     check_plain_volumes(plain, tee, gpu, weights_kind)
+    target = check_target(getattr(args, "target", None) or "image-guest", tee=tee, net=net, gpu=gpu,
+                          weights_kind=weights_kind, plain_volumes=plain, overlay=args.overlay,
+                          snp=prof.get("snp"), nova_custom_cpu=bool(getattr(args, "nova_custom_cpu", False)))
+    nova_target = target if target == "nova" else None
     parse_app_secrets(args.secret, gpu=has_weights)   # its syntax, before anything is hashed
     if not args.ovmf:
         raise BuildError("--ovmf is required: the expected measurement covers the profile's firmware")
@@ -3295,13 +3563,13 @@ def build(args, runner=None, okms=None) -> None:
     app_commitments = {n: key_commitment(app_secret_name(image_id, n), v) for n, v in
                        parse_secret_values(getattr(args, "secret_value", None), app_secrets).items()}
 
-    # The keys, drawn before anything is written (S-KEYCOMMIT): their
+    # The keys, drawn before anything is written: their
     # commitments go into the measured agent.env (the weights key) and
     # node.env (root, data).
     k_root, k_data = secrets.token_bytes(64), secrets.token_bytes(64)
-    # A GPU image's weights key (B300-11), treated as K_data: its volume
+    # A GPU image's weights key, treated as K_data: its volume
     # is formatted by the cVM, at its first use, never here. The owner's
-    # volume (CI-W) comes with its own key, copied below.
+    # volume comes with its own key, copied below.
     k_weights = secrets.token_bytes(64) if weights_kind == "cvm" else None
     names = secret_names(image_id, gpu=True)
     agent_commitments = {app_secret_name(image_id, n): c for n, c in app_commitments.items()}
@@ -3315,12 +3583,12 @@ def build(args, runner=None, okms=None) -> None:
     uncommitted = [app_secret_name(image_id, n) for n, _, _ in app_secrets if n not in app_commitments]
     if has_weights and names["weights"] not in agent_commitments:
         uncommitted.append(names["weights"])
-    log("  commitments (S-KEYCOMMIT): " + ", ".join(sorted(list(disk_commitments) + list(agent_commitments))))
+    log("  commitments: " + ", ".join(sorted(list(disk_commitments) + list(agent_commitments))))
     if uncommitted:
         log(f"  WARNING no commitment for {', '.join(uncommitted)}: its value was not given at build time, so "
             "a host that carries the releaser's answers can substitute it (give --secret-value at build)")
 
-    # The key mode okms (2026-11-21): every value encrypted by the customer's
+    # The key mode okms: every value encrypted by the customer's
     # OKMS now, before the work directory and the root (agent.env, in the
     # root, carries the application secrets' blobs). A failed encrypt stops
     # the build with nothing written.
@@ -3358,7 +3626,7 @@ def build(args, runner=None, okms=None) -> None:
         st = os.statvfs(src_mnt)
         used = (st.f_blocks - st.f_bfree) * st.f_frsize
 
-        # tmpfs, as on the disk-bound node: mkfs -d walks the tree in readdir
+        # tmpfs: mkfs -d walks the tree in readdir
         # order, which on ext4 follows each directory's hash seed and on tmpfs
         # is fixed. It holds the staging tree and then F, at once.
         # UNVERIFIED: the size bound, and that the container's memory limit allows it.
@@ -3408,7 +3676,7 @@ def build(args, runner=None, okms=None) -> None:
                                             share_releaser=args.share_releaser, gpu=gpu, weights=owner,
                                             customer=args.key_mode == "customer",
                                             commitments=agent_commitments, plain_volumes=plain,
-                                            okms=okms_env)
+                                            okms=okms_env, target=nova_target)
 
         step("Kernel")
         boot = stage / "boot"
@@ -3419,7 +3687,7 @@ def build(args, runner=None, okms=None) -> None:
         kernel_sha = sha256_file(out / "vmlinuz")
         log(f"  {kver} {kernel_sha}")
         if gpu:
-            # B300-19: a GPU image whose root cannot drive its GPUs is refused
+            # A GPU image whose root cannot drive its GPUs is refused
             # here, before its keys exist.
             why = gpu_driver_problem(stage, kver)
             if why:
@@ -3454,11 +3722,11 @@ def build(args, runner=None, okms=None) -> None:
         elif args.key_mode == "customer":
             # The whole key, for the customer's releaser alone, in the text a
             # kept share has (base64url and a newline), so that the releaser
-            # serves it as it serves a share; nothing for oCCAM (2026-10-30).
+            # serves it as it serves a share; nothing for oCCAM.
             for name, k in disk_keys:
                 write_private(keys / f"{name}.kept", b64u(k) + "\n")
         elif args.key_mode == "okms":
-            # Each key's blob only, never the key (2026-11-21): <k>.okms for
+            # Each key's blob only, never the key: <k>.okms for
             # the disk keys, <NAME>.okms for each application secret.
             for name in ("root", "data"):
                 write_private(keys / f"{name}{OKMS_BLOB_SUFFIX}", okms_env["blobs"][names[name]] + "\n")
@@ -3478,7 +3746,15 @@ def build(args, runner=None, okms=None) -> None:
                 write_private(keys / name, Path(src).read_bytes())
         log(f"  {args.key_mode}: " + ", ".join(sorted(os.listdir(keys))))
 
-        luks_root(runner, mounts, out / "root.img", key_file, fs_path, tree_path, fs_size, root_hash, image_id)
+        if nova_target:
+            # Nova launches no disk image that starts with a LUKS header: the
+            # container goes into the one partition of a GPT disk (gpt_wrap).
+            luks_root(runner, mounts, out / NOVA_ROOT_CONTAINER, key_file, fs_path, tree_path, fs_size,
+                      root_hash, image_id, what=NOVA_ROOT_CONTAINER)
+            gpt_wrap(runner, out / NOVA_ROOT_CONTAINER, out / "root.img", ids)
+            (out / NOVA_ROOT_CONTAINER).unlink()
+        else:
+            luks_root(runner, mounts, out / "root.img", key_file, fs_path, tree_path, fs_size, root_hash, image_id)
         key_file.unlink()
         del k_root
         fs_path.unlink()
@@ -3507,7 +3783,11 @@ def build(args, runner=None, okms=None) -> None:
                                        overlay=args.overlay, net=net, claim_tries=args.claim_tries,
                                        cp=args.cp, region=args.region, tenant=args.tenant,
                                        has_ca=args.ca_cert is not None, share_releaser=args.share_releaser, gpu=gpu,
-                                       commitments=disk_commitments, okms=okms_env)
+                                       commitments=disk_commitments, okms=okms_env, target=nova_target)
+        if nova_target:
+            # The /init reads the credential with busybox's wget: refused
+            # here when this busybox has none, not at the cVM's first boot.
+            check_busybox_wget(runner)
         build_initrd(runner, initrd, out / "initrd.img", agent=args.agent, init_src=init_src,
                      node_env=node_env, ca_cert=args.ca_cert, modules_order=modules_order, net=net)
         initrd_sha = sha256_file(out / "initrd.img")
@@ -3540,7 +3820,8 @@ def build(args, runner=None, okms=None) -> None:
             cp=args.cp, share_releaser_url=args.share_releaser, gpu=gpu, weights_size=weights_size,
             weights_owner=owner,
             secret_commitments={**{names[k]: v for k, v in disk_commitments.items()}, **agent_commitments},
-            uncommitted_secrets=uncommitted, plain_volumes=plain, okms=okms_env))
+            uncommitted_secrets=uncommitted, plain_volumes=plain, okms=okms_env,
+            nova=nova_manifest(image_id=image_id, profile=prof, cmdline=cmdline) if nova_target else None))
     finally:
         mounts.close_all()
         if work.exists():
@@ -3556,13 +3837,14 @@ def build(args, runner=None, okms=None) -> None:
             os.chown(p, args.uid, gid)
     log(f"\nBuilt image {image_id} into {out}\n  root hash {root_hash}\n  cmdline   {cmdline}\n"
         f"  measurement {measurement}")
+    if nova_target:
+        log("  target nova: upload vmlinuz, initrd.img and root.img to Glance as the manifest's `nova` says "
+            "(data.img is not used: the flavor's ephemeral disk is /data)")
 
 
-# ====================================================================== weights pack (CI-W)
+# ====================================================================== weights pack
 # `occam-image weights pack`, the model owner's tool: run in this container
-# on the owner's machine (`build.py weights-pack`). Written 2026-10-22 on the
-# workstation; the pure parts are tested there (test_build_pure.py), the
-# whole pack in WSL as root against a small model (CHANGELOG, CI-W).
+# on the owner's machine (`build.py weights-pack`).
 #
 # What is reproducible: F (the filesystem of the model's files) and T (its
 # hash tree), so the verity root hash the image pins - two packs of one
@@ -3656,8 +3938,8 @@ def render_weights_debugfs_script(entries) -> str:
             raise BuildError(f"path {q!r} cannot be quoted for debugfs")
         parent, name = posixpath.split(q)
         # Into the parent first, for both: debugfs's mkdir reads "/x" as x in
-        # its current directory (e2fsprogs 1.47.0, measured in WSL on
-        # 2026-10-22: /tokenizer made under /shards).
+        # its current directory (e2fsprogs 1.47.0, measured:
+        # /tokenizer made under /shards).
         lines.append(f'cd "{parent}"')
         if e["kind"] == "dir":
             lines.append(f'mkdir "{name}"')
@@ -3805,7 +4087,7 @@ def weights_pack(args, runner=None) -> dict:
 
 def pack_parse_args(argv=None):
     ap = argparse.ArgumentParser(prog="build.py weights-pack",
-                                 description="occam-image weights pack (runs in the builder container, CI-W)")
+                                 description="occam-image weights pack (runs in the builder container)")
     ap.add_argument("--model-dir", required=True, help="the model's files (regular files and directories only)")
     ap.add_argument("--out", required=True, help="the volume to write, e.g. /out/weights.img; its record "
                                                  "(.json) and key (.key, or .held and .kept) beside it")
@@ -3845,12 +4127,12 @@ def parse_args(argv=None):
                     help="a GPU profile only, and required with one: the size of weights.img, the volume the "
                          "cVM formats at its first use and opens once its agent is released <image id>-weights")
     ap.add_argument("--weights-image", default=None,
-                    help="CI-W: the weights volume its model owner sealed (occam-image weights pack), with its "
+                    help="the weights volume its model owner sealed (occam-image weights pack), with its "
                          "record and key beside it; in place of --weights-size")
     ap.add_argument("--weights-root-hash", default=None,
-                    help="CI-W: the volume's verity root hash, pinned in the image's verified root")
+                    help="the volume's verity root hash, pinned in the image's verified root")
     ap.add_argument("--weights-cpu-dev", action="store_true",
-                    help="CI-W, development only: an owner's volume in a SEV-SNP CPU image (whole key), its key "
+                    help="development only: an owner's volume in a SEV-SNP CPU image (whole key), its key "
                          "released on a CPU result; refused on a GPU profile")
     ap.add_argument("--plain-volume", action="append", default=[], metavar="NAME=PATH:SIZE[:follow-symlinks]",
                     help="a dedicated disk mounted on PATH (under /srv, /mnt or /var/lib) that is NOT encrypted "
@@ -3858,6 +4140,12 @@ def parse_args(argv=None):
                          "link on it is followed unless the entry ends with :follow-symlinks; SEV-SNP only; "
                          f"repeatable, {PLAIN_MAX} at most")
     ap.add_argument("--overlay", default="data", choices=("data", "tmpfs"))
+    ap.add_argument("--target", default="image-guest", choices=TARGETS,
+                    help="image-guest (default): launched by image-guest.sh on an oCCAM host; nova: an OpenStack "
+                         "Nova direct kernel boot (SEV-SNP, DHCP), its credential from Nova's metadata service")
+    ap.add_argument("--nova-custom-cpu", action="store_true",
+                    help="--target nova with a profile naming snp.vcpu_type: the compute host runs Nova's "
+                         "cpu_mode = custom with that model (recorded in the manifest's nova.cpu)")
     ap.add_argument("--net", default="dhcp")
     ap.add_argument("--share-releaser", default=None)
     ap.add_argument("--secret", action="append", default=[], metavar="NAME=PATH",
@@ -3865,7 +4153,7 @@ def parse_args(argv=None):
                          "PATH under /run/occam/secrets/ (NAME?=PATH when it may be absent); repeatable")
     ap.add_argument("--secret-value", action="append", default=[], metavar="NAME=FILE",
                     help="the value of an application secret given with --secret, read only to measure its "
-                         "commitment (S-KEYCOMMIT); written nowhere; repeatable")
+                         "commitment; written nowhere; repeatable")
     ap.add_argument("--kernel-version", default=None)
     ap.add_argument("--ovmf", default=None,
                     help="the profile's firmware (its SHA-256 is checked), for the expected measurement")
@@ -3890,7 +4178,7 @@ def _terminate(signum, _frame):
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    # `weights-pack` (CI-W): the model owner's tool, in the same container.
+    # `weights-pack`: the model owner's tool, in the same container.
     pack = bool(argv) and argv[0] == "weights-pack"
     args = pack_parse_args(argv[1:]) if pack else parse_args(argv)
     started = time.monotonic()
@@ -3902,7 +4190,7 @@ def main(argv=None) -> int:
         return 1
     except OSError as e:
         # A leftover of a killed run, a full disk, a missing device: said in
-        # one line, not as a traceback (Fable review, 2026-10-03).
+        # one line, not as a traceback.
         log(f"\nFAILED: {e.__class__.__name__}: {e}")
         return 1
     log(f"done in {time.monotonic() - started:.0f} s")

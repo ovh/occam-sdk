@@ -9,18 +9,23 @@ description = "Python SDK for oCCAM - verify attestation results, sign what the 
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
-# A copy of the repository's LICENSE: PEP 639 takes paths inside the project
-# directory only, and a wheel without its licence text is not redistributable
-# as Apache-2.0 requires.
-license-files = ["LICENSE"]
+# The full Apache-2.0 text and the NOTICE: PEP 639 takes paths inside the
+# project directory only, and a wheel without its licence text is not
+# redistributable as Apache-2.0 requires.
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "OVHcloud" }]
+maintainers = [{ name = "OVHcloud" }]
 keywords = ["attestation", "sev-snp", "tdx", "confidential-computing", "eat", "jwt"]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "Operating System :: OS Independent",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
     "Topic :: Security :: Cryptography",
+    "Typing :: Typed",
 ]
 
 # One dependency: ES256 verification, the AMD certificate chain (RSA-PSS,
@@ -45,6 +50,9 @@ ci = []
 Homepage = "https://github.com/ovh/occam-sdk"
 Documentation = "https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/README.md"
 Changelog = "https://github.com/ovh/occam-sdk/blob/main/CHANGELOG.md"
+# The public repository, where the SDK is published and its issues are read.
+Source = "https://github.com/ovh/occam-sdk"
+Issues = "https://github.com/ovh/occam-sdk/issues"
 
 [project.scripts]
 # Build, verify and register a confidential VM image, and serve its keys.
@@ -69,6 +77,16 @@ occam-ci-proxy = "occam.ci_proxy:main"
 occam-dp-bundle = "occam.dp_bundle:main"
 # Fetch the release log from its published copy and verify it.
 occam-release-log = "occam.release_log:main"
+# Check a TEE server, and on request prepare its operating system (run on the
+# server, as root).
+occam-host = "occam.host:main"
+# The agent package the control plane serves: fetched, its signature checked
+# against the signing key's fingerprint, the agent binary written.
+occam-agent = "occam.agent_package:main"
+# Split a secret 2-of-2 on your machine, or recombine two shares.
+occam-secret = "occam.secret_cli:main"
+# The tenant signing key, created and read on your machine.
+occam-keys = "occam.keys_cli:main"
 
 [tool.setuptools.packages.find]
 include = ["occam*"]
@@ -76,11 +94,13 @@ include = ["occam*"]
 # Data only (no __init__.py), generated from the repository: the image
 # builder's Docker context, guest scripts and launch profiles; the Kubernetes
 # node and inference recipes' files, copied into the customer's QCOW2; the
-# NRI plugin's allowlist schema, applied before an allowlist is signed.
+# NRI plugin's allowlist schema, applied before an allowlist is signed; the
+# TEE host scripts occam-host runs; the test kit's offline vectors.
 [tool.setuptools.package-data]
-occam = ["_image_assets/*.txt", "_image_assets/*.sh", "_image_assets/builder/*",
+occam = ["py.typed", "_image_assets/*.txt", "_image_assets/*.sh", "_image_assets/builder/*",
          "_image_assets/profiles/*.json", "_k8s_node/*",
-         "_k8s_schema/*.json", "_inference_node/*"]
+         "_k8s_schema/*.json", "_inference_node/*", "_host/*",
+         "testing/vectors/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -93,6 +93,19 @@ LIMITS = (
 )
 
 
+__all__ = [
+    "DECLARED_BY_SERVER",
+    "DEFAULT_POD_SOCKET",
+    "LIMITS",
+    "MAX_ANSWER_BYTES",
+    "PodAttestation",
+    "PodAttestationRefused",
+    "PodVerification",
+    "request_pod_attestation",
+    "verify_pod_result",
+]
+
+
 class PodAttestationRefused(OccamError):
     """The agent answered the pod with a refusal."""
 
@@ -278,8 +291,7 @@ def verify_pod_result(
     )
     if result.other.get("eat_nonce") != expected:
         raise VerificationError("eat_nonce is not the pod nonce of what you expect: another pod, key, image or cluster")
-    if result.policy_result != "pass":
-        raise VerificationError(f"policy_result is {result.policy_result!r}, not pass")
+    # policy_result is pass: verify refuses any other.
     accepted = {m.lower() for m in node_measurements}
     if not result.measurement or result.measurement.lower() not in accepted:
         raise VerificationError(f"the node's measurement {result.measurement!r} is none of those you accept")

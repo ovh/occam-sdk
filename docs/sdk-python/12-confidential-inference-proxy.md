@@ -8,8 +8,7 @@ status: built
 # Confidential inference from an OpenAI client
 
 > **Status: built; the command not yet run against a real gateway.**
-> `occam-ci-proxy` is built and tested against a stub gateway (in
-> `occam-sdk` 1.0.0 and 1.1.0). Its Python classes
+> `occam-ci-proxy` is built and tested against a stub gateway. Its Python classes
 > (`occam.ci_proxy.ProxyPolicy` and `Proxy`) have been run once against a
 > real inference gateway on NVIDIA HGX B300 hardware: the gateway's key
 > accepted (an Intel TDX TD with eight GPUs, `UpToDate`), a question
@@ -23,7 +22,7 @@ status: built
 > (MLKEM768-X25519, a hybrid of ML-KEM-768 and X25519), HKDF-SHA256,
 > AES-256-GCM: a recording of your requests stays closed as long as either
 > half holds. There is no classical fallback: DHKEM(P-256) is not accepted
-> by the gateway or the proxy. A proxy from an early 1.0.0 build that still
+> by the gateway or the proxy. An earlier proxy that still
 > used DHKEM(P-256) does not talk to a current gateway: install the current
 > SDK. Built and tested, not yet run against a deployed gateway.
 
@@ -38,7 +37,7 @@ confidential VM without the operator, or anything on the way, reading them.
    every wheel of the SDK's floor has):
 
    ```
-   pip install 'occam_sdk-<version>-py3-none-any.whl[ci]'
+   pip install 'occam_sdk-<version>-py3-none-any.whl[ci]'     # the release's wheel; or '.[ci]' in a checkout
    ```
 
 2. Start the proxy on your own machine, with the values you pin (below):
@@ -191,7 +190,8 @@ verify widens nothing and is named in the proxy's log. Values pinned by
 value stay accepted beside them.
 
 The proxy reads statements, not the release log: copy the statements of the
-public log (https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/entries/, each a statement byte for byte;
+public log (`https://<storage-host>/release-log/entries/`, under the address the discovery
+document's `release_log` key gives, each a statement byte for byte;
 `occam-release-log fetch` verifies the copy first) into that directory. A
 statement only the log has is one shown to every reader; the proxy itself
 does not check that a statement is in the log.

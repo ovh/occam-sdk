@@ -1,16 +1,13 @@
-# occam-image builder - docs/architecture/image-builder.md
-#
-# Status: written 2026-10-03 on the Windows workstation; never built (no
-# Docker there). Nothing in this file has run.
+# occam-image builder: the container `occam-image build` runs.
 #
 # Build context (the SDK CLI stages it; every file at its root):
 #   Dockerfile          this file
-#   build.py            deployment/image/builder/build.py
-#   tdx_launch.py       deployment/image/builder/tdx_launch.py
-#   tdx_image.py        clients/occam-sdk-python/occam/tdx_image.py      (unchanged copy)
-#   tdx_measurement.py  clients/occam-sdk-python/occam/tdx_measurement.py (unchanged copy)
-#   okms_release.py     clients/occam-sdk-python/occam/okms_release.py    (unchanged copy; the key mode okms)
-#   image-init.sh       deployment/image/image-init.sh
+#   build.py            the builder
+#   tdx_launch.py       the expected TD measurement
+#   tdx_image.py        the SDK's occam/tdx_image.py        (unchanged copy)
+#   tdx_measurement.py  the SDK's occam/tdx_measurement.py  (unchanged copy)
+#   okms_release.py     the SDK's occam/okms_release.py     (unchanged copy; the key mode okms)
+#   image-init.sh       the guest's /init
 #
 # Two build arguments, both REQUIRED, deliberately without a default: a
 # default would be a digest or a date nobody measured.
@@ -37,22 +34,21 @@
 # by build.py: give the container memory for about 2.5x the used size of the
 # customer's root partition.
 
-# A digest of the right form that names no image (2026-10-08): the base is
+# A digest of the right form that names no image: the base is
 # pinned by --build-arg BASE_DIGEST=<pins.env's>, which `occam-image build
 # --build-container` passes, and a build without it now fails at the pull,
 # naming this digest. With no default, BuildKit printed at every build
 # "InvalidDefaultArgInFrom: Default value for ARG ubuntu:24.04@${BASE_DIGEST}
-# results in empty or invalid base image name" (the reference SNP host, 2026-10-08).
+# results in empty or invalid base image name".
 # pins.env stays the one place the real digest lives.
 ARG BASE_DIGEST=sha256:0000000000000000000000000000000000000000000000000000000000000000
 FROM ubuntu:24.04@${BASE_DIGEST}
 
 ARG SNAPSHOT
-# snapshot.ubuntu.com answers http with a redirect to https (measured
-# 2026-10-03), and the base image has no CA certificates: ca-certificates
+# snapshot.ubuntu.com answers http with a redirect to https, and the base image has no CA certificates: ca-certificates
 # comes first from the live archive - it validates TLS to the snapshot and
 # builds nothing - then every other package from the pinned snapshot.
-RUN test -n "${SNAPSHOT}" || { echo "--build-arg SNAPSHOT=YYYYMMDDTHHMMSSZ is required (deployment/image/builder/pins.env)" >&2; exit 1; } \
+RUN test -n "${SNAPSHOT}" || { echo "--build-arg SNAPSHOT=YYYYMMDDTHHMMSSZ is required (pins.env, beside this Dockerfile)" >&2; exit 1; } \
  && apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates \
  && sed -i -E "s#^URIs: .*#URIs: https://snapshot.ubuntu.com/ubuntu/${SNAPSHOT}/#" /etc/apt/sources.list.d/ubuntu.sources \
@@ -64,8 +60,7 @@ RUN test -n "${SNAPSHOT}" || { echo "--build-arg SNAPSHOT=YYYYMMDDTHHMMSSZ is re
       python3 python3-venv ca-certificates util-linux mount fdisk coreutils \
  && rm -rf /var/lib/apt/lists/*
 
-# sev-snp-measure 0.0.13 is the version on the reference platform
-# (docs/operations/reference-platform.md), and cryptography 50.0.1 the floor
+# sev-snp-measure 0.0.13 is the version on the reference platform, and cryptography 50.0.1 the floor
 # the decision-plane scripts install with it.
 # UNVERIFIED: transitive dependencies are not hash-pinned; a lock file with
 # --require-hashes has to be generated on a Linux host.

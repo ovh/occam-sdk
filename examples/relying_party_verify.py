@@ -48,7 +48,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from occam import (  # noqa: E402
-    VerificationError, VerifyOptions, check_revocation, discover, fetch_jwks, require_signed_policy, verify,
+    VerificationError, VerifyOptions, check_revocation, discover, fetch_jwks, require_signed_policy, verify_result,
 )
 from occam.measurement import measurement_arg  # noqa: E402
 from occam.verify import audience_from_discovery  # noqa: E402
@@ -94,7 +94,7 @@ def main() -> int:
              "  (held in OKMS: usable by whoever runs the control plane)"))
 
     try:
-        result = verify(token, fetch_jwks(issuer, allow_http=a.allow_http), VerifyOptions(
+        result = verify_result(token, fetch_jwks(issuer, allow_http=a.allow_http), VerifyOptions(
             issuer=issuer, audience=audience, expected_nonce=None if a.no_nonce else a.nonce))
         if result.policy_result != "pass":
             raise VerificationError(f"policy_result is {result.policy_result!r}")

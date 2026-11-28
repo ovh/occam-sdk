@@ -44,12 +44,18 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import _cli
 from . import enrolment_credential as cred
 from .client import OccamClient
 from .errors import OccamError
 from .tenant_signing import load_key_file
 
 _DURATION = re.compile(r"^(\d+)([smhd])$")
+
+
+__all__ = [
+    "main",
+]
 
 
 def parse_lifetime(text: str) -> int:
@@ -212,9 +218,9 @@ def build_parser() -> argparse.ArgumentParser:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--cp", required=True, help="the control plane, https://<domain>")
-    common.add_argument("--client-secret-file", help="a file holding your tenant's OAuth client secret, the one of --client-id "
-                             "(occam-automation is the operator's; else OCCAM_CLIENT_SECRET)")
-    common.add_argument("--client-id", default="occam-automation", help="the OAuth client (default: %(default)s)")
+    common.add_argument("--client-secret-file", help="a file holding your tenant's OAuth client secret, the one of "
+                             "--client-id (else OCCAM_CLIENT_SECRET)")
+    _cli.require_client_id(common)
     common.add_argument("--insecure", action="store_true", help="do not verify TLS (testing only)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -264,7 +270,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("policy", parents=[common], help="whether the tenant requires one, and its legacy count")
     p.add_argument("--tenant", required=True, help="the tenant's UUID")
     p.set_defaults(func=cmd_policy)
-    return ap
+    return _cli.finish(ap, "occam-credential", description="The tenant's enrolment credentials, drawn and "
+                       "signed on its own machine: issue, renew, re-sign, list, revoke, require.")
 
 
 def main(argv: list[str] | None = None) -> int:

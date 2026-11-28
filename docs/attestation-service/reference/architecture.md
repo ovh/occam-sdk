@@ -7,11 +7,16 @@ status: built
 
 # Architecture - how oCCAM works end to end
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 The reference for a customer architect and an auditor: every component,
 every workflow with its code and its evidence, every key, and every trust
-boundary. It is read against the code in `control-plane/`,
-`data-plane/occam-agent`, `clients/`, `deployment/`,
-`charts/occam` and `control-plane/database/occam_database.sql`. Every row
+boundary. It is read against the code of the service's repository: its
+control plane, its agent, its clients, its deployment scripts, its chart and
+its database schema. Every row
 says how far it is proven, with these markers:
 
 | Marker | Meaning |
@@ -196,7 +201,7 @@ guest's database password, OKMS client certificate, internal token and TLS
 leaves arrive on an **unmeasured** credentials disk, filtered by a measured
 allowlist. The signer mode, the service URLs, the issuer, the audience, the
 trusted proxies, the region, the TCB floor and the guests' network and
-gateway are measured (`deployment/snp/decision-plane-init.sh`); the guest's
+gateway are measured (`decision-plane-init.sh`); the guest's
 own address reaches it on the credentials disk, checked against the measured
 network.
 
@@ -259,18 +264,18 @@ enrolment, attestation, Relying Party verification, secret release,
 revocation - as interactive sequence diagrams, under **Enclaves →
 Architecture** (`/architecture`): step by step, with the keys each step uses, what each key is for,
 who holds it and what losing it costs. Its content is
-`dashboard/src/lib/architecture.ts`, whose test refuses an OKMS key name the
+`architecture.ts`, whose test refuses an OKMS key name the
 key inventory of §4 and `keys-and-trust.md` do not list.
 
 ### 3.1 Installing the control plane
 
 ```text
  control-plane server (as root, from /opt/occam)
-   ./deployment/2_DEPLOY_OCCAM.sh --deploy --region <region> --domain <domain> --tenant <NAME>
+   ./06-deploy.sh --deploy --region <region> --domain <domain> --tenant <NAME>
      OKMS endpoint https://<region>.okms.ovh.net  (--okms-endpoint / --okms-region to override)
-     credentials   deployment/okms/*.pem          values kept in deployment/.env
+     credentials   *.pem          values kept in .env
      build images -> docker save | k3s ctr images import
-     helm upgrade --install charts/occam  (single-node profile, decisionPlane.* from .env)
+     helm upgrade --install occam  (single-node profile, decisionPlane.* from .env)
      REGION_<r>_AGENT_SIGN created if absent; agent package signed
      database healthy -> schema replayed (occam_database.sql, convergence block)
      smoke check: /.well-known answers 2xx within two minutes, or the deploy fails
@@ -281,10 +286,10 @@ key inventory of §4 and `keys-and-trust.md` do not list.
 
 | # | Step | Code | Status |
 |---|---|---|---|
-| 1 | One command, parameters only: nothing exported and nothing sourced. A re-deploy is `--deploy` alone. The decision-plane routing is read from `deployment/.env` only, never from the caller's shell | `deployment/2_DEPLOY_OCCAM.sh` | ● fresh install and re-deploy: tenant created by the script, `occam-automation` bound to it |
-| 2 | The region is validated by `occam_shared::region::validate` (`eu-west-gra`, never `GRA`) and never defaulted | `2_DEPLOY_OCCAM.sh`, `shared/src/region.rs` | ● |
+| 1 | One command, parameters only: nothing exported and nothing sourced. A re-deploy is `--deploy` alone. The decision-plane routing is read from `.env` only, never from the caller's shell | `06-deploy.sh` | ● fresh install and re-deploy: tenant created by the script, `occam-automation` bound to it |
+| 2 | The region is validated by `occam_shared::region::validate` (`eu-west-gra`, never `GRA`) and never defaulted | `06-deploy.sh`, `shared/src/region.rs` | ● |
 | 3 | The verification at the end checks the key inventory, and records the tenant CA and whitelist MAC key as absent until the first enrolment and the first measurement create them | the deploy script | ● green on a fresh install |
-| 4 | The guests' addresses reach PostgreSQL through `OCCAM_DECISION_PLANE_GUEST_CIDR`, a comma-separated list of /32 addresses rendered as `decisionPlane.guestCidr` | `2_DEPLOY_OCCAM.sh`, `networkpolicy-decision-plane.yaml` | ● two addresses |
+| 4 | The guests' addresses reach PostgreSQL through `OCCAM_DECISION_PLANE_GUEST_CIDR`, a comma-separated list of /32 addresses rendered as `decisionPlane.guestCidr` | `06-deploy.sh`, `networkpolicy-decision-plane.yaml` | ● two addresses |
 
 ### 3.2 Tenant onboarding
 
@@ -304,11 +309,11 @@ key inventory of §4 and `keys-and-trust.md` do not list.
 
 | # | Step | Code | Status |
 |---|---|---|---|
-| 1 | An administrator (or `2_DEPLOY_OCCAM.sh --tenant`) creates the tenant. The region names its keys | `rest/tenants.rs` `create_tenant` | ● |
+| 1 | An administrator (or `06-deploy.sh --tenant`) creates the tenant. The region names its keys | `rest/tenants.rs` `create_tenant` | ● |
 | 2 | Four OKMS keys are created: `T_<region>_<tid8>_PKI`, `_ENC`, `_HMAC` and `_WLMAC`. A key that fails to create does not fail the request, and `POST /api/v1/tenants/{id}/provision-keys` retries it | `rest/tenants.rs`, `types.rs` `KeyRef` | ● |
 | 3 | At every api-gw start, the regional keys (`JWT_SIGN`, `PCK_ENC`, `RIM_ENC`, and the root through `resolve_pki_root`) and every tenant's regional `_ENC` key are created if missing | `api-gw/src/main.rs` | ● |
 | 4 | The tenant CA certificate is created lazily, at the first agent certificate, and signed by the regional root | `enrollment-svc/src/pki.rs` | ● |
-| 5 | The tenant generates its signing key on **its own machine** (`tools/sign-whitelist.py genkey`, or `occam.tenant_signing.generate_key`). Only the public point is ever sent (keeping it in a KMS of the tenant's is improvement I4) | `tools/sign-whitelist.py`, SDK | ● |
+| 5 | The tenant generates its signing key on **its own machine** (`sign-whitelist.py genkey`, or `occam.tenant_signing.generate_key`). Only the public point is ever sent (keeping it in a KMS of the tenant's is improvement I4) | `sign-whitelist.py`, SDK | ● |
 | 6 | Alternative path: auto-provisioning at enrolment, opt-in (`OCCAM_ALLOW_AUTO_PROVISION` plus an HMAC `bootstrap_token`). The token's signed payload is `{"exp":<unix>,"jti":"<unique>"}`: signature and `exp` checked, and each `jti` spent once (`bootstrap_tokens_spent`); a token without both is refused. Not bound to a `node_id` | `enrollment.rs` `verify_bootstrap_token` | ○ |
 
 ### 3.3 Registering what may run
@@ -332,13 +337,13 @@ Measurements are stored and compared at their full 48 bytes.
 
 | # | Step | Code | Status |
 |---|---|---|---|
-| 1 | **Measured direct boot.** The launch digest covers OVMF (built from `OvmfPkg/AmdSev` by `deployment/snp/build-amdsev-ovmf.sh`, RELEASE by default), the kernel, the initrd, the command line and one VMSA page per vCPU. The agent is placed inside the initrd (`deployment/snp/build-measured-initrd.sh`), so a changed agent is a changed measurement | `build-amdsev-ovmf.sh`, `build-measured-initrd.sh` | ● a one-byte change to the agent moved the digest and was refused at enrolment |
+| 1 | **Measured direct boot.** The launch digest covers OVMF (built from `OvmfPkg/AmdSev` by `build-amdsev-ovmf.sh`, RELEASE by default), the kernel, the initrd, the command line and one VMSA page per vCPU. The agent is placed inside the initrd (`build-measured-initrd.sh`), so a changed agent is a changed measurement | `build-amdsev-ovmf.sh`, `build-measured-initrd.sh` | ● a one-byte change to the agent moved the digest and was refused at enrolment |
 | 2 | `POST /api/v1/enclaves/mrenclaves/compute` computes the 48-byte digest **from the artefacts** (firmware as the body, hashes and parameters as the query), and stores it with `source = build` and a `source_ref` the service writes. It approves the value in the same call. `mrenclave` in the answer is 96 hex. With `?tee_type=TDX` it computes the TD measurement (MRTD, RTMR0-2) from the TDVF, the kernel Authenticode and initrd digests, the command line, the memory size and the ACPI digests; with `?root_hash=` it also checks the command line's `roothash=` token and records it | `rest/mrenclaves.rs`, `shared/src/snp_measurement.rs`, `shared/src/tdx_launch.rs` | ● SEV-SNP: all 48 bytes equal to the silicon's; ● TDX: a real TD's measurement reproduced and stored `source = build`, and an `occam-image` TD measurement with its root hash |
 | 3 | `POST /api/v1/enclaves/mrenclaves` takes a **caller-supplied** value, `source = observed` by default. A caller may also write `source = build` with a `source_ref` of its choosing, and the label is then the caller's assertion, not the service's computation | `rest/mrenclaves.rs` | ● |
 | 4 | **Gate 1: provenance, asserted by oCCAM.** Every write path stores `mac = HMAC-SHA256(k, "occam/whitelist-row/hmac-sha256/v3\0" ‖ tenant ‖ len ‖ mrenclave ‖ opt source ‖ opt source_ref ‖ opt root_hash)` (scheme 3; older rows under schemes 1 and 2 verify a 32-byte value only), where `k` is a 32-byte key wrapped under `T_<region>_<tid8>_WLMAC` (`whitelist_mac_keys`). enrollment-svc verifies it before admitting. A row with no MAC (`mac_scheme = 0`) is admitted with a warning unless `OCCAM_REQUIRE_AUTHENTICATED_WHITELIST` is set. This stops a database writer. It does **not** stop oCCAM, which holds the key | `shared/src/whitelist_integrity.rs`, `enrollment-svc/src/pg_stores.rs` | ● watched refusing and accepting |
 | 5 | **Gate 2: decision, asserted by the tenant.** ECDSA P-256 over `"occam/whitelist-set/ecdsa-p256/v2\0" ‖ tenant (16) ‖ epoch (i64 BE) ‖ count (u32 BE) ‖ (len ‖ digest)*` (sorted, deduplicated); a v1 signature is refused. The epoch strictly increases and is inside the signature. It is enforced per tenant when `tenants.require_signed_whitelist` is on, and every failure refuses | `whitelist_integrity.rs`, `rest/whitelist_signature.rs` | ● watched refusing oCCAM's own addition |
 | 6 | **Key continuity.** The first `PUT /whitelist/key` signs nothing: its trust is the authenticated admin channel. Every later key needs a signature by the **outgoing** key over `"occam/whitelist-keyrot/ecdsa-p256/v1\0" ‖ tenant ‖ key_epoch ‖ len ‖ old ‖ len ‖ new`. Each registration is a link of the INSERT-only chain `whitelist_keys`; every reader verifies the chain, and `tenants.whitelist_pubkey` must equal its end | `key_rotation_signing_input`, `occam_shared::whitelist_key_chain` | ● the rotation; ● the chain ending with the column's key; ○ a rewritten column refused (unit-tested) |
-| 7 | **Withdrawing a measurement.** `DELETE /api/v1/enclaves/mrenclaves/{hex}` acts on one tenant. Under gate 2 it breaks `signature_matches_current_set`, and every enrolment of the tenant is refused (`OCCAM_ERR_007`) until the tenant signs the new set. The effect is always a refusal, never an admission. The dashboard's Measurements page names the policies and live enclaves using a measurement. For a gate-2 tenant its Withdraw button is disabled - the dashboard cannot re-sign, the tenant key is not on the server - and it gives the command to run where the key is, `python clients/occam-sdk-python/examples/withdraw_measurement.py --cp https://<domain> --client-id <your client id> --client-secret-file client_secret --key tenant.pem --key-password-file tenant.pass --policies policies.json --measurement <hex>`, which removes the value from the tenant's policies, re-signs the policy set, withdraws it and re-signs the whitelist; for any other tenant it asks for an explicit acknowledgement. The `DELETE` route itself is unchanged. The enclave half of that listing is `enclaves_using` on `GET /api/v1/enclaves/mrenclaves`. An admin `DELETE` without `?tenant_id=` is refused with 400, and the removal is audited, with `audited` in the response | `rest/mrenclaves.rs`, `dashboard/src/lib/measurementUsage.ts` | ● the refusal after a withdrawal; `enclaves_using` and the 400 observed on the live service, a removal answering `audited: true` with gate 2 unchanged; dashboard tested |
+| 7 | **Withdrawing a measurement.** `DELETE /api/v1/enclaves/mrenclaves/{hex}` acts on one tenant. Under gate 2 it breaks `signature_matches_current_set`, and every enrolment of the tenant is refused (`OCCAM_ERR_007`) until the tenant signs the new set. The effect is always a refusal, never an admission. The dashboard's Measurements page names the policies and live enclaves using a measurement. For a gate-2 tenant its Withdraw button is disabled - the dashboard cannot re-sign, the tenant key is not on the server - and it gives the command to run where the key is, `python examples/withdraw_measurement.py --cp https://<domain> --client-id <your client id> --client-secret-file client_secret --key tenant.pem --key-password-file tenant.pass --policies policies.json --measurement <hex>`, which removes the value from the tenant's policies, re-signs the policy set, withdraws it and re-signs the whitelist; for any other tenant it asks for an explicit acknowledgement. The `DELETE` route itself is unchanged. The enclave half of that listing is `enclaves_using` on `GET /api/v1/enclaves/mrenclaves`. An admin `DELETE` without `?tenant_id=` is refused with 400, and the removal is audited, with `audited` in the response | `rest/mrenclaves.rs`, `measurementUsage.ts` | ● the refusal after a withdrawal; `enclaves_using` and the 400 observed on the live service, a removal answering `audited: true` with gate 2 unchanged; dashboard tested |
 
 ### 3.4 Signed policy sets
 
@@ -362,7 +367,7 @@ Measurements are stored and compared at their full 48 bytes.
 | # | Step | Code | Status |
 |---|---|---|---|
 | 1 | The tenant keeps its own definition of every policy, identified by **name** (unique per tenant), never by the UUID the service assigns | `shared/src/policy_set.rs` | ● |
-| 2 | Signing input: `"occam/policy-set/ecdsa-p256/v2\0" ‖ tenant (16) ‖ epoch (i64 BE) ‖ count (u32 BE) ‖ policy…`, sorted by name, each measurement written `len ‖ digest`. Each policy is length-prefixed binary: TEE types, MRENCLAVE and MRSIGNER lists, `min_isvsvn`, `tcb_policy`, `require_split_secret`, `attestation_ttl_secs`, `cert_ttl_secs` and the GPU block. It is signed with the **same key as gate 2** (decision D1), kept apart by the domain tag | `policy_set.rs`, `tools/sign-whitelist.py sign-policies` (independent) | ● |
+| 2 | Signing input: `"occam/policy-set/ecdsa-p256/v2\0" ‖ tenant (16) ‖ epoch (i64 BE) ‖ count (u32 BE) ‖ policy…`, sorted by name, each measurement written `len ‖ digest`. Each policy is length-prefixed binary: TEE types, MRENCLAVE and MRSIGNER lists, `min_isvsvn`, `tcb_policy`, `require_split_secret`, `attestation_ttl_secs`, `cert_ttl_secs` and the GPU block. It is signed with the **same key as gate 2** (decision D1), kept apart by the domain tag | `policy_set.rs`, `sign-whitelist.py sign-policies` (independent) | ● |
 | 3 | The per-policy digest is `SHA-256("occam/policy/sha256/v2\0" ‖ policy)`. The tool prints it at signing time, and `GET /api/v1/policies/signature` computes it over the stored rows | `policy_digest` | ● agreed on both sides |
 | 4 | **The switch is the key.** From `PUT /api/v1/whitelist/key` on, the tenant is decided only by a signed set, and every attestation is refused until a signature exists at the epoch in force. The SDK's `occam.enable_signed_policies` therefore does everything that can fail first, then registers the key and submits the signature one straight after the other | `rest/policy_signature.rs`, SDK | ● |
 | 5 | **Selection by measurement.** The governing policy is the one whose MRENCLAVE list holds the quote's measurement (all 48 bytes, compared exactly - observed, an enclave `verified` under a signed policy). None means refused (`Uncovered`). More than one means refused (`Ambiguous`). A policy with an empty MRENCLAVE list governs nothing, and `enclaves.policy_id` decides nothing for such a tenant. The enclave views name the deciding policy as `evaluated_policy_id` and `evaluated_policy_name`, "selected by measurement" in the dashboard | `policy_set::select`, `rest/enclaves.rs` | ● selection; ○ `evaluated_policy_*`, deployed |
@@ -402,7 +407,7 @@ Measurements are stored and compared at their full 48 bytes.
 
 | # | Step | Code | Status |
 |---|---|---|---|
-| 1 | The agent generates an identity key and an encryption key, both P-256, in memory only | `data-plane/occam-agent/src/bootstrap/` | ● |
+| 1 | The agent generates an identity key and an encryption key, both P-256, in memory only | `bootstrap/` | ● |
 | 2 | Binding v2: `SHA256("occam/enrolment/v2\0" ‖ nonce ‖ u32_be(len csr) ‖ csr ‖ encryption_pubkey)`, padded with 32 zero bytes into a 64-byte block whose SHA-256 is what `REPORT_DATA` begins with. **One function** serves both ends. The older v1 binding (`SHA256(csr ‖ encryption_pubkey)`) is refused | `occam_shared::enrolment_binding` (`enrolment_user_data_v2`) | ● |
 | 2b | **Enrolment nonce.** Before its quote the agent calls `POST /v1/enroll/nonce` (public, rate-limited, no body), proxied to enrollment-svc `POST /enroll/nonce`: `200 {"nonce": [32 ints], "expires_in": 300}`. Stateless: `issued_at (u64 BE) ‖ random (8) ‖ tag (16)`, `tag = HMAC-SHA256(key, "occam/enrolment-nonce/v1\0" ‖ issued_at ‖ random)[..16]`, `key = SHA256("occam/enrolment-nonce-key/v1\0" ‖ secret)`, the secret enrollment-svc's own `OCCAM_ENROLMENT_NONCE_SECRET`. Issuing writes nothing. A new nonce for every enrolment and renewal | `occam_shared::enrolment_nonce`, `rest/enrollment_proxy.rs`, agent `bootstrap/enrollment.rs` | ● |
 | 3 | The report comes from configfs-tsm (`/sys/kernel/config/tsm/report`, provider `sev_guest`, or `tdx_guest` in a TD). The `SNP_GET_REPORT` ioctl is not implemented | `shared/src/tsm_report.rs` | ● SNP report v4 and v5 (EPYC hosts); ● TDX quote v4 (Xeon host) |
@@ -493,7 +498,7 @@ measurement added and removed (`audited: true`, gate 2 unchanged), and a
 certificate revoked through `DELETE /api/v1/pki/certs/{id}`, audited, the
 result published `revoked` and the `revocation` event received on the
 tenant-scoped stream through the ingress.
-`clients/occam-verify` (Rust) independently reimplements step 3 and secret
+`occam-verify` (Rust) independently reimplements step 3 and secret
 unwrapping, but performs none of step 2a. The share releaser
 (`occam.share_releaser`) performs 2a (through the SDK), 3, 4 and a
 measurement pin, but not 6.
@@ -552,9 +557,9 @@ gives a single undifferentiated 403, and a 503 when a store cannot answer:
 | 1 | The response is **ECIES P-256** to the key the enrolment quote committed to: an ephemeral key, ECDH, HKDF-SHA256 with `info = "occam/secret-wrap/v1" ‖ recipient ‖ ephemeral`, and AES-256-GCM with the same bytes as AAD. With no registered key the response is a cleartext `value_b64`, which the agent refuses | `occam_shared::secret_wrap`, `build_release_response`, agent `secrets.rs` | ● |
 | 2 | The recipient key is read from `enclaves.encryption_pubkey` at release time; the enrolment quote bound it. A result naming another key in `enclave_encryption_key` is refused (403), with the same rule `/v1/attest` applies (`committed_key_agrees`) | `protect_for_enclave`, `result_key_is_registered` | ● the wrap; ○ the comparison |
 | 3 | `policies.require_split_secret` refuses a whole secret at `PUT`, before any KMS call (`OCCAM_ERR_014`). It defaults to **true** for a policy created without the field, through one function (`occam_shared::default_require_split_secret`) that api-gw, policy-engine's `PolicySpec`, the column default, the dashboard's editor and the SDK's `DEFAULT_REQUIRE_SPLIT_SECRET` all follow. A `PUT` without the field keeps the stored value | `rest/secrets.rs` `store_secret`, `types.rs` | ● refusal of a whole secret on the fresh install |
-| 4 | 2-of-2 XOR (`occam_shared::secret_split`). `tools/split-secret.py` and `occam.secret_split` are the customer half, run on a machine oCCAM does not run on | `secret_split.rs`, `tools/split-secret.py` | ● |
+| 4 | 2-of-2 XOR (`occam_shared::secret_split`). `split-secret.py` and `occam.secret_split` are the customer half, run on a machine oCCAM does not run on | `secret_split.rs`, `split-secret.py` | ● |
 | 5 | The release handler verifies under the key its `kid` names, so a claim works whichever guest the Service picks | `rest/secrets.rs` `verify_attestation` | ● the SDK kit's release with two guests |
-| 6 | Share releaser (`occam-share-releaser`, or `occam-image releaser OUT` for an image), `--signer-evidence URL --decision-plane-measurement HEX96` (repeatable; one value covers every guest, since they share one measurement): it accepts only results signed by a key that a measured decision plane proves it holds. `--policy-signer` and `--min-set-epoch` add the tenant's pins. A new `kid` triggers a fresh evidence check, by `?kid=<kid>` first, then the plain URL. It keeps up to 8 verified keys, and fetches for the same kid at most every 30 s. **Every token must carry a nonce from the releaser's own `GET /nonce`**: 32 bytes, single use, 300 s, held in process memory, and spent once the signature, claims and policy checks pass | `occam/share_releaser.py` (`tools/share-releaser.py` is a shim to it) | ● disk-bound nodes through it; ● an `occam-image` split VM served by `occam-image releaser`, on SEV-SNP and on TDX |
+| 6 | Share releaser (`occam-share-releaser`, or `occam-image releaser OUT` for an image), `--signer-evidence URL --decision-plane-measurement HEX96` (repeatable; one value covers every guest, since they share one measurement): it accepts only results signed by a key that a measured decision plane proves it holds. `--policy-signer` and `--min-set-epoch` add the tenant's pins. A new `kid` triggers a fresh evidence check, by `?kid=<kid>` first, then the plain URL. It keeps up to 8 verified keys, and fetches for the same kid at most every 30 s. **Every token must carry a nonce from the releaser's own `GET /nonce`**: 32 bytes, single use, 300 s, held in process memory, and spent once the signature, claims and policy checks pass | `occam/share_releaser.py` (`share-releaser.py` is a shim to it) | ● disk-bound nodes through it; ● an `occam-image` split VM served by `occam-image releaser`, on SEV-SNP and on TDX |
 | 7 | Its answer in `--signer-evidence` mode is only `{"wrapped": {v, epk, nonce, ct}}`: ECIES with `occam.secret_wrap` (the SDK's independent half of `occam_shared::secret_wrap`) to the result's `enclave_encryption_key`, and only when the request's `recipient_pubkey_b64` equals it. A result naming no key is refused. The agent's Rust unwrap opens what the Python half wraps | `occam/share_releaser.py`, `occam/secret_wrap.py`, agent `secrets.rs` | ● `/data` unlocked on shares wrapped this way. A bearer asking for its own key is refused in the offline tests, and that refusal has not been shown separately against a live guest |
 | 8 | The releaser refuses at start the removed `--jwks` mode (which trusted every key the operator serves and answered in the clear), with the reason. The agent itself refuses a share answered in the clear (`share_b64`) | same, agent `secrets.rs` | ○ refusal, in the offline tests |
 | 9 | Release rule 8 for a signing tenant | `signed_policy_allows` | ● accepting path (a tenant with a key obtained its disk share); refusal not run (I5) |
@@ -608,7 +613,7 @@ operator's own host bridge; the share still travels wrapped to the enclave.
 | 7 | **Retention.** `agent_certificates` rows 90 days past expiry, or past the revocation of an already expired certificate, are deleted hourly, audited per tenant first (`pki.certificates_purged`); the revocation of a still-valid certificate is never deleted | `enrollment-svc/src/retention.rs` | ○ |
 | 8 | Secret release checks `revocation_list`, failing closed (3.8 condition 5). The reference share releaser does not check revocation | `rest/secrets.rs`, `occam/share_releaser.py` | ● the release check; the releaser: see [Not yet available](#not-yet-available) |
 | 9 | A renewal revokes the certificate it supersedes (3.5 step 9). There is no CRL and no OCSP | - | ● the renewal |
-| 10 | **The streams.** `GET /api/v1/revocations/stream` (bearer) and `GET /v1/events/revocations` (agent certificate). Frames are `event: revocation`, `id: <revoked_at in µs>`, `data: {enclave_id, reason, revoked_at}`, plus `: connected`, `retry:5000` and `: keep-alive` after 15 s of silence, with `X-Accel-Buffering: no`. The in-process broadcast is combined with `revocation_list WHERE jti IS NULL`, re-read every 10 s, so another replica's revocations arrive within 10 s. `Last-Event-ID` resumes at most 1 h back, delivering at least once. A bearer subscriber sees its tenant - an administrator's token without a `tenant_id` claim is the system tenant's and does not hear another tenant's revocations, whose cross-tenant view is `GET /api/v1/revocations?tenant_id=` - and an agent **only its own enclave**. The agent's watcher parses incrementally, and the dashboard reads with `fetch` and the bearer token | `rest/revocations.rs`, agent `revocation_watcher.rs`, `dashboard/src/hooks/useRevocationStream.ts` | ● an event received through the ingress on the bearer stream opened with the tenant's OAuth client, and at a live agent, which logged `REVOCATION RECEIVED` 1.5 s after the revocation, shut down and re-enrolled; ○ the dashboard not watched |
+| 10 | **The streams.** `GET /api/v1/revocations/stream` (bearer) and `GET /v1/events/revocations` (agent certificate). Frames are `event: revocation`, `id: <revoked_at in µs>`, `data: {enclave_id, reason, revoked_at}`, plus `: connected`, `retry:5000` and `: keep-alive` after 15 s of silence, with `X-Accel-Buffering: no`. The in-process broadcast is combined with `revocation_list WHERE jti IS NULL`, re-read every 10 s, so another replica's revocations arrive within 10 s. `Last-Event-ID` resumes at most 1 h back, delivering at least once. A bearer subscriber sees its tenant - an administrator's token without a `tenant_id` claim is the system tenant's and does not hear another tenant's revocations, whose cross-tenant view is `GET /api/v1/revocations?tenant_id=` - and an agent **only its own enclave**. The agent's watcher parses incrementally, and the dashboard reads with `fetch` and the bearer token | `rest/revocations.rs`, agent `revocation_watcher.rs`, `useRevocationStream.ts` | ● an event received through the ingress on the bearer stream opened with the tenant's OAuth client, and at a live agent, which logged `REVOCATION RECEIVED` 1.5 s after the revocation, shut down and re-enrolled; ○ the dashboard not watched |
 
 ### 3.10 The disk-bound node (option C with the 2-of-2 guard of B)
 
@@ -641,21 +646,21 @@ the key split between oCCAM and the customer's releaser.
 
 | # | Step | Code | Status |
 |---|---|---|---|
-| 1 | The root is an ext4 image with a dm-verity hash tree. Its root hash is the `roothash=` token of the **measured** command line, so the launch measurement covers every byte of the root without holding it in memory, and `POST /enclaves/mrenclaves/compute?root_hash=` can check the token and record the root hash for a policy with `require_measured_root` | `deployment/snp/build-disk-bound-guest.sh` | ● the full disk-bound check passed under `require_measured_root` |
+| 1 | The root is an ext4 image with a dm-verity hash tree. Its root hash is the `roothash=` token of the **measured** command line, so the launch measurement covers every byte of the root without holding it in memory, and `POST /enclaves/mrenclaves/compute?root_hash=` can check the token and record the root hash for a policy with `require_measured_root` | `build-disk-bound-guest.sh` | ● the full disk-bound check passed under `require_measured_root` |
 | 2 | The node's default address is `192.168.100.20/24`. `--guest-cidr` refuses `.1` to `.12` (the bridge and the addresses reserved for other guests, the decision-plane guests among them). The address is in the measured initramfs | same | ● |
 | 3 | The build fixes UUIDs, hash seed, salt, mtimes, cpio order and gzip flags, zeroes every inode and superblock time with one `debugfs` pass after `mkfs.ext4 -d`, stages on `/dev/shm`, and requires `cpio --reproducible` | same | ● two builds gave the same root image, verity root hash, initramfs and measurement, and a changed node id changed all four. That was one machine, on an earlier agent. No second builder has tried |
-| 4 | The node's measurement is recomputed from the artefacts (`disk-bound-guest.sh --measure`, `sev-snp-measure`) and registered through `POST /api/v1/enclaves/mrenclaves/compute`. The **service** computes the launch digest, records it with `source = build`, and the tool refuses to continue unless it equals `sev-snp-measure`'s: two implementations sharing no code | `tools/provision-disk-bound-node.py` | ● |
+| 4 | The node's measurement is recomputed from the artefacts (`disk-bound-guest.sh --measure`, `sev-snp-measure`) and registered through `POST /api/v1/enclaves/mrenclaves/compute`. The **service** computes the launch digest, records it with `source = build`, and the tool refuses to continue unless it equals `sev-snp-measure`'s: two implementations sharing no code | `provision-disk-bound-node.py` | ● |
 | 5 | A policy covering the node is added to the tenant's own definition (`--policy-file`), and the whole set is re-signed at the next epoch. The disk key (32 random bytes) is split with `occam.secret_split`, `held` is stored as a share bound to that policy, and `kept` is written for the releaser. Every call goes through the Python SDK, with the tenant's OAuth client (`--client-secret-file`, `--client-id`) and an encrypted key (`--key`, with `--key-password-file` or `--key-password-env`), or the administrator route | same | ● through the SDK tool and a tenant OAuth client on a fresh install (caveat: run with the tenant key on the SNP host; a tenant key kept off that host has not been tried) |
-| 6 | `/init` reads the root hash from the one `roothash=` token of `/proc/cmdline` (halting on none, two, or a value that is not 64 lowercase hex), and verifies the **whole** root against it before asking for any key, then opens and mounts it read-only. Any failure powers the guest off: there is no console to type a passphrase at | `deployment/snp/disk-bound-init.sh` | ● |
+| 6 | `/init` reads the root hash from the one `roothash=` token of `/proc/cmdline` (halting on none, two, or a value that is not 64 lowercase hex), and verifies the **whole** root against it before asking for any key, then opens and mounts it read-only. Any failure powers the guest off: there is no console to type a passphrase at | `disk-bound-init.sh` | ● |
 | 7 | `occam-agent --claim-once` enrols, attests, claims the configured secrets, writes them under `/run/occam/secrets`, clears the identity and exits (0 released, 75 retry, 78 misconfigured, 77 under a retired policy, 79 on a refused enrolment credential or a revoked node, `OCCAM_ERR_010`; 77 and 79 are final: the init retries only 75) | `occam-agent/src/main.rs` | ● |
-| 8 | The releaser is started by `disk-bound-releaser.sh start` in `--signer-evidence` mode, with a `--decision-plane-measurement` for the decision-plane guests' measurement | `deployment/snp/disk-bound-releaser.sh` | ● |
+| 8 | The releaser is started by `disk-bound-releaser.sh start` in `--signer-evidence` mode, with a `--decision-plane-measurement` for the decision-plane guests' measurement | `disk-bound-releaser.sh` | ● |
 | 9 | The first boot formats `/data` inside the guest (`luksFormat --type luks2 --integrity hmac-sha256`, then `mke2fs`), so the whole key never exists on the host. Later boots open it | `disk-bound-init.sh` | ● |
-| 10 | After `switch_root`, `/sbin/init` starts the agent as a daemon and a witness that appends one line per boot to `/data`. A dead agent is restarted, and enrols again, up to 5 times (an hour alive clears the count); the node powers off at the 6th exit - a revoked node, refused at enrolment, still goes down | `deployment/snp/disk-bound-root-init.sh` (block `agent-supervisor`) | ● the witness's boot records; ● a dead agent restarted and enrolled again without the node rebooting; ○ the power-off at the sixth exit, not exercised |
-| 11 | **Rotation, opening.** `provision-disk-bound-node.py --rotate-key` splits a next key 2-of-2: oCCAM's share as `disk-data-next` (same policy, `is_share`), the customer's as `disk-data-next.kept`. The releaser serves both while the next key exists. The next key's held share stays (0600) on the tenant's machine until finalisation | `tools/provision-disk-bound-node.py`, `deployment/snp/disk-bound-releaser.sh` | ● |
-| 12 | The node's measured `OCCAM_SECRETS` names `disk-data-next?=…` as **optional**, so a rotation changes no measurement. On the boot that obtains it, `/init` opens `/data` with the current key, adds the next key, proves it opens, removes the current key and proves it no longer opens. If any step fails, the node powers off with the current key still in place | `occam-agent/src/config.rs` (`parse_secrets`), `deployment/snp/disk-bound-init.sh` | ● |
+| 10 | After `switch_root`, `/sbin/init` starts the agent as a daemon and a witness that appends one line per boot to `/data`. A dead agent is restarted, and enrols again, up to 5 times (an hour alive clears the count); the node powers off at the 6th exit - a revoked node, refused at enrolment, still goes down | `disk-bound-root-init.sh` (block `agent-supervisor`) | ● the witness's boot records; ● a dead agent restarted and enrolled again without the node rebooting; ○ the power-off at the sixth exit, not exercised |
+| 11 | **Rotation, opening.** `provision-disk-bound-node.py --rotate-key` splits a next key 2-of-2: oCCAM's share as `disk-data-next` (same policy, `is_share`), the customer's as `disk-data-next.kept`. The releaser serves both while the next key exists. The next key's held share stays (0600) on the tenant's machine until finalisation | `provision-disk-bound-node.py`, `disk-bound-releaser.sh` | ● |
+| 12 | The node's measured `OCCAM_SECRETS` names `disk-data-next?=…` as **optional**, so a rotation changes no measurement. On the boot that obtains it, `/init` opens `/data` with the current key, adds the next key, proves it opens, removes the current key and proves it no longer opens. If any step fails, the node powers off with the current key still in place | `occam-agent/src/config.rs` (`parse_secrets`), `disk-bound-init.sh` | ● |
 | 13 | **Rotation, closing.** `--finalize-rotation` stores the next held share as `disk-data`, renames the next kept share over the current one, shreds the old shares and deletes `disk-data-next`. The next boot opens `/data` with the new key alone | same | ● |
 
-`deployment/snp/disk-bound-check.sh` runs the whole finish line against a
+`disk-bound-check.sh` runs the whole finish line against a
 running node. It passed every check on AMD EPYC (Turin) hardware through the
 decision-plane guests, with a node on RELEASE firmware, provisioned through
 the SDK tool with a tenant OAuth client, and released by a
@@ -719,7 +724,7 @@ and a new root, re-issues every live tenant CA under it with its key,
 epoch and subject unchanged, and keeps the old root trusted until its last
 certificate expires or `POST /api/v1/pki/root/retire`; `GET
 /api/v1/pki/root` publishes every root still trusted, and
-`2_DEPLOY_OCCAM.sh --agent-ca` writes them into the ingress after each step
+`06-deploy.sh --agent-ca` writes them into the ingress after each step
 (`enrollment-svc/src/pki.rs`, `occam_shared::root_rotation`). A planned
 rotation was observed (epoch 1 to 2, every tenant CA re-issued); agents
 renewing under the new root and a retirement are not observed yet. The older move away from the legacy name, below,
@@ -732,7 +737,7 @@ runs at start-up:
    2. re-resolve; STOP unless the resolver now names that key
    3. mark the live root and EVERY tenant CA of the region superseded_at
    4. clear the in-process cache; the next issuance rebuilds root + tenant CA
- 2_DEPLOY_OCCAM.sh writes the new root into the agent Ingress auth-tls-secret
+ 06-deploy.sh writes the new root into the agent Ingress auth-tls-secret
  every agent re-enrols (its old chain is refused by the ingress)
 ```
 
@@ -750,14 +755,14 @@ the host, the measurement and the collateral.
 
 | # | Step | Code | Status |
 |---|---|---|---|
-| 1 | The TDX host is prepared once: Intel's DCAP packages, platform registration with Intel, the QGS quote service (`sudo ./deployment/6_HOST_TEE_TDX.sh status`, then `--dry-run all`, then `all`, on the TDX host), then `qgs-watchdog install`: the QGS stops quoting 7 days after it starts, when Intel PCS refuses its zero-PPID refetch of the PCK certificate, and the watchdog restarts `qgsd` within a minute | `deployment/6_HOST_TEE_TDX.sh` | ● on an Intel Xeon host, the watchdog installed; ○ a restart of its own not yet observed |
+| 1 | The TDX host is prepared once: Intel's DCAP packages, platform registration with Intel, the QGS quote service (`sudo ./occam-tdx.sh status`, then `--dry-run all`, then `all`, on the TDX host), then `qgs-watchdog install`: the QGS stops quoting 7 days after it starts, when Intel PCS refuses its zero-PPID refetch of the PCK certificate, and the watchdog restarts `qgsd` within a minute | `occam-tdx.sh` | ● on an Intel Xeon host, the watchdog installed; ○ a restart of its own not yet observed |
 | 2 | The TD boots its kernel and initrd from the host (measured direct boot), so RTMR1/2 are the image's and not whatever the guest last installed | the host's launcher (measured direct boot) | ● |
 | 3 | The tenant registers the **TD measurement**: computed by the service from the image (`POST /api/v1/enclaves/mrenclaves/compute?tee_type=TDX`, `source = build`, e.g. the SDK's `examples/onboard_tenant.py --tee-type TDX --tdx-image …`) or, failing that, as observed | `rest/mrenclaves.rs`, `occam_shared::tdx_launch`, `occam.tdx_image` | ● a real TD's value reproduced and stored `source = build` |
-| 4 | The agent installs with `--tee-type TDX` (auto-detected otherwise), reads its quote from configfs-tsm (`tdx_guest`), enrols and attests; the verifier checks the quote as in 3.6 row 5b and grades the TCB with Intel's signed TCB info | `deployment/3_INSTALL_AGENT.sh`, `tdx_verifier.rs` | ● `UpToDate` every minute, through the deployed control plane |
+| 4 | The agent installs with `--tee-type TDX` (auto-detected otherwise), reads its quote from configfs-tsm (`tdx_guest`), enrols and attests; the verifier checks the quote as in 3.6 row 5b and grades the TCB with Intel's signed TCB info | `install.sh`, `tdx_verifier.rs` | ● `UpToDate` every minute, through the deployed control plane |
 
 ### 3.13 A cVM image (`occam-image`)
 
-`occam-image` (occam-sdk 1.1.0, builder 0.2.0) turns a customer's QCOW2 into an image whose root
+`occam-image` (occam-sdk 1.1.0, builder 0.3.0) turns a customer's QCOW2 into an image whose root
 is LUKS2 over a dm-verity tree and whose `/data` is LUKS2 with integrity, both
 opened only after the cVM attests. It is built on secret release (3.8) and the
 disk-bound node (3.10). The procedure is
@@ -782,10 +787,10 @@ disk-bound node (3.10). The procedure is
 
 | # | Step | Code | Status |
 |---|---|---|---|
-| 1 | Build: the pinned builder container converts the QCOW2, writes the LUKS2 + dm-verity root, an empty `data.img`, the measured kernel, initrd and command line, and the keys `K_root`, `K_data` (64 random bytes each), whole or split 2-of-2 | `occam/image.py`, `deployment/image/builder/` | ● SEV-SNP whole and split, two identical split builds from a pip-installed SDK; ● TDX whole and split |
+| 1 | Build: the pinned builder container converts the QCOW2, writes the LUKS2 + dm-verity root, an empty `data.img`, the measured kernel, initrd and command line, and the keys `K_root`, `K_data` (64 random bytes each), whole or split 2-of-2 | `occam/image.py`, `builder/` | ● SEV-SNP whole and split, two identical split builds from a pip-installed SDK; ● TDX whole and split |
 | 2 | Verify: recomputes the measurement (`sev-snp-measure` with `occam-sdk[image]`, or the builder's `tdx_launch`) and the other local checks | `occam/image.py` `verify` | ● 9 PASS (SEV-SNP), 10 PASS (TDX) |
-| 3 | Register: the **service** computes the measurement from the outputs (`/compute`, with `?tee_type=TDX` and `root_hash` on TDX) and the tool refuses a value other than the builder's; creates the policy `image-<id>` (`require_measured_root`, `require_split_secret` per key mode), re-signs the tenant's set, uploads the two secrets and shreds the uploaded files, and stores each application secret given with `--secret-value` (occam-sdk 0.7.0). Since occam-sdk 0.7.1 it requires only the files it reads (`manifest.json`, `cmdline`, `vmlinuz`, `initrd.img` and the keys it uploads), and `--kept-elsewhere` registers a split image away from the customer's `.kept` shares | `occam/image.py` `register` | ● both TEEs; a TDX measurement computed with the root hash |
-| 4 | Boot: `/init` enrols with the tenant's enrolment credential (on its own drive, `image-guest.sh --enrolment-credential`) and attests, claims both keys, opens the root and checks the whole verity tree before mounting it, opens or formats `/data`, then `switch_root` into the customer's system, whose agent goes on attesting | `deployment/image/image-init.sh` | ● SEV-SNP and TDX, whole and split, two cVMs of one image at once (SEV-SNP); ● refusals: releaser down → locked (SEV-SNP and TDX), one bit flipped in `root.img` → dm-verity refuses (SEV-SNP), no enrolment credential → exit 79, disks locked |
+| 3 | Register: the **service** computes the measurement from the outputs (`/compute`, with `?tee_type=TDX` and `root_hash` on TDX) and the tool refuses a value other than the builder's; creates the policy `image-<id>` (`require_measured_root`, `require_split_secret` per key mode), re-signs the tenant's set, uploads the two secrets and shreds the uploaded files, and stores each application secret given with `--secret-value`. It requires only the files it reads (`manifest.json`, `cmdline`, `vmlinuz`, `initrd.img` and the keys it uploads), and `--kept-elsewhere` registers a split image away from the customer's `.kept` shares | `occam/image.py` `register` | ● both TEEs; a TDX measurement computed with the root hash |
+| 4 | Boot: `/init` enrols with the tenant's enrolment credential (on its own drive, `image-guest.sh --enrolment-credential`) and attests, claims both keys, opens the root and checks the whole verity tree before mounting it, opens or formats `/data`, then `switch_root` into the customer's system, whose agent goes on attesting | `image-init.sh` | ● SEV-SNP and TDX, whole and split, two cVMs of one image at once (SEV-SNP); ● refusals: releaser down → locked (SEV-SNP and TDX), one bit flipped in `root.img` → dm-verity refuses (SEV-SNP), no enrolment credential → exit 79, disks locked |
 | 5 | Split mode: the customer's releaser, started from `out/registration.json`, serves the `*.kept` shares only to a result signed by a measured decision-plane key, wrapped to the cVM's quote-bound key | `occam-image releaser`, `occam.share_releaser` | ● SEV-SNP and TDX; ● a releaser pinned to another measurement refuses to start |
 | 6 | Customer mode: oCCAM stores no value; the `*.kept` files are the whole keys, `occam-image releaser` passes `--customer-keys`, `--tenant`, `--measurement` and `--policy-signer`, and the agent never asks oCCAM's release route (`OCCAM_SECRET_SOURCE=releaser`); not for a GPU image or a weights volume | `occam/image.py`, `occam.share_releaser`, `image-init.sh`, the agent's `config::secret_source_from` | ● an image built `--key-mode customer`, registered with no secret stored by oCCAM and its policy declared `customer`, booted with both disk keys handed over by the customer's releaser alone, no `secret.released` of the image in oCCAM's audit, refused with the releaser stopped |
 
@@ -799,7 +804,7 @@ key is stored by OVHcloud KMS and can be used by **anyone holding the OKMS
 client certificate**, meaning the services and therefore the operator. The
 region is shown as `eu-west-gra`, and `<t8>` is the first 8 hex characters of
 the tenant UUID. Names are built only in `occam_shared::types::KeyRef`,
-except `AGENT_SIGN` (`2_DEPLOY_OCCAM.sh`).
+except `AGENT_SIGN` (`06-deploy.sh`).
 [Keys and trust](keys-and-trust.md) explains each key in prose.
 
 | Name as it appears | Where it lives | Algorithm | Who can use it | Signs / encrypts | Created / rotated | An attacker holding it could | Status |
@@ -807,7 +812,7 @@ except `AGENT_SIGN` (`2_DEPLOY_OCCAM.sh`).
 | `REGION_eu-west-gra_ROOT_PKI` | OKMS | ECDSA P-256 | OKMS-certificate holders; enrollment-svc | the self-signed regional root (3650 days) and every tenant CA certificate | api-gw start or first issuance; `OCCAM_PKI_ROOT_ROTATE=1` (3.11) moves a root to this name from the legacy one; `POST /api/v1/pki/root/rotate` (3.11) creates the next epoch's `REGION_eu-west-gra_E<n>_ROOT_PKI` | issue a tenant CA, and so agent certificates the ingress accepts: an mTLS identity for any enclave. Not an attestation pass, which needs an AMD-signed report for a signed measurement | ● the move from the legacy name, on hardware |
 | `R_eu-west-gra_ROOT_PKI` | OKMS, older installs only | ECDSA P-256 | as above | as above | never created now; resolved if it is what exists | as above | ○ legacy |
 | `REGION_eu-west-gra_JWT_SIGN` | OKMS | ECDSA P-256 (ES256) | OKMS-certificate holders; api-gw | `okms` mode: every Attestation Result (`kid` = this name). No longer accepted as an API machine credential | api-gw start; never rotated in place (`POST /api/v1/kms/keys/{name}/rotate` answers `409`: every Relying Party pins it) | `okms` mode: forge any result | ● |
-| `REGION_eu-west-gra_AGENT_SIGN` | OKMS | ECDSA P-256 | OKMS-certificate holders; `2_DEPLOY_OCCAM.sh` | the agent package's `CHECKSUMS.txt`; `3_INSTALL_AGENT.sh --signing-key-sha256` pins its public key | created by the deploy script if absent | sign a modified agent package. A node started by measured direct boot would still be refused, because the agent is in the measurement | ● the pin is optional |
+| `REGION_eu-west-gra_AGENT_SIGN` | OKMS | ECDSA P-256 | OKMS-certificate holders; `06-deploy.sh` | the agent package's `CHECKSUMS.txt`; `install.sh --signing-key-sha256` pins its public key | created by the deploy script if absent | sign a modified agent package. A node started by measured direct boot would still be refused, because the agent is in the measurement | ● the pin is optional |
 | `REGION_eu-west-gra_PCK_ENC` | OKMS | AES-256 | OKMS-certificate holders; verifier-svc | wraps the 32-byte data key of each VCEK cache entry (`pck_cache`) | api-gw start | read or replace cached collateral. A planted VCEK still fails chain validation to the pinned ARK | ● |
 | `REGION_eu-west-gra_RIM_ENC` | OKMS | AES-256 | as above | wraps nothing: reserved for a RIM cache in the database | api-gw start | nothing of consequence | ○ created, unused |
 | `T_eu-west-gra_<t8>_PKI` | OKMS | ECDSA P-256 | OKMS-certificate holders; enrollment-svc | the tenant CA (1825 days) and that tenant's agent leaf certificates | tenant creation; the CA certificate lazily; a per-tenant rotation creates `T_eu-west-gra_<t8>_E<n>_PKI` and a new CA, the old key kept until deleted | mint agent certificates for that tenant (I1); after a compromise rotation, nothing api-gw admits - the admission requires the issuer recorded for the serial | ● |
@@ -828,9 +833,9 @@ except `AGENT_SIGN` (`2_DEPLOY_OCCAM.sh`).
 | `occam-internal-tls` CA and leaves (Secret `occam-internal-tls`) | Kubernetes Secret; copies on each decision-plane guest's credentials disk | Helm `genCA` / `genSignedCert` | the five services | server certificates for service-to-service TLS (not client authentication) | first `helm install`, then reused; 3650 days; rotated only by deleting the Secret | impersonate an internal service to a caller on the cluster network | ● |
 | `OCCAM_INTERNAL_TOKEN` (Secret `occam-internal-auth-<service>`, one per service; an older shared Secret `occam-internal-auth` is accepted by no service) | Kubernetes Secret; the guests' credentials disks | bearer | its service; its callees hold its SHA-256 only | authenticates the service to its callees, every internal route except the probes | created once by the deploy script, then reused | call that service's callees as that service, for any tenant, on every route they serve | ● |
 | `OCCAM_ENROLMENT_NONCE_SECRET` (Secret `occam-enrolment-nonce`) | Kubernetes Secret | 32 random bytes, hex | enrollment-svc | the enrolment-nonce key, `SHA256("occam/enrolment-nonce-key/v1\0" ‖ secret)` | created once by the deploy script, then reused | mint enrolment nonces, which gains nothing without a genuine quote | ● |
-| the OKMS client certificate (Secret `occam-okms-mtls`) | Kubernetes Secret; `deployment/okms/*.pem` on the server; the guests' credentials disks | X.509 client certificate and key | the operator and every service | authenticates to OKMS | provisioned outside this repository | **use every OKMS key above** | ● |
+| the OKMS client certificate (Secret `occam-okms-mtls`) | Kubernetes Secret; `*.pem` on the server; the guests' credentials disks | X.509 client certificate and key | the operator and every service | authenticates to OKMS | provisioned outside this repository | **use every OKMS key above** | ● |
 | Keycloak realm keys (realm `occam`) | Keycloak's schema in the CNPG database | RS256 (what api-gw accepts on that path) | Keycloak | user tokens (`occam-dashboard`), and the tokens of `occam-automation` and of each customer's `occam-<slug>` client | Keycloak defaults | mint any user or admin token | ● |
-| `occam-automation` client secret | Keycloak; `OCCAM_AUTOMATION_CLIENT_SECRET` in `deployment/.env` (0600) | OAuth2 client secret | whoever reads it | `client_credentials` tokens for one tenant (`OCCAM_AUTOMATION_TENANT_ID`) | read, never regenerated, by each deploy; bound to the `--tenant` tenant | act as that tenant's automation | ● |
+| `occam-automation` client secret | Keycloak; `OCCAM_AUTOMATION_CLIENT_SECRET` in `.env` (0600) | OAuth2 client secret | whoever reads it | `client_credentials` tokens for one tenant (`OCCAM_AUTOMATION_TENANT_ID`) | read, never regenerated, by each deploy; bound to the `--tenant` tenant | act as that tenant's automation | ● |
 | database password | Kubernetes Secret; the guests' credentials disks | password | the services | PostgreSQL | deploy script | read and write every table, stored results included (3.8); nothing in Keycloak's schema (the deploy reads back `'occam' USAGE false` on schema `keycloak`, observed) | ● |
 | Keycloak's database password (Secret `occam-db-keycloak`, role `keycloak`) | Kubernetes Secret | password, 64 hex | Keycloak | PostgreSQL, the `keycloak` schema only, which the role owns; `occam` has no privilege on it | created by the deploy script, reused when present; the role and its password set by `ensure_keycloak_schema()` | rewrite Keycloak's users and realm - no oCCAM table | ● read back by the deploy, Keycloak running under its role |
 | the ingress's client certificate, CN `occam-ingress-proxy` (Secret `occam-ingress-proxy-tls`) | Kubernetes Secret, read by the ingress (Traefik) | X.509 client certificate, signed by the internal CA | the ingress (Traefik) | presented on every upstream connection; the only peer whose agent headers api-gw believes (`OCCAM_TRUSTED_PROXY_CN`) | Helm, in the same render as the internal CA | assert any agent identity to api-gw (an mTLS identity, not an attestation pass) | ● forged headers without it refused `503` |
@@ -848,7 +853,7 @@ except `AGENT_SIGN` (`2_DEPLOY_OCCAM.sh`).
 Names that doc comments use but **no code creates**: `jwt_signing_{region}`,
 `pki_root_{region}`, `pki_ca_{tenant}_{region}`, `audit_enc_{tenant}` and
 `backup_enc_{region}`. The Terraform module
-`deployment/terraform/modules/okms` builds `REGION_eu-west-gra_…` in
+`okms` builds `REGION_eu-west-gra_…` in
 `KeyRef`'s form. It passes `terraform validate`; it has never been planned
 or applied, and the scripted deployment does not use it.
 
@@ -920,9 +925,9 @@ Everything else is opt-in:
 - signed policy sets: registering the tenant key with
   `PUT /api/v1/whitelist/key`;
 - the `tee` decision plane: guests built with
-  `deployment/snp/build-decision-plane-initrd.sh`, launched with
-  `deployment/snp/decision-plane-guest.sh [--instance N] --creds-from-cluster`,
-  and routed with `deployment/snp/decision-plane-route.sh --to-guest` (a deploy
+  `build-decision-plane-initrd.sh`, launched with
+  `decision-plane-guest.sh [--instance N] --creds-from-cluster`,
+  and routed with `decision-plane-route.sh --to-guest` (a deploy
   keeps that routing);
 - a customer releaser in `--signer-evidence` mode;
 - refusing unauthenticated legacy whitelist rows:
@@ -943,7 +948,7 @@ signed whitelist, the result's `policy` claim and the signer evidence.
 
 | Capability | Status | Where |
 |---|---|---|
-| One-command install with the first tenant (`2_DEPLOY_OCCAM.sh --deploy --region --domain --tenant`) | ● | fresh install and re-deploy |
+| One-command install with the first tenant (`06-deploy.sh --deploy --region --domain --tenant`) | ● | fresh install and re-deploy |
 | SEV-SNP report generation (configfs-tsm) | ● | AMD EPYC hosts (report v4 and v5) |
 | Measured direct boot, agent inside the measurement | ● | AMD EPYC (Turin) |
 | `source = build` computed by the service (`/compute`), SEV-SNP and TDX | ● | AMD EPYC (Turin); a TDX value reproduced from a real TD's image |

@@ -85,11 +85,11 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 
-from . import inference_binding, ohttp, relying_party_nonce, release_statement
+from . import _cli, inference_binding, ohttp, relying_party_nonce, release_statement
 from .ci_wire import GatewayClient, GatewayError, GatewayKey, KeyRefused
 from .errors import OccamError, RevocationCheckFailed, VerificationError
 from .signer_evidence import fetch_signer_evidence, verify_signer_evidence
-from .verify import AttestationResult, VerifyOptions, check_revocation, parse_snp_tcb_floor, require_gpu, verify
+from .verify import AttestationResult, PolicyNotPassed, VerifyOptions, check_revocation, parse_snp_tcb_floor, require_gpu, verify
 
 __all__ = [
     "ROUTES",
@@ -390,6 +390,9 @@ def verify_gateway_key(
     options = VerifyOptions(issuer=policy.issuer, audience=policy.audience, expected_nonce=expected)
     try:
         result = verify(token, jwks, options, now=now)
+    except PolicyNotPassed as exc:
+        # verify refuses a result that is not a pass; its own refusal code.
+        raise ProxyRefused("policy_result", str(exc)) from exc
     except VerificationError as exc:
         raise ProxyRefused("result", str(exc)) from exc
 
@@ -403,8 +406,6 @@ def verify_gateway_key(
         raise ProxyRefused("measurement", f"the measurement {result.measurement!r} is none of the image's you pinned")
     if result.tcb_status not in policy.tcb_statuses:
         raise ProxyRefused("tcb_status", f"tcb_status is {result.tcb_status!r}, none of those you accept")
-    if result.policy_result != "pass":
-        raise ProxyRefused("policy_result", f"policy_result is {result.policy_result!r}, not pass")
     if policy.policy_id is not None and result.policy_id != policy.policy_id:
         raise ProxyRefused("policy_id", f"policy_id is {result.policy_id!r}, not the one you pinned")
     if policy.gpu_count is not None:
@@ -708,7 +709,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--reverify-secs", type=int, default=60, help="verify the key again after this many seconds (60)")
     p.add_argument("--max-result-age", type=int, default=120, help="the oldest result accepted, in seconds (120)")
     p.add_argument("--check", action="store_true", help="verify the gateway's key once, print the verdict, exit")
-    args = p.parse_args(argv)
+    args = _cli.finish(p, "occam-ci-proxy").parse_args(argv)
 
     if args.gpu_hwmodel and args.require_gpu is None:
         p.error("--gpu-hwmodel needs --require-gpu")

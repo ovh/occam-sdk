@@ -14,8 +14,7 @@ with, launch N nodes on the VM host you rent, list them, remove them, and
 replace them node by node with the nodes of a new image.
 
 > **Status: partial. Run by the operator against real clusters; not every
-> part verified yet.** `occam-k8s` (occam-sdk 0.8.0, 1.0.0 and 1.1.0, which
-> adds the signed join, network and pod secrets, the key mode customer,
+> part verified yet.** `occam-k8s` (with the signed join, network and pod secrets, the key mode customer,
 > `upgrade --abandon` and the decision plane's TCB floor) is tested against
 > an in-process stand-in of the service's routes and against fakes of `ssh`
 > and `kubectl`. It has been run end to end against the service, AMD SEV-SNP
@@ -97,9 +96,9 @@ keep a revoked node's pods running.
   `image_config_digest` refuses the container, and an image of k3s's
   air-gap archive runs only under its name by digest on the node
   (section 1).
-- The node's oCCAM binaries are not handed over with an SDK release yet: build
-  them from the SDK's tag with `tools/build-k8s-node-binaries.py` (section 1);
-  the recipe refuses any other file.
+- The node's oCCAM binaries are not handed over with an SDK release yet: your
+  operator gives you the four files the SDK pins (section 1); the recipe
+  refuses any other file.
 - Exec probes and exec lifecycle hooks fail on these nodes: the kubelet runs
   them through the same exec the runtime guard refuses (the CRI's
   `ExecSync`, which the NRI plugin never sees). Before that guard, a process
@@ -154,12 +153,12 @@ A node runs k3s, its own oCCAM components and your pods: give it at least
 sockets timing out and their attestations late, without any process killed
 for memory; nodes of 4 vCPUs and 8 GiB beside them did not. Build on
 `snp-epyc-v4-4c-8g` (in the SDK after 1.1.0; with 1.1.0 pass the profile
-file, `--profile ./snp-epyc-v4-4c-8g.json`, from `deployment/profiles/`) or a
+file, `--profile ./snp-epyc-v4-4c-8g.json`, which your operator gives you) or a
 copy of it with more (*Another shape* in the launch profiles' README).
 
 ```
 # <region-name>: your oCCAM region, e.g. eu-west-gra
-python tools/build-k8s-node-binaries.py --out ~/occam-k8s-binaries     # from the SDK's tag
+# ~/occam-k8s-binaries: the four node binaries your operator gave you (the SDK checks their pins)
 occam-k8s node-image build --pool ~/pools/web --profile snp-epyc-v4-4c-8g --key-mode whole --acknowledge-operator-access \
     --cp https://<domain> --tenant <your tenant id> --region <region-name> \
     --agent occam-agent --firmware --net dhcp \
@@ -209,9 +208,7 @@ refresh of the last two) from **your** releaser alone, never from oCCAM:
   upgrade --pool OLD --to NEW`; the old image's secrets stay stored on
   oCCAM until you delete them (`OccamClient.delete_secret`).
 
-`--csi-driver` comes after occam-sdk 0.8.0 and is released in 1.0.0:
-0.8.0's `node-image build` takes no such option, and 1.0.0 requires it
-(its CHANGELOG, *1.0.0*). So does `--workload-images FILE`,
+`--csi-driver` is required. `--workload-images FILE` is
 optional: an OCI image archive (a tar holding `oci-layout` and `index.json`,
 every entry named and digested, 512 MiB at most) put into the node's
 measured root under `/var/lib/rancher/k3s/agent/images/`, which k3s imports
@@ -223,9 +220,10 @@ option no node measurement moves. This way of carrying a pod's image to the
 node has been verified on real nodes.
 
 `--nri` is the NRI plugin `occam-nri`, which refuses in the node every
-container your allowlist does not describe. `tools/build-k8s-node-binaries.py
---out DIR` builds it with `occam-k8s-wg`, `occam-csi-provider` and `occam-csi-driver` from the SDK's tag (Go 1.26.9,
-reproducible: two builds of one commit give one file), and the recipe refuses
+container your allowlist does not describe. It comes with `occam-k8s-wg`,
+`occam-csi-provider` and `occam-csi-driver`, built reproducibly from the
+source of the SDK's release (Go 1.26.9: two builds of one commit give one
+file) and handed to you by your operator, and the recipe refuses
 any `--nri` whose SHA-256 and size are not the ones the SDK pins, before it
 runs it. `--allowlist` is your allowlist, every container your pods may run
 (image digest, arguments, environment, mounts, user, host namespaces; the
@@ -243,8 +241,8 @@ current pin. It is optional: every node pins your tenant key
 (`--policy-signer`, required) and
 enforces the allowlist your tenant signs into the image's policy (section 9).
 
-On k3s v1.37.1+k3s1, the k3s the recipe pins (the same rule held on
-v1.36.4+k3s1), a pod must name its image by
+On k3s v1.37.2+k3s1, the k3s the recipe pins (the same rule held on
+v1.37.1+k3s1 and v1.36.4+k3s1), a pod must name its image by
 digest: `image: registry.example/app@sha256:<64 lowercase hex>`, the exact
 digest of its allowlist entry (an index digest and a platform manifest
 digest are not interchangeable). That k3s's containerd tells the NRI plugin
@@ -271,10 +269,8 @@ HEX`; then runs `occam-image build` with the image's two application secrets
 (`--secret k8s-join=/run/occam/secrets/k8s-join --secret
 k8s-net=/run/occam/secrets/k8s-net`), then `occam-image verify`.
 `occam-k8s-wg`, `occam-csi-provider`, `occam-nri` and `occam-csi-driver` are
-built from the source tree of the SDK's release by
-`tools/build-k8s-node-binaries.py --out DIR` (the four at once, `--binary
-NAME` for one; Go, reproducible: no path,
-no build id), and the recipe refuses any file whose SHA-256 and size are not
+built reproducibly from the source of the SDK's release (Go: no path, no
+build id) and handed to you by your operator, and the recipe refuses any file whose SHA-256 and size are not
 the ones the SDK pins; nothing downloads them. One FAIL and no pool is written. On Linux, with `libguestfs-tools`
 and Docker. A launch profile with GPUs is refused (GPU nodes are not
 available yet). A pool image built by an older SDK without the nodes'
@@ -306,7 +302,7 @@ your machine, the token's readable by you alone:
 printf 'https://10.0.0.5:6443\n' > join-server
 install -m 0600 /dev/null join-token && cat node-token > join-token
 cp server-ca.crt join-ca.crt
-occam-k8s register --pool ~/pools/web --client-secret-file ~/.occam/client_secret \
+occam-k8s register --pool ~/pools/web --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret \
     --key tenant.pem --key-password-file tenant.pass --policies policies.json --firmware \
     --join-server join-server --join-token join-token --join-ca join-ca.crt \
     --decision-plane-measurement <the decision plane's measurement, 96 hex>
@@ -372,7 +368,7 @@ measurement moved, until you have stored the network secret again.
 ### Store the network secret again: `net set`
 
 ```
-occam-k8s net set --pool ~/pools/web --client-secret-file ~/.occam/client_secret \
+occam-k8s net set --pool ~/pools/web --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret \
     --key tenant.pem --key-password-file tenant.pass \
     --decision-plane-measurement <the decision plane's measurement, 96 hex> \
     [--peer-measurement <another pool's measurement, 96 hex> ...]
@@ -440,10 +436,10 @@ nodes):
 k3s token rotate --new-token <new token>
 install -m 0600 /dev/null join-token && cat /var/lib/rancher/k3s/server/node-token > join-token
 # on your machine: the same server and CA files, the new token
-occam-k8s join rotate --pool ~/pools/web --client-secret-file ~/.occam/client_secret \
+occam-k8s join rotate --pool ~/pools/web --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret \
     --key tenant.pem --key-password-file tenant.pass \
     --join-server join-server --join-token join-token --join-ca join-ca.crt
-occam-k8s join status --pool ~/pools/web --client-secret-file ~/.occam/client_secret
+occam-k8s join status --pool ~/pools/web --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret
 ```
 
 `join rotate` refuses a CA other than the one you registered (another CA is
@@ -526,7 +522,7 @@ decides **by itself** whom it admits as a peer:
 
 ```
 occam-k8s credential issue --pool ~/pools/web --nodes 3 --lifetime 30d \
-    --key tenant.pem --key-password-file tenant.pass --client-secret-file ~/.occam/client_secret
+    --key tenant.pem --key-password-file tenant.pass --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret
 ```
 
 A credential scoped to the image's measurement and to N nodes, written 0600
@@ -537,12 +533,17 @@ nodes it admitted too).
 
 ## 4. Launch the nodes
 
-Copy `image/` to your VM host (without `image/keys/`), then:
+Copy `image/` to your VM host (without `image/keys/`). The host needs the
+launcher `image-guest.sh` and the profile's firmware: on the host,
+`occam-host scripts --out /srv/occam/scripts` writes the launcher the SDK
+carries, and `occam-firmware fetch --cp https://<domain> <the profile's
+firmware> --out /srv/occam/OVMF.fd` fetches the firmware and checks its
+SHA-256. Then, from your machine:
 
 ```
 occam-k8s node add --pool ~/pools/web --count 3 --host root@<your VM host> \
-    --host-image-dir /srv/occam/web-image --image-guest /opt/occam/deployment/image/image-guest.sh \
-    --ovmf /opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd --client-secret-file ~/.occam/client_secret
+    --host-image-dir /srv/occam/web-image --image-guest /srv/occam/scripts/image-guest.sh \
+    --ovmf /srv/occam/OVMF.fd --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret
 ```
 
 It reaches the host over SSH in BatchMode (a key the host accepts, its host
@@ -579,7 +580,7 @@ and runs nothing.
 ## 5. See the pool
 
 ```
-occam-k8s status --pool ~/pools/web --client-secret-file ~/.occam/client_secret \
+occam-k8s status --pool ~/pools/web --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret \
     --kubectl kubectl --kubeconfig ~/.kube/config
 ```
 
@@ -596,7 +597,7 @@ listed apart, `other_images`, never flagged). `--json` for a machine.
 ## 6. Remove a node
 
 ```
-occam-k8s node remove occam-image-<id>-<8 hex> --pool ~/pools/web --client-secret-file ~/.occam/client_secret
+occam-k8s node remove occam-image-<id>-<8 hex> --pool ~/pools/web --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret
 ```
 
 It revokes the node's enclave first (its agent is refused and exits, its local
@@ -614,7 +615,7 @@ credential with no room left, or never `verified`) is stopped the same way,
 nothing revoked: by its name, or by its instance's slot:
 
 ```
-occam-k8s node remove --slot 3 --pool ~/pools/web --client-secret-file ~/.occam/client_secret
+occam-k8s node remove --slot 3 --pool ~/pools/web --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret
 ```
 
 The host must still hold the instance; if it is gone from there (the host
@@ -640,9 +641,9 @@ occam-k8s node-image build --pool ~/pools/web-2 ...                  # section 1
 occam-k8s register --pool ~/pools/web-2 ... --policies policies.json  # section 2, the same files
 occam-k8s credential issue --pool ~/pools/web-2 --nodes 3 ...         # section 3
 occam-k8s upgrade --pool ~/pools/web --to ~/pools/web-2 --host root@<your VM host> \
-    --host-image-dir /srv/occam/web-2-image --image-guest /opt/occam/deployment/image/image-guest.sh \
-    --ovmf /opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd --key tenant.pem \
-    --key-password-file tenant.pass --policies policies.json --client-secret-file ~/.occam/client_secret \
+    --host-image-dir /srv/occam/web-2-image --image-guest /srv/occam/scripts/image-guest.sh \
+    --ovmf /srv/occam/OVMF.fd --key tenant.pem \
+    --key-password-file tenant.pass --policies policies.json --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret \
     --no-wait-ready
 ```
 
@@ -800,7 +801,7 @@ node. Then sign the allowlist into the image's policy `image-<id>`:
 
 ```
 occam-k8s allowlist set --pool ~/pools/web --allowlist allowlist.json \
-    --policies policies.json --key tenant.pem --client-secret-file client_secret
+    --policies policies.json --key tenant.pem --client-id occam-<your tenant> --client-secret-file client_secret
 ```
 
 It first checks the file against the node's own schema (the NRI plugin's
@@ -879,9 +880,9 @@ other half stays with you:
 
 ```
 occam-k8s pod-secret put    --pool ~/pools/web --name db-password --file ./db-password \
-    --key ~/.occam/tenant.pem --client-secret-file ~/.occam/client_secret
-occam-k8s pod-secret list   --pool ~/pools/web --client-secret-file ~/.occam/client_secret
-occam-k8s pod-secret delete --pool ~/pools/web --name db-password --client-secret-file ~/.occam/client_secret
+    --key ~/.occam/tenant.pem --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret
+occam-k8s pod-secret list   --pool ~/pools/web --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret
+occam-k8s pod-secret delete --pool ~/pools/web --name db-password --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret
 ```
 
 `put` reads the secret back before it says so; your file is never shredded. In

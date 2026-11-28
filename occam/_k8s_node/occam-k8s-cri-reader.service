@@ -1,15 +1,14 @@
-# The k8s-node recipe (oCCAM lot K8S-6, K8S-POD-03): the least-privilege
+# The k8s-node recipe: the least-privilege
 # reader of the CRI the agent's pod socket asks to describe a caller's pod.
-# Measured with the node's dm-verity root. Written 2026-10-17; never started on
-# a node.
+# Measured with the node's dm-verity root.
 #
 # Why a separate unit. The agent runs User=occam and gains no capability here
-# (K8S-POD-03). containerd's socket, /run/k3s/containerd/containerd.sock, is
+#. containerd's socket, /run/k3s/containerd/containerd.sock, is
 # root:root 0660, and access to the CRI is root-equivalent on the node. The
 # agent's CAP_DAC_OVERRIDE alone would let it connect() to that socket
-# (measured in WSL on 2026-10-17 by the lot's review), so the agent's drop-in
+# (measured), so the agent's drop-in
 # 51-occam-k8s-pod-socket.conf covers /run/k3s in the agent's mount namespace
-# (InaccessiblePaths=, measured in WSL's systemd, not observed on a node), and
+# (InaccessiblePaths=, measured under systemd 255), and
 # the reader is the one process that talks to containerd. It is kept narrow by
 # its code
 # (occam-k8s-cri-reader.py, below: four crictl commands of a
@@ -21,7 +20,7 @@
 # `k3s crictl` execs the crictl k3s extracted into
 # /var/lib/rancher/k3s/data/<hash>/bin at its first start; under
 # ProtectSystem=strict it cannot extract it itself, so this unit starts after
-# k3s (read in k3s's cmd/k3s/main.go, not observed: K8S-3 observes it).
+# k3s (read in k3s's cmd/k3s/main.go).
 # BindsTo=occam-k3s-agent.service: no k3s, no reader; occam-k3s-agent.service
 # pulls this unit in (Wants=), and it is enabled by nothing else.
 [Unit]

@@ -62,6 +62,7 @@ from typing import Any, Optional, Union
 
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from ._files import write_text_atomic
 from .tenant_signing import _digest, _encoded_set, _sec1, public_sec1, sign
 
 __all__ = [
@@ -323,21 +324,18 @@ def write_credential_file(path: Union[str, os.PathLike[str]], issued: IssuedCred
     """Write the credential to ``path``, mode 0600, and its sidecar ``<path>.meta``
     (id, expiry, the one measurement it is scoped to), mode 0644.
 
-    The file is created 0600 before anything is written to it: never readable
-    by another user, even for an instant.
+    Each file is written whole to a new file created beside it with a random
+    name (``O_CREAT | O_EXCL``, mode 0600 from its creation: never readable by
+    another user, even for an instant, and never a file or a link someone
+    placed there), then renamed over its path. A path that is a symbolic link
+    is refused: the credential would land wherever the link points.
     """
     p = os.fspath(path)
-    # Written beside, then renamed over: a renewal never leaves a credential
-    # without its sidecar, or a half-written one, at the path a launcher reads.
-    tmp = p + ".new"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, stat.S_IRUSR | stat.S_IWUSR)
-    try:
-        os.write(fd, (issued.credential + "\n").encode())
-    finally:
-        os.close(fd)
-    os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
-    with open(p + ".meta.new", "w", encoding="utf-8") as fh:
-        for k, v in issued.meta().items():
-            fh.write(f"{k}={v}\n")
-    os.replace(tmp, p)
-    os.replace(p + ".meta.new", p + ".meta")
+    for target in (p, p + ".meta"):
+        if os.path.islink(target):
+            raise ValueError(f"{target} is a symbolic link: refused (write the credential to a real path)")
+    # Credential first, then its sidecar: a renewal never leaves a
+    # half-written credential at the path a launcher reads.
+    write_text_atomic(p, issued.credential + "\n", mode=stat.S_IRUSR | stat.S_IWUSR)
+    write_text_atomic(p + ".meta", "".join(f"{k}={v}\n" for k, v in issued.meta().items()),
+                      mode=stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)

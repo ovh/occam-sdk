@@ -86,9 +86,7 @@ import base64
 import hashlib
 import json
 import ssl
-import urllib.error
 import urllib.parse
-import urllib.request
 import datetime
 from dataclasses import dataclass
 from typing import Collection, Mapping
@@ -98,6 +96,8 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils as asym_utils
 
+from . import _https
+from ._b64 import b64url_decode
 from .errors import VerificationError
 # One rule for every public fetch of the SDK. verify imports
 # nothing from this module, so there is no cycle.
@@ -127,8 +127,8 @@ _DOMAIN = BINDING.encode() + b"\x00"
 
 #: SHA-256 of each ARK's DER SubjectPublicKeyInfo, per generation.
 #:
-#: Computed from ``control-plane/verifier-svc/anchors/amd-*-chain.pem``, the
-#: files the service's verifier pins. Pinned on the **key** and not on the
+#: Computed from AMD's published certificate chains, the ones the
+#: service's verifier pins. Pinned on the **key** and not on the
 #: name: a certificate that merely carries AMD's DN is refused. The test
 #: ``test_the_pins_are_the_anchors_the_verifier_pins`` recomputes these values
 #: from those files and fails if either side moves.
@@ -161,7 +161,12 @@ _DEBUG_BIT, _MIGRATE_MA_BIT = 1 << 19, 1 << 18
 
 
 def _b64url(data: str) -> bytes:
-    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+    """A base64url field of the document, strictly decoded; a
+    :class:`VerificationError` for anything that is not base64url text."""
+    try:
+        return b64url_decode(data)
+    except ValueError as exc:
+        raise VerificationError(f"a field of the evidence is not base64url: {exc}") from None
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -214,6 +219,8 @@ def jwk_thumbprint(jwk: dict) -> str:
 
 def binding_for_jwk(jwk: dict) -> bytes:
     """The 64 bytes that ``REPORT_DATA`` must carry for this key."""
+    if not isinstance(jwk, dict):
+        raise VerificationError("the JWK is not a JSON object")
     x, y = _b64url(jwk.get("x", "")), _b64url(jwk.get("y", ""))
     if jwk.get("kty") != "EC" or jwk.get("crv") != "P-256" or len(x) != 32 or len(y) != 32:
         raise VerificationError("the JWK is not an EC P-256 key with 32-byte coordinates")
@@ -430,6 +437,11 @@ def _evidence_parts(
     if doc.get("tee_type") != "SEV_SNP":
         raise VerificationError(f"tee_type {doc.get('tee_type')!r}; only SEV_SNP is supported")
 
+    for name in ("report", "vcek", "cert_chain", "kid"):
+        if doc.get(name) is not None and not isinstance(doc.get(name), str):
+            raise VerificationError(f"the evidence's {name} is not a string")
+    if doc.get("jwk") is not None and not isinstance(doc.get("jwk"), dict):
+        raise VerificationError("the evidence's jwk is not a JSON object")
     report = _b64url(doc.get("report", ""))
     if vcek_der is None:
         if not doc.get("vcek"):
@@ -574,21 +586,24 @@ def fetch_signer_evidence(
             raise ValueError("empty kid: omit it for the current key")
         url += "?" + urllib.parse.urlencode({"kid": kid})
     try:
-        with urllib.request.urlopen(url, timeout=timeout, context=context) as resp:  # noqa: S310 - scheme checked above
-            return resp.read()
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            raise
-        try:
-            body = json.loads(e.read() or b"{}")
-        except ValueError:
-            body = {}
-        okms = isinstance(body, dict) and body.get("result_signer") == "okms"
-        if kid is not None and not okms:
-            raise UnknownSignerKid(kid) from e
-        raise VerificationError(
-            "this control plane signs with an OKMS key: it has no TEE evidence to provide"
-        ) from e
+        status, raw = _https.fetch(url, timeout=timeout, limit=_https.MAX_PUBLIC_BYTES,
+                                   context=context, allow_http=True)  # scheme checked above
+    except _https.TooLarge as e:
+        raise VerificationError(f"GET {url}: {e}") from e
+    if status == 200:
+        return raw
+    if status != 404:
+        raise VerificationError(f"GET {url} answered {status}; no signer evidence")
+    try:
+        body = json.loads(raw or b"{}")
+    except ValueError:
+        body = {}
+    okms = isinstance(body, dict) and body.get("result_signer") == "okms"
+    if kid is not None and not okms:
+        raise UnknownSignerKid(kid)
+    raise VerificationError(
+        "this control plane signs with an OKMS key: it has no TEE evidence to provide"
+    )
 
 
 class UntrustedMeasurement(VerificationError):

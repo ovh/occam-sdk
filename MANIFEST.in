@@ -1,16 +1,18 @@
-include README.md CHANGELOG.md LICENSE
-recursive-include examples *.py
+include README.md CHANGELOG.md LICENSE NOTICE SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md
+recursive-include examples *.py *.yml
 # Files the package carries and reads at run time: the image builder, the
-# Kubernetes node recipe, the inference node recipe and the allowlist schema.
+# Kubernetes node recipe, the inference node recipe, the allowlist schema and
+# the TEE host scripts, the test kit's vectors.
 recursive-include occam/_image_assets *
 recursive-include occam/_k8s_node *
 recursive-include occam/_inference_node *
+recursive-include occam/_host *
 recursive-include occam/_k8s_schema *.json
+recursive-include occam/testing/vectors *
 global-exclude __pycache__/* *.pyc
 # The tests run from a checkout, not from an unpacked sdist.
 prune tests
 # Kept in the source repository, never in what is downloaded.
 prune releases
 prune internal
-prune public-repo
 exclude RELEASING.md

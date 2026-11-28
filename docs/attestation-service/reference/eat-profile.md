@@ -373,7 +373,7 @@ this service verifies carrying them.
 
 A Relying Party checks a composite result as v2, then its GPUs: the Python
 SDK's `occam.require_gpu(result, min_count=, hwmodels=)` and
-`clients/occam-verify`'s `require_gpu` refuse a result that is not a
+`occam-verify`'s `require_gpu` refuse a result that is not a
 composite, not v3, whose `cpu_claims.tee` is not the composite's CPU half,
 with fewer GPUs than you require, an index twice, a `gpu_id` other than the
 one of its enclave and index (recomputed), a verdict field other than the

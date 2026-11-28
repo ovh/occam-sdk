@@ -48,7 +48,7 @@ What each command holds:
 - ``node-image build``: the recipe on a copy of the customer's QCOW2 (the
   reference base by default), the NRI plugin ``occam-nri`` and its allowlist
   included (``--nri``, required and held to the SDK's pin of the binary
-  ``tools/build-k8s-node-binaries.py`` builds from the SDK's tag;
+  built reproducibly from the SDK's tag;
   ``--allowlist``, optional since every node pins the tenant's policy key
   with the required ``--policy-signer``, checked by that plugin's own loader
   before anything is copied), the CSI provider (``--csi-provider FILE``,
@@ -177,6 +177,7 @@ import urllib.parse
 from collections.abc import Callable, Collection, Sequence
 from typing import Any
 
+from . import _cli
 from . import enrolment_credential
 from . import image
 from . import k8s_controller
@@ -186,6 +187,10 @@ from . import k8s_node
 from .errors import ApiError, NotFound, OccamError
 
 PROG = "occam-k8s"
+
+#: What ``occam-k8s --help`` says first.
+DESCRIPTION = ("A pool of confidential Kubernetes nodes, built, registered, launched, listed and removed through "
+               "oCCAM: each node an attested cVM, the Kubernetes server outside every enclave and not trusted.")
 POOL_FILE = "pool.json"
 POOL_KIND = "occam-k8s-pool"
 POOL_VERSION = 1
@@ -226,6 +231,12 @@ CUSTOMER_RESTART_WHY = ("the pool's releaser reads its --share files only when i
 CUSTOMER_NO_RELEASE_RECORD = ("not available in the key mode customer: oCCAM releases no secret of this pool, so its "
                               "audit records none; the pool's releaser's journal is the record of each release "
                               "(journalctl -u <its unit>)")
+
+
+__all__ = [
+    "K8sError",
+    "main",
+]
 
 
 def is_customer(doc: dict[str, Any]) -> bool:
@@ -1036,7 +1047,7 @@ def cmd_declare_kubernetes(a: argparse.Namespace, *, api: Any = None, log: Calla
 # ── allowlist ────────────────────────────────────────────────────────────────
 
 #: The NRI plugin's JSON Schema of an allowlist, a byte-identical copy of
-#: ``data-plane/occam-nri/allowlist.schema.json`` (a test holds the two), read
+#: the plugin's own schema (a test holds the two), read
 #: as it is: the format's rules are not restated here.
 ALLOWLIST_SCHEMA_FILE = pathlib.Path(__file__).parent / "_k8s_schema" / "allowlist.schema.json"
 
@@ -1157,7 +1168,7 @@ def _allowlist_arg(doc: dict[str, Any], path: str | None, *, clear: bool) -> dic
     problem = allowlist_schema_problem(allowlist)
     if problem:
         raise K8sError(f"--allowlist {path}: {problem}: the pool's nodes could not load it (their NRI plugin's "
-                       "schema, data-plane/occam-nri/allowlist.schema.json). Nothing was sent")
+                       "schema, packaged in this SDK). Nothing was sent")
     return allowlist
 
 
@@ -1559,7 +1570,8 @@ def _releaser_unreachable_from_a_tap(m: dict[str, Any]) -> str | None:
         return None
     return (f"the image was built with --share-releaser-url {url}, {why}: unreachable from a tap, where node add "
             "launches every node, so its disks would stay locked. Build the image again with the address of the "
-            "host's bridge its nodes reach (a SEV-SNP cVM: br-snp's, 192.168.100.1; a TD: the --bridge's)")
+            "host's bridge its nodes reach (the address of the bridge their taps are on, for example "
+            "http://192.0.2.1:8099)")
 
 
 def check_credential_room(api: Any, tenant_id: str | None, cid: str, count: int) -> None:
@@ -2516,8 +2528,7 @@ _POOL_HELP = "the pool's directory, as node-image build made it (it holds pool.j
 
 def _auth(p: argparse.ArgumentParser) -> None:
     p.add_argument("--client-secret-file", required=True, help="the tenant's client secret, first line")
-    p.add_argument("--client-id", default="occam-automation",
-                   help="the OAuth client the secret is of (default: %(default)s)")
+    _cli.require_client_id(p)
     p.add_argument("--tenant-id", help="only for an administrator acting on a tenant")
     p.add_argument("--ca-cert", metavar="FILE", help="the control plane's CA certificate, if a private CA issued it")
     p.add_argument("--insecure", action="store_true", help="skip TLS verification (testing only)")
@@ -2539,19 +2550,19 @@ def _parser() -> argparse.ArgumentParser:
     b.add_argument("--qcow2-sha256", help="its SHA-256 (required with --qcow2)")
     b.add_argument("--k3s", help="a local k3s binary, held to the pin")
     b.add_argument("--k3s-images", help="a local k3s-airgap-images-amd64.tar, held to the pin")
-    b.add_argument("--occam-k8s-wg", metavar="FILE", help="occam-k8s-wg as tools/build-k8s-node-binaries.py builds "
-                   "it from the SDK's tag, held to the pin (required but with --dry-run)")
+    b.add_argument("--occam-k8s-wg", metavar="FILE", help="occam-k8s-wg as built reproducibly "
+                   "from the SDK's tag, held to the pin (required but with --dry-run)")
     b.add_argument("--nri", required=True,
-                   help="the NRI plugin occam-nri as tools/build-k8s-node-binaries.py builds it from the SDK's tag, "
+                   help="the NRI plugin occam-nri as built reproducibly from the SDK's tag, "
                         "held to the SDK's pin")
     b.add_argument("--allowlist",
                    help="the node's root allowlist (occam-k8s-allowlist/v1), checked by that plugin before the "
                         "recipe; optional: the allowlist you sign into the image's policy governs a node")
     b.add_argument("--csi-provider", metavar="FILE", help="the Secrets Store CSI provider occam as "
-                   "tools/build-k8s-node-binaries.py --binary occam-csi-provider builds it from the SDK's tag, held "
+                   "built reproducibly from the SDK's tag, held "
                    "to the pin (required but with --dry-run)")
     b.add_argument("--csi-driver", metavar="FILE", help="the oCCAM node CSI driver secrets.occam.ovhcloud.com "
-                   "as tools/build-k8s-node-binaries.py --binary occam-csi-driver builds it from the SDK's "
+                   "as built reproducibly from the SDK's "
                    "tag, held to the pin (required but with --dry-run)")
     b.add_argument("--workload-images", metavar="FILE", help="an OCI image layout archive of your own images, put in "
                    "the node's measured root for k3s to import (optional; not pinned: held to its hash, "
@@ -2573,7 +2584,8 @@ def _parser() -> argparse.ArgumentParser:
                    help="instead of --ovmf: the firmware fetched from --cp and verified by its SHA-256, the "
                         "profile's by default, or REF (a published name or SHA-256)")
     b.add_argument("--share-releaser-url", help="split or customer: the pool's releaser, as its nodes reach it on "
-                   "their tap (a SEV-SNP cVM: br-snp's 192.168.100.1:<port>; a TD: its --bridge's address)")
+                   "their tap: the address of the host's bridge the taps are on, for example "
+                   "http://192.0.2.1:8099")
     b.add_argument(image.ACK_OPERATOR_ACCESS, action="store_true",
                    help="required with --key-mode whole: the operator can open keys stored whole")
     b.add_argument("--net", default="dhcp", help="dhcp (a pool), or static:<cidr>,<gw>,<dns> (one node)")
@@ -2678,7 +2690,7 @@ def _parser() -> argparse.ArgumentParser:
                     "(this machine, as root, no SSH)")
     na.add_argument("--host-image-dir", required=True, help="the pool's image/ copied to the host")
     na.add_argument("--host-instances-dir", help="default <host-image-dir>-instances, on the same filesystem")
-    na.add_argument("--image-guest", required=True, help="deployment/image/image-guest.sh on the host")
+    na.add_argument("--image-guest", required=True, help="image-guest.sh (packaged in this SDK) on the host")
     na.add_argument("--ovmf", required=True, help="the profile's firmware on the host")
     na.add_argument("--bridge", help="Intel TDX: the host bridge each TD's tap joins (GUEST_BRIDGE)")
     na.add_argument("--credential", help="default: the pool's current credential")
@@ -2709,7 +2721,7 @@ def _parser() -> argparse.ArgumentParser:
     u.add_argument("--host", help="user@host for the new nodes, root, reached by ssh in BatchMode")
     u.add_argument("--host-image-dir", help="the new pool's image/ copied to the host")
     u.add_argument("--host-instances-dir", help="default <host-image-dir>-instances, on the same filesystem")
-    u.add_argument("--image-guest", help="deployment/image/image-guest.sh on the host")
+    u.add_argument("--image-guest", help="image-guest.sh (packaged in this SDK) on the host")
     u.add_argument("--ovmf", help="the new profile's firmware on the host")
     u.add_argument("--bridge", help="Intel TDX: the host bridge each new TD's tap joins (GUEST_BRIDGE)")
     u.add_argument("--credential", help="default: the new pool's current credential")
@@ -2801,7 +2813,7 @@ def _parser() -> argparse.ArgumentParser:
                     "unsigned, as they read it, while the pool is replaced; refused on a pool that pins a key")
     _auth(ns)
     _key(ns)
-    return ap
+    return _cli.finish(ap, PROG, description=DESCRIPTION)
 
 
 def main(argv: Sequence[str] | None = None, *, api: Any = None, ssh_argv: Sequence[str] | None = None,

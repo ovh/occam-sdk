@@ -1,7 +1,7 @@
 """The on-host launcher of ``occam-k8s node add`` and ``node remove``.
 
 A node of a confidential Kubernetes pool is a cVM of the pool's image, launched
-by ``deployment/image/image-guest.sh`` on the VM host the customer rents, one
+by ``image-guest.sh`` (packaged in this SDK) on the VM host the customer rents, one
 instance per node: its own directory, its own tap and its own MAC. This module
 writes the bash scripts that do it and carries them over non-interactive SSH
 (``BatchMode=yes``, a header line per script, stdin closed): ``occam.k8s``
@@ -83,6 +83,12 @@ TEES = ("SEV_SNP", "TDX")
 #: What :func:`orphan_script` prints.
 ORPHAN_ABSENT = "occam-k8s-orphan: absent"
 ORPHAN_PRESENT = "occam-k8s-orphan: present"
+
+
+__all__ = [
+    "HostConfig",
+    "HostError",
+]
 
 
 class HostError(OccamError):

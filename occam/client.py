@@ -5,17 +5,15 @@ surface would cover the whole API (dashboard, audit, KMS, PKI…) where a tenant
 uses some thirty operations of it, and nobody reads a generated client.
 
 What is **not** written by hand is the contract. The paths, the status codes
-and the field names come from the ``api-gw`` handlers
-(``control-plane/api-gw/src/rest/*.rs``) and from ``openapi.json``, which
-``tools/gen-openapi.py`` produces from them. If this file diverges, the
+and the field names come from the service's API handlers and from
+``openapi.json``, which is generated from them. If this file diverges, the
 handlers are right.
 
 # Who can call what
 
-The default identity, ``occam-automation``, is **not** an administrator: a
-deployment binds it to **one** tenant through its ``tenant_id`` claim, and
-``api-gw`` confines every request to that tenant (``deployment/2_DEPLOY_OCCAM.sh``,
-``configure_keycloak_automation_client``). For it, the ``tenant_id``
+A tenant's own OAuth client is **not** an administrator: the deployment
+binds it to **one** tenant through its ``tenant_id`` claim, and the service
+confines every request to that tenant. For it, the ``tenant_id``
 parameter of the methods below is ignored by the service - it acts on its
 own. An administrator, on the other hand, **must** name it on every write
 (``rest::scope::creation_tenant``), or 400. Creating or deleting a tenant is
@@ -44,7 +42,8 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
-from .errors import ApiError, AuthError, NotFound
+from . import _https
+from .errors import ApiError, AuthError, NotFound, OccamConnectionError
 from . import enrolment_credential as _credential
 from . import revocation_stream as _revocation_stream
 from .measurement import measurement_hex
@@ -55,6 +54,12 @@ __all__ = ["AUDIT_KEY_DESTROYED_MARKER", "AUDIT_LEGACY_DETAILS_MARKER", "CA_ROTA
            "IMAGE_KINDS", "OccamClient", "REVOCATION_REASONS"]
 
 _TIMEOUT = 30.0
+#: The methods a retry may send again: they do the same thing twice.
+_IDEMPOTENT = frozenset({"GET", "HEAD", "PUT", "DELETE", "OPTIONS"})
+#: The answers a retry follows: a proxy or a replica that could not serve.
+_RETRIED_STATUSES = frozenset({502, 503, 504})
+#: The first wait between two attempts, seconds; each next one doubles.
+_RETRY_BASE_SECS = 0.5
 
 #: What an image's policy may be declared to be:
 #: ``occam_shared::enclave_role::ImageKind``, held to it by api-gw's test.
@@ -104,8 +109,7 @@ AUDIT_KEY_DESTROYED_MARKER = "key-destroyed: details unreadable"
 
 #: The header in which ``export.csv`` counts those entries (api-gw's
 #: ``DETAILS_WITHHELD_HEADER``), held by this SDK's test to the one
-#: ``openapi.json`` documents, which ``tools/gen-openapi.py`` reads from the
-#: Rust constant.
+#: ``openapi.json`` documents, generated from the service's own constant.
 _AUDIT_DETAILS_WITHHELD_HEADER = "X-Occam-Export-Details-Withheld"
 
 #: The stable code of an attestation refusal, ``fail_code`` on a record, the
@@ -209,6 +213,19 @@ def _sha256_of(data: bytes | str | os.PathLike[str]) -> str:
     return h.hexdigest()
 
 
+def _error_body(exc: urllib.error.HTTPError) -> bytes:
+    """An error answer's body, at most :data:`occam._https.MAX_PUBLIC_BYTES`
+    (a proxy's page beyond that is cut, never read whole)."""
+    try:
+        return exc.read(_https.MAX_PUBLIC_BYTES)
+    except OSError:
+        return b""
+
+
+def _error_text(exc: urllib.error.HTTPError) -> str:
+    return _error_body(exc).decode(errors="replace").strip()
+
+
 class OccamClient:
     """Drives an oCCAM control plane, from the tenant side.
 
@@ -217,9 +234,10 @@ class OccamClient:
 
     :param endpoint: base URL, e.g. ``https://occam-eu-west-gra.example.net``.
     :param client_secret: the OAuth client secret. Failing that, ``OCCAM_CLIENT_SECRET``.
-    :param client_id: ``occam-automation`` by default, the machine identity a
-        deployment creates precisely so that automation does not need a human
-        password.
+    :param client_id: the OAuth client your operator created for you (its
+        secret is ``client_secret``). Required unless ``access_token`` is
+        given: there is no default, since a default client would be someone
+        else's.
     :param token_url: by default the Keycloak of a standard deployment.
     :param access_token: a token already obtained (by a pipeline, for example).
         Used as is, never renewed: when it expires, the calls answer 401.
@@ -229,9 +247,8 @@ class OccamClient:
         ``occam-dashboard`` signs a person in through the authorization code
         flow with PKCE and refuses this grant, and an operator's tools take
         the confidential ``occam-operator-cli`` with its secret
-        (``client_id="occam-operator-cli", client_secret=...``), as
-        ``tools/enable-signed-policies.py`` and
-        ``tools/provision-disk-bound-node.py`` do. The secret sent
+        (``client_id="occam-operator-cli", client_secret=...``), as the
+        operator's own tools do. The secret sent
         with it, if any, is only the ``client_secret`` argument - never
         ``OCCAM_CLIENT_SECRET``, which belongs to another client. The token is
         renewed like a ``client_credentials`` one, by asking again.
@@ -244,6 +261,16 @@ class OccamClient:
         not publicly trusted: every call - the token request
         included - is verified against that CA alone, rather than not at all.
         Not with ``verify_tls=False``, which verifies nothing.
+    :param timeout: seconds each request may take (30 by default).
+    :param retries: how many times a request is sent again (0 by default).
+        Only an idempotent request (``GET``, ``HEAD``, ``PUT``, ``DELETE``)
+        is retried, and only when no answer came (a connection refused,
+        reset or timed out) or the answer was 502, 503 or 504; the waits
+        double from half a second. A ``POST`` (a release, a revocation, an
+        issuance) is never sent twice. The token request is retried the same
+        way: it changes nothing on the server.
+    :raises OccamConnectionError: (from the calls) when, retries spent, the
+        server was not reached.
     """
 
     def __init__(
@@ -251,21 +278,37 @@ class OccamClient:
         endpoint: str,
         *,
         client_secret: str | None = None,
-        client_id: str = "occam-automation",
+        client_id: str | None = None,
         token_url: str | None = None,
         access_token: str | None = None,
         verify_tls: bool = True,
         username: str | None = None,
         password: str | None = None,
         ca_cert: str | os.PathLike[str] | None = None,
+        timeout: float = _TIMEOUT,
+        retries: int = 0,
     ) -> None:
+        if not (isinstance(timeout, (int, float)) and timeout > 0):
+            raise ValueError("timeout is a number of seconds above 0")
+        if not (isinstance(retries, int) and 0 <= retries <= 10):
+            raise ValueError("retries is an integer from 0 to 10")
+        self._timeout = float(timeout)
+        self._retries = retries
         if (username is None) != (password is None):
             raise ValueError("the password grant needs both username and password")
+        if not access_token and not client_id:
+            raise ValueError("client_id is required: the OAuth client your operator gave you, with its "
+                             "client_secret (or pass access_token, a token already obtained)")
         if ca_cert is not None and not verify_tls:
             raise ValueError("ca_cert verifies the control plane and verify_tls=False verifies nothing: "
                              "one or the other")
+        if not isinstance(endpoint, str):
+            raise ValueError("endpoint is the control plane's https URL")
         self.endpoint = endpoint.rstrip("/")
-        self.client_id = client_id
+        # https only: every call carries the token. A loopback address is
+        # admitted over http (a local test server: nothing leaves the host).
+        _https.check_url(self.endpoint)
+        self.client_id = client_id or ""
         self._user = (username, password) if username is not None else None
         if self._user:
             self.client_secret = client_secret or ""
@@ -274,6 +317,7 @@ class OccamClient:
         self.token_url = token_url or (
             self.endpoint + "/auth/realms/occam/protocol/openid-connect/token"
         )
+        _https.check_url(self.token_url)
         self._ctx: ssl.SSLContext | None = None
         if not verify_tls:
             self._ctx = ssl.create_default_context()
@@ -330,17 +374,20 @@ class OccamClient:
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=_TIMEOUT, context=self._ctx) as resp:  # noqa: S310
-                tok = json.loads(resp.read())
+            # Never redirected (the request carries the secret), bounded.
+            # Retried as an idempotent request: a token request changes nothing.
+            with self._open(req, idempotent=True) as resp:
+                tok = json.loads(_https.read_bounded(resp, _https.MAX_PUBLIC_BYTES))
         except urllib.error.HTTPError as exc:
             # The body is included: Keycloak says `invalid_client` for a wrong
             # secret and `unauthorized_client` for a client that exists but
             # cannot use this grant. Two errors, two fixes.
             raise AuthError(
-                f"the authorization server answered {exc.code}: {exc.read().decode(errors='replace').strip()}"
+                f"the authorization server answered {exc.code}: {_error_text(exc)}"
             ) from exc
         except OSError as exc:
-            raise AuthError(f"the authorization server is unreachable: {exc}") from exc
+            raise OccamConnectionError(0, f"the authorization server is unreachable: {exc}",
+                                       method="POST", path=self.token_url) from exc
         except ValueError as exc:
             # A proxy's page, or anything but JSON, under a 200: an AuthError,
             # never a bare JSONDecodeError.
@@ -388,8 +435,10 @@ class OccamClient:
         *,
         query: Mapping[str, Any] | None = None,
         raw: bytes | None = None,
+        limit: int = _https.MAX_API_BYTES,
     ) -> tuple[bytes, Any]:
-        """The request, and ``(body, headers)`` of a success, unparsed.
+        """The request, and ``(body, headers)`` of a success, unparsed, at
+        most ``limit`` bytes (:data:`occam._https.MAX_API_BYTES` by default).
 
         :meth:`_call` parses the body as JSON; :meth:`export_audit_csv`, the
         one route whose success is not JSON, reads it as is. A refusal is
@@ -411,12 +460,41 @@ class OccamClient:
 
         req = urllib.request.Request(self.endpoint + path, data=data, headers=headers, method=method)  # noqa: S310
         try:
-            with urllib.request.urlopen(req, timeout=_TIMEOUT, context=self._ctx) as resp:  # noqa: S310
-                return resp.read(), resp.headers
+            # Never redirected: the request carries the token.
+            with self._open(req, idempotent=method in _IDEMPOTENT) as resp:
+                return _https.read_bounded(resp, limit), resp.headers
         except urllib.error.HTTPError as exc:
             raise self._api_error(exc, method, path) from exc
+        except _https.TooLarge as exc:
+            raise ApiError(0, str(exc), method=method, path=path) from exc
         except OSError as exc:
-            raise ApiError(0, f"the control plane is unreachable: {exc}", method=method, path=path) from exc
+            raise OccamConnectionError(0, f"the control plane is unreachable: {exc}", method=method,
+                                       path=path) from exc
+
+    def _open(self, req: urllib.request.Request, *, idempotent: bool, follow_redirects: bool = False) -> Any:
+        """``req`` opened under :mod:`occam._https`'s rules, retried as the
+        constructor's ``retries`` says (idempotent requests only, on no answer
+        or a 502, 503 or 504). Raises what the last attempt raised."""
+        attempts = 1 + (self._retries if idempotent else 0)
+        for attempt in range(attempts):
+            last = attempt == attempts - 1
+            try:
+                return _https.open_request(req, timeout=self._timeout, context=self._ctx,
+                                           follow_redirects=follow_redirects)
+            except urllib.error.HTTPError as exc:
+                if last or exc.code not in _RETRIED_STATUSES:
+                    raise
+                exc.close()
+            except _https.TooLarge:
+                raise
+            except OSError as exc:
+                # A redirect refused by the transport is a decision, not an outage.
+                if last or (isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, str)):
+                    raise
+            except ValueError:
+                raise
+            time.sleep(_RETRY_BASE_SECS * (2 ** attempt))
+        raise AssertionError("unreachable")  # pragma: no cover
 
     @staticmethod
     def _api_error(exc: urllib.error.HTTPError, method: str, path: str) -> ApiError:
@@ -426,7 +504,7 @@ class OccamClient:
         message, the code and the request id read from the error body the
         service writes, the raw body when a proxy answered instead.
         """
-        body = exc.read()
+        body = _error_body(exc)
         detail: dict[str, Any] = {}
         try:
             parsed = json.loads(body)
@@ -495,7 +573,7 @@ class OccamClient:
         ``name``, ``status`` (``active``) and ``not_restored``, which says
         what does not come back: its enclaves stay revoked, and the secrets,
         policies, measurements and OAuth client a purge deleted are not
-        restored (``tools/onboard-customer.py --tenant <name>`` recreates the
+        restored (the operator's onboarding of the tenant recreates the
         client).
         """
         return self._call("POST", f"/api/v1/tenants/{tenant_id}/restore")
@@ -577,8 +655,8 @@ class OccamClient:
         ``orphan_secrets`` (their policy retired, or none of its measurements
         whitelisted or used and no enclave attached; ``reason``,
         ``is_share``, ``image_id``) and ``undecided_policies`` (measurements
-        unreadable or empty: nothing proposed). ``tools/clean-unused.py`` and
-        the dashboard act on it through the audited routes.
+        unreadable or empty: nothing proposed). The operator's cleaning tool
+        and the dashboard act on it through the audited routes.
         """
         return self._list("/api/v1/cleanup", {"tenant_id": tenant_id})
 
@@ -674,12 +752,15 @@ class OccamClient:
                 path += "?" + urllib.parse.urlencode(q, quote_via=urllib.parse.quote)
         req = urllib.request.Request(self.endpoint + path, method=method)  # noqa: S310
         try:
-            with urllib.request.urlopen(req, timeout=_TIMEOUT, context=self._ctx) as resp:  # noqa: S310
-                body = resp.read()
+            with self._open(req, idempotent=method in _IDEMPOTENT, follow_redirects=True) as resp:
+                body = _https.read_bounded(resp, _https.MAX_API_BYTES)
         except urllib.error.HTTPError as exc:
             raise self._api_error(exc, method, path) from exc
+        except _https.TooLarge as exc:
+            raise ApiError(0, str(exc), method=method, path=path) from exc
         except OSError as exc:
-            raise ApiError(0, f"the control plane is unreachable: {exc}", method=method, path=path) from exc
+            raise OccamConnectionError(0, f"the control plane is unreachable: {exc}", method=method,
+                                       path=path) from exc
         return _json_body(body, method, path)
 
     def get_decision_plane_bundle(self, measurement: str | None = None) -> dict[str, Any]:
@@ -724,8 +805,8 @@ class OccamClient:
         (``decision_plane.bundle_recorded``; 503 ``OCCAM_ERR_016`` and
         nothing stored without the entry). Returns ``{bundle, created}``: the
         same manifest at the same URL again is ``created: false``, anything
-        else under the same measurement a 409. ``tools/dp-bundle.py publish``
-        calls it after its read-back.
+        else under the same measurement a 409. The operator's publication of
+        the bundle calls it after its read-back.
         """
         import pathlib as _pl
 
@@ -928,16 +1009,21 @@ class OccamClient:
         memory: str | None = None,
         acpi_dir: str | os.PathLike[str] | None = None,
         image: str | os.PathLike[str] | dict[str, Any] | None = None,
+        vcpu_sig: int | None = None,
     ) -> dict[str, Any]:
         """Has the service compute an image's measurement - 201, ``source = build``.
 
         ``tee_type="SEV_SNP"`` (the default) asks for a SEV-SNP launch digest;
         ``tee_type="TDX"`` for a TD measurement (see below).
 
-        **SEV-SNP.** ``vcpus`` and ``vcpu_type`` are required. The OVMF goes
+        **SEV-SNP.** ``vcpus`` is required, and exactly one of ``vcpu_type``
+        (QEMU's ``-cpu`` model) and ``vcpu_sig`` (the CPU signature itself,
+        CPUID leaf 1 EAX, for a guest started with ``-cpu host`` such as
+        OpenStack Nova's: its save areas carry the host's family, model and
+        stepping; :func:`occam.image.vcpu_sig` computes it). The OVMF goes
         **raw** in the body (``application/octet-stream``, 8 MiB at most). The
         kernel and the initrd are not sent: their SHA-256 is computed here and
-        sent as a parameter, as ``tools/register-image.sh`` does. Giving
+        sent as a parameter. Giving
         ``kernel`` requests a **measured direct boot** (kernel, initrd, command
         line); omitting it requests the digest of the firmware alone, which
         constrains neither kernel, nor initrd, nor agent. ``cmdline`` and
@@ -969,8 +1055,8 @@ class OccamClient:
         only the kernel's Authenticode SHA-384 and the initrd's SHA-384 are
         sent (:mod:`occam.tdx_image`); ``cmdline`` is the ``-append`` string
         exactly (the firmware appends `` initrd=initrd`` itself); ``acpi_dir``
-        holds the three blobs ``deployment/tdx/tdx-acpi-tables.sh`` generated
-        with the host's QEMU. All are required, and the SEV-SNP parameters
+        holds the three ACPI blobs generated with the TDX host's QEMU (your
+        operator gives you them). All are required, and the SEV-SNP parameters
         are refused. The value assumes an **empty variable store** (no
         ``NvVars`` on the TD's ESP), and ``source_ref`` says so and that the
         ACPI digests are the caller's. The response adds ``tee_type``,
@@ -989,14 +1075,14 @@ class OccamClient:
         if tee_type == "TDX" and image is not None:
             query = self._tdx_image_query(image, fw, kernel=kernel, initrd=initrd, cmdline=cmdline,
                                           memory=memory, acpi_dir=acpi_dir, vcpus=vcpus,
-                                          vcpu_type=vcpu_type, kernel_sha256=kernel_sha256,
+                                          vcpu_type=vcpu_type, vcpu_sig=vcpu_sig, kernel_sha256=kernel_sha256,
                                           initrd_sha256=initrd_sha256, sev_features=sev_features,
                                           root_hash=root_hash)
         elif image is not None:
             raise ValueError("image is a TDX input: pass tee_type=\"TDX\"")
         elif tee_type == "TDX":
             query = self._tdx_compute_query(
-                vcpus=vcpus, vcpu_type=vcpu_type, kernel=kernel, initrd=initrd, cmdline=cmdline,
+                vcpus=vcpus, vcpu_type=vcpu_type, vcpu_sig=vcpu_sig, kernel=kernel, initrd=initrd, cmdline=cmdline,
                 kernel_sha256=kernel_sha256, initrd_sha256=initrd_sha256, sev_features=sev_features,
                 root_hash=root_hash, memory=memory, acpi_dir=acpi_dir,
             )
@@ -1004,7 +1090,7 @@ class OccamClient:
             if memory is not None or acpi_dir is not None:
                 raise ValueError("memory and acpi_dir are TDX parameters: pass tee_type=\"TDX\"")
             query = self._snp_compute_query(
-                vcpus=vcpus, vcpu_type=vcpu_type, kernel=kernel, initrd=initrd, cmdline=cmdline,
+                vcpus=vcpus, vcpu_type=vcpu_type, vcpu_sig=vcpu_sig, kernel=kernel, initrd=initrd, cmdline=cmdline,
                 kernel_sha256=kernel_sha256, initrd_sha256=initrd_sha256, sev_features=sev_features,
                 root_hash=root_hash,
             )
@@ -1017,10 +1103,14 @@ class OccamClient:
     def _snp_compute_query(
         *, vcpus: int | None, vcpu_type: str | None, kernel: Any, initrd: Any, cmdline: str | None,
         kernel_sha256: str | None, initrd_sha256: str | None, sev_features: int | None,
-        root_hash: str | None,
+        root_hash: str | None, vcpu_sig: int | None = None,
     ) -> dict[str, Any]:
-        if vcpus is None or vcpu_type is None:
-            raise ValueError("vcpus and vcpu_type are required for SEV_SNP")
+        if vcpus is None or (vcpu_type is None) == (vcpu_sig is None):
+            raise ValueError("vcpus and vcpu_type (or vcpu_sig in its place, exactly one of the two) are required "
+                             "for SEV_SNP")
+        if vcpu_sig is not None and (isinstance(vcpu_sig, bool) or not isinstance(vcpu_sig, int)
+                                     or not 0 < vcpu_sig < 2 ** 32):
+            raise ValueError(f"vcpu_sig {vcpu_sig!r}: CPUID leaf 1 EAX, an integer from 1 to 2^32 - 1")
         if kernel is not None and kernel_sha256 is not None:
             raise ValueError("give kernel or kernel_sha256, not both")
         if initrd is not None and initrd_sha256 is not None:
@@ -1040,6 +1130,7 @@ class OccamClient:
         return {
             "vcpus": int(vcpus),
             "vcpu_type": vcpu_type,
+            "vcpu_sig": vcpu_sig,
             "sev_features": sev_features,
             "kernel_sha256": k,
             "initrd_sha256": i,
@@ -1079,11 +1170,11 @@ class OccamClient:
     def _tdx_compute_query(
         *, vcpus: int | None, vcpu_type: str | None, kernel: Any, initrd: Any, cmdline: str | None,
         kernel_sha256: str | None, initrd_sha256: str | None, sev_features: int | None,
-        root_hash: str | None, memory: str | None, acpi_dir: Any,
+        root_hash: str | None, memory: str | None, acpi_dir: Any, vcpu_sig: int | None = None,
     ) -> dict[str, Any]:
         # root_hash is not an SEV-SNP-only parameter: the TDX route reads the
         # same roothash= token from the -append string.
-        snp_only = {"vcpus": vcpus, "vcpu_type": vcpu_type, "kernel_sha256": kernel_sha256,
+        snp_only = {"vcpus": vcpus, "vcpu_type": vcpu_type, "vcpu_sig": vcpu_sig, "kernel_sha256": kernel_sha256,
                     "initrd_sha256": initrd_sha256, "sev_features": sev_features}
         given = [name for name, v in snp_only.items() if v is not None]
         if given:
@@ -1155,7 +1246,7 @@ class OccamClient:
         **And for enrolment credentials**: the answer's
         ``enrolment_credentials_to_resign`` counts the tenant's live
         credentials the new key does not sign. Each is refused at its node's
-        next enrolment (the agent exits 79, a disk-bound node powers off)
+        next enrolment (the agent exits 79, a node whose disks wait for it stays locked)
         until :meth:`resign_enrolment_credential` (``occam-credential
         resign``) re-signs it - do that right after the rotation, before any
         such node reboots. ``None`` when the service could not count them.
@@ -1512,7 +1603,7 @@ class OccamClient:
         """
         from . import firmware as _firmware  # not with the package: `python -m occam.firmware`
 
-        return _firmware.list_firmware(self.endpoint, timeout=_TIMEOUT, context=self._ctx,
+        return _firmware.list_firmware(self.endpoint, timeout=self._timeout, context=self._ctx,
                                        allow_http=not self._verify_tls)
 
     def fetch_firmware(self, ref: str) -> tuple[dict[str, Any], bytes]:
@@ -1527,7 +1618,7 @@ class OccamClient:
         """
         from . import firmware as _firmware
 
-        return _firmware.fetch_firmware(self.endpoint, ref, timeout=2 * _TIMEOUT, context=self._ctx,
+        return _firmware.fetch_firmware(self.endpoint, ref, timeout=2 * self._timeout, context=self._ctx,
                                         allow_http=not self._verify_tls)
 
     def publish_firmware(
@@ -1552,9 +1643,10 @@ class OccamClient:
         Returns ``{firmware, created, profiles_updated}``: the same bytes and
         description again change nothing (``created: false``); a new
         ``profiles`` list replaces the old one; anything else for the same
-        bytes, or a ``name`` already given to other bytes, is 409. There is no
-        withdrawal. ``occam-firmware publish`` and
-        ``deployment/5_HOST_TEE_SNP.sh firmware publish`` call this.
+        bytes, or a ``name`` already given to other bytes, is 409. A
+        superseded firmware nothing uses is withdrawn with
+        :meth:`unpublish_firmware`. ``occam-firmware publish`` (an operator
+        command) calls this.
         """
         from . import firmware as _firmware
 
@@ -1562,6 +1654,46 @@ class OccamClient:
                                                  build_recipe=build_recipe, profiles=profiles)
         resp = self._call("PUT", f"/api/v1/firmware/{sha}", query=query, raw=data)
         return _firmware.check_publication(resp, sha)
+
+    def firmware_usage(self, sha256: str) -> dict[str, Any]:
+        """Who runs on a published firmware - ``GET /api/v1/firmware/{sha256}/usage``.
+
+        ``{firmware, status, newest_for_tee, measurements, enclaves,
+        not_recorded_measurements, not_recorded_enclaves,
+        not_recorded_unattributed, unpublish}``: the whitelist rows whose
+        ``source_ref`` names this firmware's SHA-256 and the enclaves, not
+        revoked, whose newest passing result names one of them; apart, the
+        rows of its TEE that name no firmware (computed by an older service),
+        which may have been computed with it or with another. ``status`` is
+        ``in_service``, ``superseded_in_use`` or ``superseded_unused``.
+        ``unpublish`` (``{allowed, needs_acknowledgement, refusal}``) is
+        given to an administrator reading the whole fleet, ``None`` otherwise.
+        An administrator reads every tenant's rows, a tenant's caller its own.
+        """
+        from . import firmware as _firmware
+
+        sha = _firmware.checked_sha256(sha256)
+        return _firmware.check_usage(self._call("GET", f"/api/v1/firmware/{sha}/usage"), sha)
+
+    def unpublish_firmware(self, sha256: str, *, acknowledge_not_recorded: bool = False) -> dict[str, Any]:
+        """Unpublish a superseded firmware - ``DELETE /api/v1/firmware/{sha256}``. **Administrators only.**
+
+        Audited first (``firmware.unpublished``). Refused 409, naming why,
+        while a launch profile names the firmware, while it is the newest
+        published for its TEE, while any whitelist row of any tenant names
+        it, and while rows of its TEE naming no firmware exist unless
+        ``acknowledge_not_recorded`` says they were read
+        (:meth:`firmware_usage`). The order: the replacements attest, the old
+        measurements are withdrawn, then the firmware is unpublished.
+        Returns ``{sha256, name, unpublished}``. ``occam-firmware unpublish``
+        (an operator command) calls this.
+        """
+        from . import firmware as _firmware
+
+        sha = _firmware.checked_sha256(sha256)
+        query = {"acknowledge_not_recorded": "true"} if acknowledge_not_recorded else None
+        resp = self._call("DELETE", f"/api/v1/firmware/{sha}", query=query)
+        return _firmware.check_unpublication(resp, sha)
 
     # ── enclaves ────────────────────────────────────────────────────────
 
@@ -1572,8 +1704,17 @@ class OccamClient:
         tenant_id: str | None = None,
         tee_type: str | None = None,
         search: str | None = None,
+        key_mode: str | None = None,
     ) -> list[dict[str, Any]]:
         """The enclaves, all pages, filterable by status (``verified``, ``revoked``…).
+
+        ``key_mode`` narrows them to the key mode DECLARED for each
+        enclave's policy (the attached one, else the one that decided its
+        last attestation): ``whole``, ``split``, ``customer``, or
+        ``undeclared`` for an enclave whose policy declares none or that has
+        no policy. Applied by the service; another value is refused 400. A
+        declaration, not attested: ``key_custody["mode"]`` says what is
+        stored. An older service ignores it.
 
         Each carries ``measurement``: the one its newest
         PASSING attestation result names (lowercase hex), ``None`` when it never
@@ -1581,7 +1722,13 @@ class OccamClient:
         Relying Party verifies itself.
 
         Each carries ``role``:
-        ``k8s_node``, ``cvm``, ``disk_bound_node``, ``lab`` or ``unknown``,
+        ``k8s_node``, ``cvm_image`` (a cVM built by ``occam-image``),
+        ``cvm_nova_image`` (a cVM built by ``occam-image --target nova`` and
+        launched by OpenStack Nova: memory encrypted, OS measured, ``/data``
+        encrypted; its node id starting ``occam-nova-image-``),
+        ``cvm_nova`` (a cVM of an OpenStack Nova host, its node id starting
+        ``occam-openstack-``: memory encrypted, the OS on its disk not
+        measured), ``disk_bound_node``, ``lab`` or ``unknown``,
         derived by the service from the node name, the tenant's secrets and its
         declared image kinds (``declare_policy_image_kind``),
         NOT attested: a label, never a fact to decide on. Absent from an
@@ -1598,12 +1745,32 @@ class OccamClient:
         last attestation), its declared key mode and the secrets stored under
         it, NOT attested. Absent from an older service."""
         return self._paged(
-            "/api/v1/enclaves", {"status": status, "tenant_id": tenant_id, "tee_type": tee_type, "search": search}
+            "/api/v1/enclaves",
+            {"status": status, "tenant_id": tenant_id, "tee_type": tee_type, "search": search, "key_mode": key_mode},
         )
 
     def get_enclave(self, enclave_id: str) -> dict[str, Any]:
         """One enclave, with its derived ``role`` and ``key_custody`` (see :meth:`list_enclaves`)."""
         return self._call("GET", f"/api/v1/enclaves/{enclave_id}")
+
+    def get_enclave_measurement(self, enclave_id: str) -> dict[str, Any]:
+        """An enclave's measurement, its whitelist row and its firmware.
+
+        ``measurement`` (the one its newest passing result names, ``None``
+        when it never passed), the tenant's whitelist row of it
+        (``whitelisted``, ``source``, ``source_ref``, ``root_hash``,
+        ``approved_at``), and the published firmware the row was computed
+        with: ``firmware_sha256``, ``firmware`` (an entry of
+        :meth:`list_firmware`, or ``None``) and ``firmware_link``, one of
+        ``published``, ``not_published``, ``not_recorded`` (an observed row,
+        or a SEV-SNP row computed before the service recorded the firmware's
+        SHA-256), ``not_whitelisted`` and ``no_measurement``. Read from data
+        the service holds, never attested again: that the hardware ran this
+        firmware is what the measurement says, checked by recomputing it from
+        the bytes :meth:`fetch_firmware` returns. An older service answers
+        404.
+        """
+        return self._call("GET", f"/api/v1/enclaves/{enclave_id}/measurement")
 
     def enclave_history(self, enclave_id: str) -> list[dict[str, Any]]:
         """An enclave's attestations, newest first: ``passed``, ``status``,
@@ -1714,11 +1881,12 @@ class OccamClient:
         path = _revocation_stream.STREAM_PATH
         req = urllib.request.Request(self.endpoint + path, headers=headers)  # noqa: S310
         try:
-            resp = urllib.request.urlopen(req, timeout=idle_timeout, context=self._ctx)  # noqa: S310
+            resp = _https.open_request(req, timeout=idle_timeout, context=self._ctx, follow_redirects=False)
         except urllib.error.HTTPError as exc:
             raise self._api_error(exc, "GET", path) from exc
         except OSError as exc:
-            raise ApiError(0, f"the control plane is unreachable: {exc}", method="GET", path=path) from exc
+            raise OccamConnectionError(0, f"the control plane is unreachable: {exc}", method="GET",
+                                       path=path) from exc
         ctype = resp.headers.get("Content-Type", "")
         if not ctype.startswith("text/event-stream"):
             resp.close()
@@ -1783,7 +1951,7 @@ class OccamClient:
         ``serial`` is a listing's ``serial_number``, what ``openssl x509
         -noout -serial`` prints, or ``cert.serial_number`` as an int.
         """
-        return _certificate_revocation_at(self.endpoint, serial, timeout=_TIMEOUT, context=self._ctx)
+        return _certificate_revocation_at(self.endpoint, serial, timeout=self._timeout, context=self._ctx)
 
     # ── the tenant CA ───────────────────────────────────────────────────
 
@@ -1894,7 +2062,8 @@ class OccamClient:
           (``certificates_revoked``): each agent enrols again.
 
         The ingress trusts the new root only once its secret is rewritten:
-        ``next_step`` says how (``2_DEPLOY_OCCAM.sh --agent-ca``). The
+        ``next_step`` says how (the operator's deployment, with its agent CA
+        option). The
         ``pki.root_rotation`` audit entry is written first (503
         ``OCCAM_ERR_016`` and nothing rotated without it). 403 for anyone but
         an administrator; :class:`NotFound` when the region has no root yet.
@@ -2285,6 +2454,7 @@ class OccamClient:
         body, headers = self._send(
             "GET", path,
             query={"tenant_id": tenant_id, "action": action, "actor_type": actor_type, "enclave_id": enclave},
+            limit=_https.MAX_EXPORT_BYTES,
         )
         ctype = (headers.get("Content-Type") or "").lower()
         if not ctype.startswith("text/csv"):

@@ -16,7 +16,7 @@ handler that produces the value, named under it.
 | You need | Where it comes from |
 |---|---|
 | The control plane's base URL, `$OCCAM` | Your region's endpoint; see [API reference](api-reference.md#before-you-start) |
-| A tenant bearer token, `$TOKEN` | Your tenant's OAuth client (`occam-<your tenant>`, made by the operator; `occam-automation`, the SDK's default `client_id`, is the deployment's own tenant's); see [API reference - Your first calls](api-reference.md#your-first-calls) |
+| A tenant bearer token, `$TOKEN` | Your tenant's OAuth client (`occam-<your tenant>`, made by the operator; `occam-automation` is the deployment's own tenant's; the SDK assumes no client); see [API reference - Your first calls](api-reference.md#your-first-calls) |
 | Optional: the Python SDK, `occam-sdk` 1.1.0 | `occam.client.OccamClient`; an error answer raises `occam.errors.ApiError` (`status`, `error_code`, `message`, `request_id`), a `404` its subclass `NotFound` |
 
 ## Reading a status

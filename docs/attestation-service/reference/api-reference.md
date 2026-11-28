@@ -7,19 +7,24 @@ status: built
 
 # API reference
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 Who may call which route of the oCCAM control plane, what each route does,
 and why it refuses. Every route, field and code on this page is read from the
-handlers in `control-plane/api-gw/src/` and the generated contract.
+handlers in `src/` and the generated contract.
 
 ## Before you start
 
 | You need | Where it comes from |
 |---|---|
 | The control plane's base URL, `$OCCAM` | Your region's endpoint. Its discovery document names its `issuer` (see [Public endpoints](#public-endpoints)) |
-| A tenant credential for `/api/v1/*` | A Keycloak OAuth client of your tenant and its secret - `occam-<your tenant>`, made by the operator (`occam-automation`, the SDK's default `client_id`, is the deployment's own tenant's) - or an access token obtained by your own pipeline |
+| A tenant credential for `/api/v1/*` | A Keycloak OAuth client of your tenant and its secret - `occam-<your tenant>`, made by the operator (`occam-automation` is the deployment's own tenant's; the SDK assumes no client) - or an access token obtained by your own pipeline |
 | Nothing, for `/.well-known/*` and `/eat/profile/*` | They are public |
 | An enrolled agent's client certificate, for `/v1/*` | The agent obtains it itself at enrolment ([Enroll a TEE node](../how-to/enroll-a-tee-node.md)); you never call these routes by hand |
-| Optional: the Python SDK, `occam-sdk` 1.1.0 | `clients/occam-sdk-python`; `occam.client.OccamClient` wraps the tenant API, `occam.verify` the public one ([SDK kit](../../sdk-python/README.md)) |
+| Optional: the Python SDK, `occam-sdk` 1.1.0 | `occam-sdk`; `occam.client.OccamClient` wraps the tenant API, `occam.verify` the public one ([SDK kit](../../sdk-python/README.md)) |
 
 ## Your first calls
 
@@ -74,15 +79,15 @@ handlers in `control-plane/api-gw/src/` and the generated contract.
 > | **This page** - [`api-reference.html`](api-reference.html) | *Why* - who may call what, why an endpoint refuses, what a field means | Written by a person |
 > | [**`api-endpoints.html`**](api-endpoints.html) | *What* - every endpoint, its parameters, its responses, an example | Generated from the contract |
 > | [**`openapi.json`**](openapi.json) | The machine contract a client generator reads | Generated |
-> | The conformance suite, `control-plane/api-gw/src/rest/mod.rs` | Whether the contract still matches the code | `cargo test -p occam-api-gw --bins`, on the server |
+> | The conformance suite, `mod.rs` | Whether the contract still matches the code | `cargo test -p occam-api-gw --bins`, on the server |
 >
 > The endpoint browser is **generated on purpose**: a hand-written endpoint
 > list would be a third description of one API. Regenerate both HTML pages
 > with:
 >
 > ```
-> python scripts/md_to_html.py product-documentation/attestation-service/reference/api-reference.md --template api
-> OCCAM_ROOT=$(pwd) python tools/gen-api-html.py
+> python md_to_html.py product-documentation/attestation-service/reference/api-reference.md --template api
+> OCCAM_ROOT=$(pwd) python gen-api-html.py
 > ```
 
 Base path, for every call on this page:
@@ -101,7 +106,7 @@ both at the root and under that prefix (see [Public endpoints](#public-endpoints
 3.1: **78 paths, 93 operations, 96 named schemas**, an example on the 88
 successful responses that carry a body, and **58 tenant paths
 (`/api/v1/*`)**. Recount with
-`OCCAM_ROOT=$(pwd) python tools/gen-openapi.py` rather than copying the
+`OCCAM_ROOT=$(pwd) python gen-openapi.py` rather than copying the
 numbers.
 
 **What the router serves and the contract does not name:**
@@ -111,7 +116,7 @@ numbers.
 | Seven `GET /agent/*` routes | Deliberately: `install.sh`, `uninstall.sh`, `latest`, `signing-key.pem`, `{version}/CHECKSUMS.txt`, `{version}/CHECKSUMS.sig`, `{version}/{filename}` (`rest/agent.rs`). A package-distribution surface, public, served before any enrolment |
 
 The contract is **checked against the code**. The conformance suite in
-`control-plane/api-gw/src/rest/mod.rs` asserts:
+`mod.rs` asserts:
 
 | Check | Why it exists |
 |---|---|
@@ -131,20 +136,20 @@ enforces it rather than a reviewer.
 
 Two further checks run outside the Rust build:
 
-- **Field names of the agent-plane bodies.** `tools/gen-openapi.py` reads the
+- **Field names of the agent-plane bodies.** `gen-openapi.py` reads the
   fields of `AttestRequest`, `AttestResponse`, `EnrollRequest`,
   `EnrollResponse`, `HeartbeatRequest`, `HeartbeatResponse`,
   `HardeningReport` and the revocation stream's frame out of the Rust source,
   compares their names and which are required, and **refuses to write a
   document that disagrees**. It reads source text, so it is a heuristic; no
   Rust test serialises each struct.
-- **Success codes.** `OCCAM_ROOT=$(pwd) python tools/check-status-drift.py`
+- **Success codes.** `OCCAM_ROOT=$(pwd) python check-status-drift.py`
   compares every declared 2xx with the literal the handler returns: 72
   operations compared, 12 skipped (no single literal 2xx, or none declared,
   each named), all agreeing.
 
 **What the spec does not do:** it is not generated from the handlers.
-`tools/gen-openapi.py` writes it from declarations a person read off the Rust
+`gen-openapi.py` writes it from declarations a person read off the Rust
 structs, so the checks above are what keep it honest.
 
 ## Who may call what
@@ -238,7 +243,7 @@ everything this API writes (the enclave record, `EnclaveResponse` in
 `rest/enclaves.rs`):
 
 ```json
-{ "id": "…", "tenant_id": "…", "name": "…", "node_id": "…", "role": "cvm", "tee_type": "SEV_SNP",
+{ "id": "…", "tenant_id": "…", "name": "…", "node_id": "…", "role": "cvm_image", "tee_type": "SEV_SNP",
   "status": "verified", "region": "eu-west-gra", "tcb_status": "NotPublished",
   "last_attestation": "…", "policy_id": null, "policy_name": null,
   "evaluated_policy_id": "…", "evaluated_policy_name": "prod",
@@ -257,8 +262,13 @@ deployed).
 (a cVM of an image whose join secret `<image id>-k8s-join` the tenant
 stores, or whose policy `image-<image id>` is declared `k8s_node` with `PUT
 /policies/{id}/image-kind`: a pool in the customer key
-mode stores no join secret), `cvm` (another cVM built by `occam-image`, hostname
-`occam-image-<12 hex>-<instance>`), `disk_bound_node`, `lab` (hostname
+mode stores no join secret), `cvm_image` (another cVM built by `occam-image`, hostname
+`occam-image-<12 hex>-<instance>`; formerly `cvm`), `cvm_nova` (a cVM of an
+OpenStack Nova host whose agent the installer set up: hostname starting
+`occam-openstack-`: memory encrypted, the OS on its disk not measured), `cvm_nova_image` (a
+cVM built by `occam-image --target nova` and launched by OpenStack Nova: hostname
+`occam-nova-image-<12 hex>-<instance>`, memory encrypted, OS measured, `/data` encrypted; not
+deployed), `disk_bound_node`, `lab` (hostname
 `occam-snp-guest` or `occam-tdx-lab`) or `unknown`. It is **derived, not
 attested**: `occam_shared::enclave_role` reads it, when the listing is read,
 from the hostname inside `node_id` (the agent's declaration), the
@@ -322,7 +332,7 @@ Under `/api/v1`, bearer token, scoped to the authenticated tenant.
 are binary layouts this page does not restate. Produce them with the Python
 SDK - `occam.tenant_signing` (`sign_whitelist`, `sign_key_rotation`,
 `sign_policy_set`) and `occam-credential issue` - or the repository's
-`tools/sign-whitelist.py`
+`sign-whitelist.py`
 (`sign-set`, `sign-rotation`, `sign-policies`), and send what they print.
 
 | Path | Verbs | What it is |
@@ -341,9 +351,10 @@ SDK - `occam.tenant_signing` (`sign_whitelist`, `sign_key_rotation`,
 | `/enrolment-credentials` | `GET`, `POST` | The tenant's **enrolment credentials** - what admits a node's enrolment into the tenant. `POST` registers the **public** half of a P-256 key the tenant drew on its own machine: `{id, public_key (130 hex, 04…), expires_at (≤ 365 days), max_nodes?, measurements?, label?, tenant_signature?}`, `201`. `tenant_signature` is required for a tenant that signs (gate 2) and re-verified at every enrolment. `409` for an id or key already registered. Audited `enrolment_credential.created` first. `GET` answers `{"data": […]}` (500 newest at most): `id`, `label`, `public_key_sha256`, `expires_at`, `max_nodes`, `measurements`, `signed`, `nodes_admitted`, `last_used_at`, `created_by`, `revoked_at`, `status` (`active`, `exhausted`, `expired`, `revoked`) - no key. See [Enrolment credentials](#enrolment-credentials). SDK: `issue_enrolment_credential`, `list_enrolment_credentials`; CLI `occam-credential` |
 | `/enrolment-credentials/{id}` | `DELETE` | Revoke one - final, idempotent, no signature needed. `?revoke_enclaves=true` revokes every enclave it admitted too (each through the one revocation path, so each **node** stays refused at enrolment until an administrator reinstates it - a disk-bound node included, whatever credential it is given next). `200 {credential, enclaves_revoked}`. Audited `enrolment_credential.revoked` first. SDK: `revoke_enrolment_credential` |
 | `/enrolment-credentials/{id}/signature` | `PUT` | **Re-sign one** after the tenant's key rotation (`PUT /whitelist/key`): a credential signed under the outgoing key is refused at its node's next enrolment. `{"tenant_signature": "<hex, DER or r‖s>"}`, the tenant's signature over the credential as stored, under its **current** key, verified before the signature column alone is written; `200` with the credential. `400` for a signature that is not hex or not 64 to 72 bytes, `403` for one that does not verify, `409` for a revoked credential or a tenant with no signing key, `404` for another tenant's. Audited `enrolment_credential.resigned` first. The hardening report counts the credentials still to re-sign. SDK: `resign_enrolment_credential`; CLI `occam-credential resign` |
-| `/enclaves` | `GET` | The fleet. `limit` clamped to 1-100; `search`, `tee_type`, `status`, `sort_by`, `sort_order` are applied in SQL |
+| `/enclaves` | `GET` | The fleet. `limit` clamped to 1-100; `search`, `tee_type`, `status`, `key_mode` (`whole`, `split`, `customer` or `undeclared`: the key mode declared for the enclave's policy, not attested), `sort_by`, `sort_order` are applied in SQL |
 | `/enclaves/{id}` | `GET`, `DELETE` | One enclave. An enclave leaves the fleet by being **revoked**; once revoked it can be deleted, which removes the enclave row, its attestation records, its nonces and any **unrevoked** certificate, and keeps the revocation list, the **revoked** certificates and the audit trail - those are what the public lookups answer from. A live enclave is refused with `409` |
 | `/enclaves/{id}/history` | `GET` | Its attestation records, newest first, each with `fail_reason` and `fail_code` |
+| `/enclaves/{id}/measurement` | `GET` | The measurement its newest passing result names, the tenant's whitelist row of it (`source`, `source_ref`, root hash, approval time) and the published firmware the row was computed with (`firmware`, and `firmware_link`: `published`, `not_published`, `not_recorded`, `not_whitelisted`, `no_measurement`). Read from data the service holds; no decision reads it |
 | `/enclaves/{id}/re-attest` | `POST` | `202 {"re_attest_requested": true}`: sets a `verified` or `stale` enclave back to `enrolled` and audits `enclave.re_attest_requested`. Nothing contacts the agent; its next periodic attestation decides |
 | `/enclaves/{id}/revoke` | `POST` | See [Revocation](#revocation) - it does more than set a status |
 | `/enclaves/{id}/reinstate` | `POST` | `is_admin` only, audited `enclave.node_reinstated`. Readmits the **node** of a revoked enclave - its node id (TEE type, measurement, signer and hostname), which a revocation makes refused at enrolment (`403 OCCAM_ERR_010`). The enclave itself stays `revoked`; the node enrols again as a new enclave - restart its agent (`systemctl restart occam-agent`), which exits 79 on `OCCAM_ERR_010` and is not restarted by its unit. See [Revocation](#revocation) |
@@ -351,7 +362,7 @@ SDK - `occam.tenant_signing` (`sign_whitelist`, `sign_key_rotation`,
 | `/revocations` | `GET` | The revocation list, newest first. `?tenant_id=` for an administrator's cross-tenant view |
 | `/enclaves/mrenclaves` | `GET` | The MRENCLAVE whitelist - the measurements this tenant will enrol, with `source` and `source_ref`. Each row carries `enclaves_using`: the tenant's enclaves, not revoked, whose last attestation passed with that measurement (read from the stored result's `cpu_claims.measurement`); absent when it could not be established, which is not `0`. It counts `stale` enclaves, which `stale_enclaves` lists (`id`, `node_id`, `last_attestation`): a node switched off or one superseded by a rebuild, which only the tenant can tell apart. Both observed on the live service. SDK: `list_measurements` |
 | `/enclaves/mrenclaves` | `POST` | Approve one: the whole measurement, 96 hex characters for SEV-SNP and TDX or 64 for a 32-byte value (today a GPU measurement), any other length refused. A 64-hex SEV-SNP row is accepted and matches nothing. `source` `observed` (the default) or `imported`, and `build` only with a `source_ref`. Audited first; `201 {"tenant_id", "mrenclave", "added", "source", "source_ref"}`, `added` `false` when the value was already approved. SDK: `add_measurement` |
-| `/enclaves/mrenclaves/compute` | `POST` | **Approve an image, not a number.** The service computes the launch measurement itself from the image artefacts and stores it `source = build` on its own authority. **SEV-SNP** (`tee_type` absent or `SEV_SNP`): the firmware (OVMF) is the raw request body; `vcpus` and `vcpu_type` are required (a missing one is `400 OCCAM_ERR_014`), `sev_features`, `kernel_sha256`, `initrd_sha256`, `cmdline` optional. The answer's `mrenclave` is the whole 48-byte digest, 96 hex (`digest_full` repeats it). Omitting `kernel_sha256` computes a `-bios` digest that constrains no kernel and no agent, and the response says which it computed. Observed on the live service: the computed value equalled the silicon's report, all 48 bytes. **`tee_type=TDX`**: the OVMF is the body and the query is `memory` (QEMU's `-m` with a mandatory unit, `8G` - a bare number is refused), `kernel_authenticode_sha384`, `initrd_sha384`, `cmdline` (the `-append` string exactly, without the ` initrd=initrd` edk2 appends, which the service adds), `acpi_table_loader_sha384`, `acpi_rsdp_sha384`, `acpi_tables_sha384` (96 hex each), all required; the SEV-SNP parameters are refused for TDX and the TDX ones for SEV-SNP, each with a `400` naming it. The service computes MRTD and RTMR0-2 (`occam_shared::tdx_launch`), assumes an empty variable store (no `NvVars`), and stores the TD measurement with `source_ref` `computed by api-gw: TDX, OVMF sha256 …, memory …, …`; the `201` adds `tee_type`, `registers` `{mrtd, rtmr0, rtmr1, rtmr2}` and `events` `[{register, event, digest}]`. Observed: a TD's measurement computed and stored `source = build`. **Optional `root_hash`, both TEEs** (`occam_shared::measured_root`): exactly one `roothash=<root_hash>` token in `cmdline` - on SEV-SNP a kernel is also required; on TDX the appended ` initrd=initrd` is not a token - else `400` and nothing stored. The row then records `root_hash` under a MAC that covers it, `covers` ends in `root filesystem (dm-verity)`, and a policy with `require_measured_root` can pass it. It checks the command line, not that the initrd enforces dm-verity. Observed on SEV-SNP (a disk-bound node) and on TDX (an `occam-image` TD). `GET /enclaves/mrenclaves` reports `root_hash`, `null` when none was established; `POST /enclaves/mrenclaves` cannot set it. SDK: `compute_measurement` |
+| `/enclaves/mrenclaves/compute` | `POST` | **Approve an image, not a number.** The service computes the launch measurement itself from the image artefacts and stores it `source = build` on its own authority. **SEV-SNP** (`tee_type` absent or `SEV_SNP`): the firmware (OVMF) is the raw request body; `vcpus` is required, and exactly one of `vcpu_type` (QEMU's `-cpu` model) and `vcpu_sig` (the CPU signature itself, CPUID leaf 1 EAX, for a guest QEMU starts with `-cpu host`, such as OpenStack Nova's host-passthrough; not deployed) (a missing one, or both, is `400 OCCAM_ERR_014`), `sev_features`, `kernel_sha256`, `initrd_sha256`, `cmdline` optional. The answer's `mrenclave` is the whole 48-byte digest, 96 hex (`digest_full` repeats it). Omitting `kernel_sha256` computes a `-bios` digest that constrains no kernel and no agent, and the response says which it computed. Observed on the live service: the computed value equalled the silicon's report, all 48 bytes. **`tee_type=TDX`**: the OVMF is the body and the query is `memory` (QEMU's `-m` with a mandatory unit, `8G` - a bare number is refused), `kernel_authenticode_sha384`, `initrd_sha384`, `cmdline` (the `-append` string exactly, without the ` initrd=initrd` edk2 appends, which the service adds), `acpi_table_loader_sha384`, `acpi_rsdp_sha384`, `acpi_tables_sha384` (96 hex each), all required; the SEV-SNP parameters are refused for TDX and the TDX ones for SEV-SNP, each with a `400` naming it. The service computes MRTD and RTMR0-2 (`occam_shared::tdx_launch`), assumes an empty variable store (no `NvVars`), and stores the TD measurement with `source_ref` `computed by api-gw: TDX, OVMF sha256 …, memory …, …`; the `201` adds `tee_type`, `registers` `{mrtd, rtmr0, rtmr1, rtmr2}` and `events` `[{register, event, digest}]`. Observed: a TD's measurement computed and stored `source = build`. **Optional `root_hash`, both TEEs** (`occam_shared::measured_root`): exactly one `roothash=<root_hash>` token in `cmdline` - on SEV-SNP a kernel is also required; on TDX the appended ` initrd=initrd` is not a token - else `400` and nothing stored. The row then records `root_hash` under a MAC that covers it, `covers` ends in `root filesystem (dm-verity)`, and a policy with `require_measured_root` can pass it. It checks the command line, not that the initrd enforces dm-verity. Observed on SEV-SNP (a disk-bound node) and on TDX (an `occam-image` TD). `GET /enclaves/mrenclaves` reports `root_hash`, `null` when none was established; `POST /enclaves/mrenclaves` cannot set it. SDK: `compute_measurement` |
 | `/enclaves/mrenclaves/{mrenclave}` | `DELETE` | Withdraw one. Decides what may enrol **next**; enrolled agents keep their certificates. An administrator **must** pass `?tenant_id=` (`400` otherwise; observed on the live service). `200 {"removed", "mrenclave", "audited"}`; `audited` is always `true`: the entry is written first, and without it nothing is withdrawn (`503 OCCAM_ERR_016`). SDK: `remove_measurement`; the SDK's `examples/withdraw_measurement.py --revoke-stale` withdraws and re-signs in one step. **Under a required signed whitelist (gate 2) any withdrawal makes `signature_matches_current_set` false, and every enrolment of the tenant is refused (`403 OCCAM_ERR_007`) until the tenant re-signs.** The dashboard's Measurements page shows `enclaves_using` and warns before a withdrawal |
 | `/whitelist/signature` | `GET` | Gate 2's state. Read `signature_matches_current_set` before requiring it: a signature stops matching the moment a measurement is added or withdrawn, and while the epoch in force is below the tenant's recorded floor, an older signed whitelist put back. `409` "The tenant's whitelist key does not hold: <reason>" when the key chain does not (see `PUT /whitelist/key`) |
 | `/whitelist/signature` | `POST` | Submit a set signed by the tenant's own key. Verified against the rows in the table, never against a count the caller supplies (`403` when it does not verify over them). The `epoch` must be above the one in force and above the highest epoch ever put in force for the tenant (`whitelist_epoch_floor`, append-only by grant), else `400` naming the epoch to sign; a submission another went ahead of is `409` and stores nothing. An older signed whitelist put back in the database is refused at enrolment (`403 OCCAM_ERR_007`; observed on the live service). `409` "The tenant's whitelist key does not hold: <reason>" when the key chain does not (see `PUT /whitelist/key`) |
@@ -393,7 +404,9 @@ SDK - `occam.tenant_signing` (`sign_whitelist`, `sign_key_rotation`,
 | `/settings/air-gap` | `GET` | Whether collateral fetching is blocked: `{air_gap_mode, message}`, asked of verifier-svc. When verifier-svc does not answer, or its answer does not read, the mode is unknown: `503` `OCCAM_ERR_012` (an older service answered `200` with `air_gap_mode: false`) |
 | `/settings/collateral-endpoints` | `GET` | The manufacturer endpoints the verifier uses, read-only: verifier-svc's own report, relayed as it is - `{air_gap_mode, endpoints: [{manufacturer, service_name, url, spec_version, spec_url, tee_types, consulted, products, note}]}`; `503 OCCAM_ERR_012` when verifier-svc does not answer or its answer cannot be read |
 | `/settings/air-gap/{enable\|disable}` | `POST` | Toggle it. `is_admin` only (`403 OCCAM_ERR_004`); audited first. Answers `{air_gap_mode, message}` with verifier-svc's status; `502` when its answer cannot be read, `503` when it cannot be reached |
-| `/firmware/{sha256}` | `PUT` | **Publish a firmware** *(observed on the live service)* - the OVMF launch measurements are computed against, then served to anyone at `/.well-known/firmware`. `is_admin` only (`403 OCCAM_ERR_004`). The body is the file, raw (`application/octet-stream`, 8 MiB at most); `{sha256}` is its SHA-256, which the body must hash to; the query is `name`, `tee_type` (`SEV_SNP` or `TDX`), `version`, `build_recipe` and optional `profiles` (comma-separated). `400` for a malformed field, a body that does not hash to the path, or one that is not a firmware for `tee_type` (SEV metadata, or TDVF metadata, read with the product's parsers). Audited `firmware.published` first, under the system tenant. `200 {firmware, created, profiles_updated}`: the same bytes and description again change nothing, a new `profiles` list replaces the old one, anything else for the same bytes - or the name of other bytes - is `409`. No `DELETE`. See [Obtain and verify the firmware](../how-to/obtain-and-verify-firmware.md) |
+| `/firmware/{sha256}` | `PUT` | **Publish a firmware** *(observed on the live service)* - the OVMF launch measurements are computed against, then served to anyone at `/.well-known/firmware`. `is_admin` only (`403 OCCAM_ERR_004`). The body is the file, raw (`application/octet-stream`, 8 MiB at most); `{sha256}` is its SHA-256, which the body must hash to; the query is `name`, `tee_type` (`SEV_SNP` or `TDX`), `version`, `build_recipe` and optional `profiles` (comma-separated). `400` for a malformed field, a body that does not hash to the path, or one that is not a firmware for `tee_type` (SEV metadata, or TDVF metadata, read with the product's parsers). Audited `firmware.published` first, under the system tenant. `200 {firmware, created, profiles_updated}`: the same bytes and description again change nothing, a new `profiles` list replaces the old one, anything else for the same bytes - or the name of other bytes - is `409`. See [Obtain and verify the firmware](../how-to/obtain-and-verify-firmware.md) |
+| `/firmware/{sha256}` | `DELETE` | **Unpublish a superseded firmware** *(written, not deployed)* - `is_admin` only (`403 OCCAM_ERR_004`). Audited `firmware.unpublished` first, under the system tenant. Refused `409 OCCAM_ERR_014`, naming why, while a launch profile names the firmware, while it is the newest published for its TEE, while any whitelist row of any tenant was computed with it, and while rows of its TEE naming no firmware exist unless `?acknowledge_not_recorded=true`. `200 {sha256, name, unpublished}` |
+| `/firmware/{sha256}/usage` | `GET` | **Who runs on a firmware** *(written, not deployed)* - the whitelist rows computed with it, the enclaves running them, and apart the rows of its TEE that name no firmware (never attributed by a guess); `status` (`in_service`, `superseded_in_use`, `superseded_unused`) and, for an administrator reading the whole fleet, `unpublish` (whether the `DELETE` would be accepted). A tenant reads its own rows. `404 OCCAM_ERR_015` for nothing published |
 | `/decision-plane/bundles` | `GET` | **Every recorded decision-plane launch bundle**, newest first. Administrators only; `503` when unreadable |
 | `/decision-plane/bundles/{measurement}` | `PUT` | **Record a decision-plane bundle's publication** *(observed on the live service: a bundle recorded, `created: new`)* - body `{manifest_json, url}`: `manifest.json` as published (`occam-dp-bundle/v1`, its bounds those of `occam.dp_bundle`) and its https address, exactly `<prefix>/<measurement>/` under the deployment's bundle bucket (`OCCAM_DP_BUNDLE_URL_PREFIX`, measured into the decision plane; a deployment without one records nothing). Administrators only, audited `decision_plane.bundle_recorded` first; written once (the same again `created: false`, anything else `409`). The operator's publishing tool calls it after its read-back |
 | `/decision-plane/bundles/{measurement}/supersede` | `POST` | **Supersede a bundle's record** - body `{manifest_json, url, reason}`, the same rules and a reason of one line (512 characters at most). Administrators only, audited `decision_plane.bundle_superseded` first; `404` when nothing is recorded, `409` when the record in force already names it. Appended, never rewritten: every route then answers the new record, its time in `superseded_at`. `200 {bundle}` |
@@ -557,7 +570,7 @@ On an older service a measurement anyone could reproduce enrolled into every ten
 whose whitelist held it, and a copy naming a known node's hostname was
 re-issued that enclave's certificate and replaced its encryption key.
 
-- **The key is the tenant's.** `occam-credential issue` (SDK 0.8.0) draws a
+- **The key is the tenant's.** `occam-credential issue` draws a
   P-256 key on the tenant's machine and registers its public half
   (`POST /api/v1/enrolment-credentials`). The guest receives one line,
   `occam-ec1.<id>.<base64url scalar>`, outside its measurement, at
@@ -804,7 +817,7 @@ hands:
 
 ```text
 tenant (its own machine)                       oCCAM
-  tools/sign-whitelist.py sign-policies
+  sign-whitelist.py sign-policies
     signs ALL its policies at one epoch        GET /api/v1/policies/signature
     domain "occam/policy-set/ecdsa-p256/v2\0"    -> signer, set_epoch, each digest,
     policies sorted by name, length-prefixed     signature_matches_current_set
@@ -1360,7 +1373,7 @@ secret in the clear over TLS, and exists only for an enclave that registered
 no `encryption_pubkey` at enrolment. **A caller that needs the strong form
 checks for `wrapped` and refuses the response otherwise.** `is_share` is
 always present: `true` means the bytes are one share of a 2-of-2 XOR split and
-are useless without the share the customer kept (`tools/split-secret.py`,
+are useless without the share the customer kept (`split-secret.py`,
 `occam_shared::secret_split`). Both observed on the live service, refusals
 included.
 
@@ -1399,11 +1412,8 @@ see [Release a secret](../how-to/release-a-secret.md).
 
 The customer's share of a split secret goes through the customer's share
 releaser, not through this API. The releaser is `occam-share-releaser`, the
-console script of the Python SDK's `occam.share_releaser` (SDK 0.8.0,
-installed from the wheel or checkout you were given - it is on no public
-index, so a bare `pip install occam-sdk` finds nothing or someone else's
-package; [SDK, chapter 2](../../sdk-python/02-install-and-authenticate.md)); in a checkout, `tools/share-releaser.py` is a
-compatibility shim that runs the same module. For a registered image,
+console script of the Python SDK's `occam.share_releaser` (installed with
+the SDK: [SDK, chapter 2](../../sdk-python/02-install-and-authenticate.md)). For a registered image,
 `occam-image releaser OUT` starts it with the image's parameters.
 
 - **`--signer-evidence`** (the mode to run): the releaser verifies the result
@@ -1415,7 +1425,7 @@ compatibility shim that runs the same module. For a registered image,
   obtains a ciphertext only the enclave can open.
 - **`--jwks`** is refused at start, with the reason: it trusted the OKMS key
   the operator can sign with and answered the share in the clear.
-- **`--require-gpu N`** (SDK 0.8.0): a share is answered
+- **`--require-gpu N`**: a share is answered
   only on a result whose GPUs NVIDIA's NRAS verified, at least `N`
   (`occam.verify.require_gpu`: a composite type, EAT profile v3, each
   `gpu_id` recomputed, `UpToDate`, OCSP `good`, both RIMs verified);
@@ -1423,8 +1433,7 @@ compatibility shim that runs the same module. For a registered image,
   exactly; `--gpu-share NAME` (repeatable) limits the requirement to those
   shares. Checked before the nonce is spent. `occam-image releaser` serves a
   GPU image's weights share so: the independent half of condition 13.
-- **`--min-snp-tcb bl,tee,snp,ucode[,fmc]`** (SDK
-  0.8.0): a share is answered only on a SEV-SNP result whose
+- **`--min-snp-tcb bl,tee,snp,ucode[,fmc]`**: a share is answered only on a SEV-SNP result whose
   `cpu_claims.snp_tcb.committed`, and `signing` when the result names it
   (occam-sdk 1.1.0; an older SDK holds `committed` only), meet the tenant's floor, component by component, the FMC when both name one (`occam.verify.require_snp_tcb`, the
   rule of the operator's `OCCAM_SNP_MIN_TCB`). A malformed floor is refused at

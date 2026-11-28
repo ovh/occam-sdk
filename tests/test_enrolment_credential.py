@@ -1,6 +1,6 @@
 """The enrolment credential, held to the vectors of ``occam_shared::enrolment_credential``.
 
-The vectors were computed on 2026-10-05 by a throwaway script with
+The vectors were computed by a throwaway script with
 ``hashlib``, ``struct``, ``base64`` and ``cryptography`` - outside this SDK and
 outside the Rust module - and the Rust tests carry the same constants. If the
 two halves disagree, a credential the tenant issues stops enrolling.
@@ -143,7 +143,7 @@ def test_the_credential_file_is_written_0600_with_its_sidecar(tmp_path):
 
 
 def test_a_re_signing_is_the_same_input_under_the_new_key_from_the_sidecar(tmp_path):
-    # Review of 2026-10-05: after a key rotation the tenant re-signs each
+    # After a key rotation the tenant re-signs each
     # credential under its new key, from its own sidecar.
     old_key = ec.derive_private_key(int.from_bytes(bytes([7]) * 32, "big"), ec.SECP256R1())
     new_key = ec.derive_private_key(int.from_bytes(bytes([9]) * 32, "big"), ec.SECP256R1())
@@ -166,8 +166,8 @@ def test_a_re_signing_is_the_same_input_under_the_new_key_from_the_sidecar(tmp_p
 
 
 def test_the_shared_defaults():
-    # occam_shared::enrolment_credential: the cutover and the default for a
-    # tenant created from 2026-10-05.
+    # The service's own constants: the cutover and the default for a new
+    # tenant.
     assert ec_mod.DEFAULT_CUTOVER == 1_796_083_200
     assert ec_mod.DEFAULT_ENROLMENT_CREDENTIAL_REQUIRED is True
     assert uuid.UUID(CRED_ID).bytes.hex() in AUTH_INPUT

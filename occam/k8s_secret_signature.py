@@ -41,8 +41,7 @@ refuses an epoch below the highest it accepted for the kind, and the same
 epoch with another payload.
 
 The node's half is ``occam_shared::k8s_secret_signature`` (Rust); both are held
-to ``control-plane/shared/tests/fixtures/k8s_secret_signature.json``, written
-by ``tools/testdata/k8s-secret-signature-vectors.py`` outside both.
+to the same test vectors, written outside both.
 :func:`verify` is here for a read back and for the tests, not to decide for a
 node.
 """
@@ -81,6 +80,33 @@ POD_SECRET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _IMAGE_ID = re.compile(r"[0-9a-f]{12}")
 _EPOCH = re.compile(r"[1-9][0-9]{0,18}")
 _B64U = re.compile(r"[A-Za-z0-9_-]*")
+
+
+__all__ = [
+    "CI_API_KEYS_DOMAIN",
+    "CI_API_KEYS_KIND",
+    "DOMAIN",
+    "HEADER",
+    "KINDS",
+    "MAX_ENVELOPE_BYTES",
+    "MAX_EPOCH",
+    "MAX_PAYLOAD_BYTES",
+    "POD_KIND_PREFIX",
+    "POD_SECRET_NAME",
+    "Envelope",
+    "SignatureRefused",
+    "is_kind",
+    "judge",
+    "kind_of_stored_name",
+    "next_epoch",
+    "parse",
+    "payload_digest",
+    "pod_kind",
+    "sign",
+    "signing_input",
+    "thumbprint_of_point",
+    "verify",
+]
 
 
 class SignatureRefused(OccamError, ValueError):

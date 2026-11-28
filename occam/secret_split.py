@@ -20,9 +20,9 @@ oCCAM signed for it (``examples/release_split_secret.py``).
 
 # Two Python implementations, and why that is said
 
-``tools/split-secret.py`` in the repository is a second implementation of
-this scheme; ``tests/test_secret_split.py`` has the tool recombine the shares
-produced here, so that they cannot diverge silently.
+The source repository carries a second implementation of this scheme, a
+standalone tool; the SDK's tests have it recombine the shares produced here,
+so that they cannot diverge silently.
 
 # The two ways to get it wrong
 
@@ -44,21 +44,27 @@ import base64
 import os
 from dataclasses import dataclass
 
-__all__ = ["MAX_SECRET_LEN", "Shares", "b64u", "combine", "split", "unb64u"]
+__all__ = ["MAX_SECRET_LEN", "Shares", "combine", "split"]
 
 #: The ceiling of ``occam_shared::secret_split`` - not a cryptographic limit.
 MAX_SECRET_LEN = 64 * 1024
 
 
-def b64u(raw: bytes) -> str:
-    """base64url without padding, the encoding of ``value_b64``."""
+def _b64u(raw: bytes) -> str:
+    """base64url without padding, the encoding of ``value_b64``. Internal."""
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def unb64u(text: str) -> bytes:
-    """The inverse of :func:`b64u`, padding tolerated."""
+def _unb64u(text: str) -> bytes:
+    """The inverse of :func:`_b64u`, padding tolerated. Internal."""
     text = text.strip()
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+# The names other modules of the SDK and its tests read; internal, not part
+# of the supported surface (absent from __all__).
+b64u = _b64u
+unb64u = _unb64u
 
 
 @dataclass(frozen=True)

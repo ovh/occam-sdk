@@ -33,8 +33,8 @@ what makes the bundle worth anything is still :func:`verify` against the
 value YOU pin, never the value the control plane names (``--cp`` without
 ``--measurement`` says so).
 
-This module is the one implementation; the operator's ``tools/dp-bundle.py``
-makes and publishes bundles with it.
+This module is the one implementation; the operator's own tool makes and
+publishes bundles with it.
 """
 from __future__ import annotations
 
@@ -51,13 +51,13 @@ import tempfile
 import urllib.error
 from typing import Any, BinaryIO, Callable
 
+from . import _cli
 from ._https import open_https
-from .errors import OccamError
+from .errors import VerificationError
 
 SCHEMA = "occam-dp-bundle/v1"
-#: The decision-plane guest's shape, as deployment/snp/decision-plane-guest.sh
-#: launches it (VCPUS=2, VCPU_TYPE=EPYC-v4); the operator's tool holds these
-#: to that script.
+#: The decision-plane guest's shape, as the operator launches it (VCPUS=2,
+#: VCPU_TYPE=EPYC-v4); the operator's tool holds these to its launcher.
 VCPUS = 2
 VCPU_TYPE = "EPYC-v4"
 #: The files a bundle carries besides its manifest and SHA256SUMS.
@@ -68,8 +68,8 @@ SUMS = "SHA256SUMS"
 MAX_MANIFEST = 64 * 1024
 MAX_FILE = 1024 * 1024 * 1024
 #: Bounds on the launch: the control plane holds a
-#: manifest it records to the same rules (api-gw ``rest::dp_bundle``), both
-#: read ``control-plane/shared/tests/fixtures/dp_bundle_manifest.json``.
+#: manifest it records to the same rules, both held to one set of test
+#: vectors.
 MAX_VCPUS = 255
 MAX_CMDLINE = 4096
 MAX_VCPU_TYPE = 64
@@ -81,8 +81,24 @@ HEX64 = re.compile(r"[0-9a-f]{64}")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 
 
-class BundleError(OccamError):
-    """A bundle refused, with the reason. An :class:`occam.OccamError`."""
+__all__ = [
+    "FILES",
+    "MANIFEST",
+    "SCHEMA",
+    "SUMS",
+    "WELL_KNOWN",
+    "BundleError",
+    "discover",
+    "fetch",
+    "load",
+    "main",
+    "manifest_problem",
+    "verify",
+]
+
+
+class BundleError(VerificationError):
+    """A bundle refused, with the reason: a :class:`occam.VerificationError`."""
 
 
 def sha256(path: pathlib.Path) -> str:
@@ -107,12 +123,13 @@ def read_env(path: pathlib.Path) -> dict[str, str]:
         env.setdefault(k, v)
     for k in ("DP_KERNEL", "DP_INITRD", "DP_APPEND", "DP_ARCHIVE_SHA256"):
         if not env.get(k):
-            raise BundleError(f"{path} records no {k}: rebuild with deployment/snp/build-decision-plane-initrd.sh")
+            raise BundleError(f"{path} records no {k}: the decision plane's build did not write it; "
+                              "ask your operator to rebuild the decision plane")
     return env
 
 
 def measure_argv(tool: str, d: pathlib.Path, launch: dict[str, Any]) -> list[str]:
-    """The argv decision-plane-guest.sh (tools/expected-measurement.py) runs."""
+    """The argv the operator's launcher runs to compute the expected measurement."""
     return [tool, "--mode", "snp", f"--vcpus={launch['vcpus']}", f"--vcpu-type={launch['vcpu_type']}",
             f"--ovmf={d / 'OVMF.fd'}", "--output-format=hex", f"--kernel={d / 'vmlinuz'}",
             f"--initrd={d / 'initrd.img'}", f"--append={launch['cmdline']}"]
@@ -179,7 +196,7 @@ def _same_but_commit(out: pathlib.Path, m: dict[str, Any], files: dict[str, Any]
 
 
 def make(env_path: pathlib.Path, ovmf: pathlib.Path, measurement: str, commit: str, root: pathlib.Path) -> pathlib.Path:
-    """Write ``root/<measurement>/`` from the build's record; the operator's step."""
+    """Write ``root/<measurement>/`` from the build's record. An OPERATOR tool (the control plane's operator publishes the bundle), not part of the customer's supported surface."""
     if not HEX96.fullmatch(measurement):
         raise BundleError(f"--measurement {measurement[:16]!r}...: 96 lowercase hex (the guests' MEASUREMENT)")
     if not HEX40.fullmatch(commit):
@@ -407,6 +424,11 @@ _TOOL_HELP = ("the sev-snp-measure to run (default: the one beside this Python, 
               "pip install 'occam-sdk[image]')")
 
 
+#: What ``occam-dp-bundle --help`` says first.
+DESCRIPTION = ("The decision plane's launch bundle: fetch it, verify each file, and recompute the decision-plane "
+               "measurement a Relying Party pins with sev-snp-measure (needs the image extra).")
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="occam-dp-bundle", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -425,7 +447,7 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("dir", help="a bundle directory (manifest.json and the files it names)")
     c.add_argument("--sev-snp-measure", default=None,
                    help="the tool the printed command names (default: sev-snp-measure)")
-    return ap
+    return _cli.finish(ap, "occam-dp-bundle", description=DESCRIPTION)
 
 
 def default_measure_tool() -> str:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A pod's attested identity on a confidential Kubernetes node (oCCAM K8S-6), both ends.
+"""A pod's attested identity on a confidential Kubernetes node, both ends.
 
 In the pod (``pod``): a P-256 key made for this run, kept in the pod, and one
 ``POST /pod-attest`` on the node agent's pod socket; the agent's answer is

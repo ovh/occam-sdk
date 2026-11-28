@@ -7,6 +7,11 @@ status: built
 
 # Attestation result claims
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 The Attestation Result oCCAM issues, claim by claim: its type, when it is
 present, what it means and what a Relying Party does with it. The
 verification procedure and what the result does not assert are in
@@ -253,7 +258,7 @@ decision-plane guest and verified against that guest's key alone. Part of
 |---|---|---|
 | `id` | UUID | The id the service stores the policy under. Informational: the service assigns it, and it is not part of what the tenant signed |
 | `name` | string | The policy's identity **in the document the tenant signed** |
-| `digest` | hex string | `SHA-256("occam/policy/sha256/v2\0" ‖ policy)` over the policy as signed, each measurement length-prefixed (the `v1` domain is refused). `tools/sign-whitelist.py sign-policies` prints it at signing time. **Pin it** |
+| `digest` | hex string | `SHA-256("occam/policy/sha256/v2\0" ‖ policy)` over the policy as signed, each measurement length-prefixed (the `v1` domain is refused). `sign-whitelist.py sign-policies` prints it at signing time. **Pin it** |
 | `set_epoch` | integer | The epoch of the signed set. **Pin a minimum** to catch the operator replaying an older signed set |
 | `signer` | string | RFC 7638 thumbprint of the tenant key that signed the set. **Pin it** to catch a key registered in the tenant's place |
 
@@ -315,7 +320,7 @@ whoever presents a valid result would let an operator rebuild the secret.
 With the key named in a result the measured decision plane signs, a stolen
 result obtains nothing but a ciphertext for the enclave.
 The share releaser - `occam-share-releaser` (`occam.share_releaser`, in the
-Python SDK since 0.4.0; `tools/share-releaser.py` is its checkout shim) - run with
+Python SDK; `share-releaser.py` is its checkout shim) - run with
 `--signer-evidence` answers only `{"wrapped": …}`,
 only when the request's `recipient_pubkey_b64` equals this claim, and refuses
 a result without it. The wrapping scheme is `occam_shared::secret_wrap`; the

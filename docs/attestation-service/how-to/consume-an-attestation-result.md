@@ -7,6 +7,11 @@ status: built
 
 # Consume an attestation result
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 **Purpose:** validate an Attestation Result - an ES256 JWT - and make a trust
 decision from it, offline, with no credential on the oCCAM service.
 **Who:** the Relying Party: your service, your releaser, or a third party the
@@ -50,7 +55,7 @@ what each check says about a real token:
 
 ```bash
 # any machine with the checkout (examples/ is in the SDK's sdist, not in the wheel)
-python clients/occam-sdk-python/examples/relying_party_verify.py \
+python examples/relying_party_verify.py \
     --issuer "$ISSUER" \
     --token-file result.jwt \
     --nonce "$NONCE_YOU_ISSUED" \
@@ -168,7 +173,8 @@ says nothing about **your** trust decision.
 ### 3. Check the nonce you generated
 
 ```python
-assert claims["eat_nonce"] == my_nonce
+if claims.get("eat_nonce") != my_nonce:
+    raise ValueError("the result does not carry the nonce I drew")
 ```
 
 The difference between "this enclave attested successfully at some point"
@@ -198,16 +204,19 @@ accept the result knowing it is replayable until `exp`.
 ### 4. Check the verdict and the substance
 
 ```python
-assert claims["policy_result"] == "pass"
-assert claims["cpu_claims"]["measurement"] in APPROVED_MEASUREMENTS
-assert claims["cpu_claims"]["tcb_status"] in ACCEPTED_TCB_STATUSES
+if claims["policy_result"] != "pass":
+    raise ValueError("the policy did not pass")
+if claims["cpu_claims"]["measurement"] not in APPROVED_MEASUREMENTS:
+    raise ValueError("not a measurement I approved")
+if claims["cpu_claims"]["tcb_status"] not in ACCEPTED_TCB_STATUSES:
+    raise ValueError("a TCB status I do not accept")
 ```
 
 - **`no-policy` is not `pass`.** The service no longer issues it (an
   unbound enclave of an unsigned tenant is refused), but an older token may still carry it: it
   meant nothing beyond the enrolment whitelist was judged. Refuse it.
 - **Decide your TCB statuses explicitly.** Every SEV-SNP result carries
-  `NotPublished` - AMD publishes no signed TCB document - so asserting
+  `NotPublished` - AMD publishes no signed TCB document - so requiring
   `UpToDate` refuses every token this deployment issues. Accept
   `NotPublished` and `Unknown` **separately**: the first is a fact about the
   manufacturer, the second means this service failed to obtain a status that
@@ -227,8 +236,10 @@ assert claims["cpu_claims"]["tcb_status"] in ACCEPTED_TCB_STATUSES
   ```python
   intel = claims["cpu_claims"].get("intel_tcb")
   if intel is not None:
-      assert not set(intel["level"].get("advisory_ids", [])) & REFUSED_ADVISORIES
-      assert intel["level"].get("tcb_date", "") >= OLDEST_TCB_DATE   # RFC 3339, compares as text
+      if set(intel["level"].get("advisory_ids", [])) & REFUSED_ADVISORIES:
+          raise ValueError("an advisory I refuse applies to this platform")
+      if intel["level"].get("tcb_date", "") < OLDEST_TCB_DATE:   # RFC 3339, compares as text
+          raise ValueError("the platform's TCB level is older than I accept")
   ```
 
   The field list is in [the EAT profile](../reference/eat-profile.md#claims-specific-to-this-profile).
@@ -244,7 +255,8 @@ assert claims["cpu_claims"]["tcb_status"] in ACCEPTED_TCB_STATUSES
   ```python
   from occam.tdx_measurement import claims_agree
   if claims["cpu_claims"]["tee"] == "TDX" and "tdx" in claims["cpu_claims"]:
-      assert claims_agree(claims["cpu_claims"])
+      if not claims_agree(claims["cpu_claims"]):
+          raise ValueError("the measurement is not the one of the registers the result carries")
   ```
 
   `claims_agree` returns `False` when `tdx` is absent: absence proves nothing.
@@ -255,10 +267,14 @@ assert claims["cpu_claims"]["tcb_status"] in ACCEPTED_TCB_STATUSES
 
 ```python
 pol = claims.get("policy")
-assert pol is not None                              # absent = unsigned mode
-assert pol["signer"] == TENANT_KEY_THUMBPRINT       # a key registered in the tenant's place
-assert pol["set_epoch"] >= MIN_EPOCH                # a rollback to an older set
-assert pol["digest"] == SIGNED_DIGESTS[pol["name"]] # the policy you expected
+if pol is None:                                    # absent = unsigned mode
+    raise ValueError("the result names no signed policy")
+if pol["signer"] != TENANT_KEY_THUMBPRINT:          # a key registered in the tenant's place
+    raise ValueError("the policy set was not signed by the tenant's key")
+if pol["set_epoch"] < MIN_EPOCH:                    # a rollback to an older set
+    raise ValueError("an older policy set than the one I pinned")
+if pol["digest"] != SIGNED_DIGESTS.get(pol["name"]):  # the policy you expected
+    raise ValueError("not the policy I expected")
 ```
 
 With the SDK, `occam.require_signed_policy(result, signer=…, digests=…,
@@ -322,16 +338,15 @@ reason reads `superseded`). How a certificate gets revoked is in
 
 ```python
 import json, urllib.request
-from occam import VerifyOptions, audience_from_discovery, check_revocation, fetch_jwks, verify, VerificationError
+from occam import VerifyOptions, audience_from_discovery, check_revocation, fetch_jwks, verify_result, VerificationError
 
 meta = json.load(urllib.request.urlopen(f"{OCCAM}/.well-known/attestation-service"))
 ISSUER, AUDIENCE = meta["issuer"], audience_from_discovery(meta)   # None if it lists several: pick yours
 _jwks = fetch_jwks(ISSUER)                       # cache it; refresh on an unknown kid
 
 def trust(token: str, nonce: str) -> dict:
-    r = verify(token, _jwks, VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=nonce))
-    if r.policy_result != "pass":
-        raise VerificationError(f"policy_result = {r.policy_result}")
+    # refuses a result whose policy_result is not pass (occam.verify.PolicyNotPassed)
+    r = verify_result(token, _jwks, VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=nonce))
     if r.measurement not in APPROVED:            # read from cpu_claims
         raise VerificationError("measurement not approved")
     if r.tcb_status not in ACCEPTED_TCB_STATUSES:
@@ -383,7 +398,7 @@ def trust(token: str, nonce: str) -> dict:
 `options={"require": [...]}` matters: an absent claim is not a claim that
 passed, and libraries differ on whether they enforce a missing `exp`.
 
-### Rust - `clients/occam-verify`
+### Rust - `occam-verify`
 
 A Relying Party client in this repository, the *independent*
 reimplementation the secret-release path is cross-checked against:
@@ -477,10 +492,10 @@ down. Everything else follows from it.
   repository's scripts, with the variable set in the guest's service manager
   for that run. Tracked in the
   [capability matrix](../../as-built/capability-matrix.md) (Relying Party
-  nonce) and `data-plane/occam-agent/src/workload_socket.rs`.
-- **A registry release of `clients/occam-verify`.** `cargo package` has never
-  been run; consume it from `git`. Tracked in `clients/occam-verify/README.md`.
-- **Signer-evidence verification in Rust.** `clients/occam-verify` does not
+  nonce) and `workload_socket.rs`.
+- **A registry release of `occam-verify`.** `cargo package` has never
+  been run; consume it from `git`. Tracked in `occam-verify/README.md`.
+- **Signer-evidence verification in Rust.** `occam-verify` does not
   check the decision plane's evidence; the Python SDK is the only
   implementation. Tracked in the
   [capability matrix](../../as-built/capability-matrix.md).

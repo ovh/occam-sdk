@@ -1,13 +1,12 @@
 #!/bin/sh
-# The k8s-node recipe's local fence (oCCAM lot K8S-1, K8S-REV-01, Q-K-13),
+# The k8s-node recipe's local fence,
 # run by occam-k8s-fence.service: `arm` when k3s is about to start, `fence`
 # when the oCCAM agent has stopped (a revocation, a retired policy, a crash).
-# Since K8S-2 (2026-10-20), `refuse`, run by occam-k8s-refuse.service on a
+# `refuse`, run by occam-k8s-refuse.service on a
 # refusal of trust (`k8s_join.py exec-k3s` or `ca-check`): it says the
 # refusal recorded under /run/occam/k8s-join, kills k3s whatever its state,
 # then stops every pod as `fence` does, the same wait and power-off.
-# POSIX sh; measured with the node's dm-verity root. Written 2026-10-16; never
-# run on a node.
+# POSIX sh; measured with the node's dm-verity root.
 #
 # `fence` kills every pod: it writes 1 into cgroup.kill (Linux 5.14 and later)
 # of the pods' cgroups, under the systemd cgroup driver (kubepods.slice) and
@@ -15,20 +14,20 @@
 # there under KillMode=process), then waits until each of them reports
 # `populated 0`. Nothing here asks or waits for the Kubernetes server. If they
 # are still populated after the wait, the node powers off with a FATAL line on
-# its console (the user's decision of 2026-10-16, the image's /init's rule):
+# its console (the image's /init's rule):
 # a fallback, never the path. That decision counts 60 s from the agent's stop:
 # k3s's own stop comes first and is bounded at 10 s (its TimeoutStopSec), so
 # the wait here is 50 s, and occam-k8s-fence.service's TimeoutStopSec leaves
 # this script room to reach the power-off (the recipe's tests hold all three).
 #
-# Since K8S-7 (2026-10-18), once every pod has stopped, `fence` also unmounts
+# Once every pod has stopped, `fence` also unmounts
 # each pod secret volume left mounted: every mount point of
 # /proc/self/mountinfo under <kubelet root>/pods/*/volumes/kubernetes.io~csi/
 # */mount (the kubelet's CSI target path, pkg/volume/csi/csi_mounter.go:91-94
 # and csi_util.go:177-179 at Kubernetes v1.37.1), the tmpfs the Secrets Store
 # CSI driver writes a pod's secrets in. A secret must not outlive the agent's
 # stop in the node's memory with no pod to read it, so an unmount that fails
-# powers the node off too, the same rule (K8S-SEC-03, K8S-SEC-05, K8S-REV-01).
+# powers the node off too, the same rule.
 #
 # The environment overrides below exist for the recipe's tests only (as
 # OCCAM_AUDIT_DEV_ROOT does for 0_AUDIT_PLATFORM.sh); the unit sets none.
@@ -132,7 +131,7 @@ fence() {
 }
 
 refuse() {
-    # K8S-2: k3s is killed whatever its state (a k3s restarting in the
+    # k3s is killed whatever its state (a k3s restarting in the
     # meantime is refused at its start by the marker), then every pod.
     reason="no reason recorded"
     if [ -r "$REFUSED" ]; then

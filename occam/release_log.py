@@ -22,8 +22,7 @@ never moves the tree. This module is the ONE implementation of the tree in
 this repository: the tree is a fact about RFC 9162, not a binding between two
 of oCCAM's ends, and a second reading of the RFC
 would be a second chance to misread it. It is held instead to vectors written
-outside it, ``control-plane/shared/tests/fixtures/release_log.json``
-(``tools/testdata/release-log-vectors.py --check``), which compute the tree
+outside it, which compute the tree
 from the RFC's recursive definitions and reproduce the roots the Certificate
 Transparency implementations publish for their eight-leaf test tree; the
 verifiers here use the RFC's iterative algorithms, a different reading.
@@ -85,6 +84,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
 
+from . import _cli
 from . import release_statement as rs
 from .errors import OccamError, VerificationError
 
@@ -420,7 +420,7 @@ def _hashes(value: Any) -> list[bytes]:
 
 
 def inclusion_bundle(index: int, proof: Sequence[bytes], head_envelope: Mapping[str, Any]) -> dict[str, Any]:
-    """What ``tools/release-log.py prove-inclusion`` writes."""
+    """The inclusion bundle the log's maintainer writes for an entry."""
     return {"version": INCLUSION_VERSION, "index": index, "proof": [h.hex() for h in proof],
             "head": dict(head_envelope)}
 
@@ -620,7 +620,7 @@ def read_log(directory: str | pathlib.Path, keys: Iterable[ec.EllipticCurvePubli
 #
 # The log is mirrored, object by object and each written once, in the
 # deployment's regional Object Storage bucket under Object Lock
-# (``tools/dp-bundle.py publish-release-log``): ``<url>/entries/NNNNNN.dsse.json``
+# (by the operator's publication): ``<url>/entries/NNNNNN.dsse.json``
 # and ``<url>/heads/NNNNNN.dsse.json``, the very bytes of the log's
 # directory. The bucket is not listable by an anonymous reader
 # and holds no mutable index, so the reader finds the log by probing: entries
@@ -1024,7 +1024,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     for p in (f, v):
         p.add_argument("--release-key", action="append", required=True, metavar="PEM",
                        help="a release public key you pin (repeatable); never one read from the bucket")
-    a = ap.parse_args(argv)
+    a = _cli.finish(ap, "occam-release-log").parse_args(argv)
     keys = _main_keys(a.release_key)
     try:
         log = fetch_log(a.url, a.out, keys) if a.cmd == "fetch" else read_log(a.log, keys)

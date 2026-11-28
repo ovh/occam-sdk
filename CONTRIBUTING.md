@@ -2,6 +2,9 @@
 
 Thank you for your interest. Issues and pull requests are welcome.
 
+This project follows OVHcloud's [Code of Conduct](CODE_OF_CONDUCT.md): by
+taking part, you agree to respect it.
+
 ## How this repository works
 
 This repository is **published from OVHcloud's internal repository**, where

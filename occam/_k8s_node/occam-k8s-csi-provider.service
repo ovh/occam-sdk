@@ -1,8 +1,7 @@
-# The k8s-node recipe (oCCAM lot K8S-7, K8S-SEC-01 to -04, K8S-IMG-04): the
+# The k8s-node recipe: the
 # Secrets Store CSI provider `occam`. Measured with the node's dm-verity root,
-# its binary at /usr/lib/occam-k8s/occam-csi-provider (built from
-# data-plane/occam-nri/cmd/occam-csi-provider, its SHA-256 in the recipe's
-# manifest). Written 2026-10-18; never started on a node.
+# its binary at /usr/lib/occam-k8s/occam-csi-provider (its SHA-256 in the recipe's
+# manifest).
 #
 # What it does. The Secrets Store CSI driver, when the kubelet mounts a pod's
 # volume of the driver `secrets-store.csi.k8s.io` whose SecretProviderClass
@@ -17,8 +16,8 @@
 # with a marker the NRI plugin checks when a container is created. It writes
 # nothing itself: the driver writes the files in the tmpfs it mounts.
 #
-# The driver itself is not deployed by this lot (Q-K-18, lot K8S-7b): until
-# then no pod mounts such a volume.
+# The driver itself is another unit (occam-k8s-csi-driver.service): without
+# it no pod mounts such a volume.
 #
 # How it is kept narrow: a dynamic user with no capability, in the group
 # occam-csi alone (never occamgrp, never occam-k8s), no network at all

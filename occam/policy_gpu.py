@@ -61,6 +61,22 @@ _DRIVER = re.compile(r"[0-9]{1,9}(\.[0-9]{1,9}){0,3}")
 _VBIOS = re.compile(r"[0-9A-Fa-f]{1,8}(\.[0-9A-Fa-f]{1,8}){0,5}")
 
 
+__all__ = [
+    "COMPOSITE_TEE_TYPES",
+    "DEFAULT_GPU_MODEL",
+    "GPU_ISOLATION_MODES",
+    "GPU_MODELS",
+    "add_arguments",
+    "check_tee_types",
+    "describe",
+    "from_args",
+    "given",
+    "gpu_part",
+    "is_driver_version",
+    "is_vbios_version",
+]
+
+
 def is_driver_version(text: str) -> bool:
     """``occam_shared::policy_rules::driver_version`` is ``Some``."""
     return _DRIVER.fullmatch(text) is not None

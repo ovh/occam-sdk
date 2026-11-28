@@ -1,4 +1,4 @@
-# The k8s-node recipe (oCCAM lot K8S-2, K8S-JOIN-01, 2026-10-20): the network
+# The k8s-node recipe: the network
 # secret <image id>-k8s-net rewritten by the oCCAM agent at a refresh
 # (53-occam-k8s-refresh.conf: the agent renames a new value over the file,
 # only when its bytes changed). PathChanged= sees the rename through the
@@ -7,7 +7,7 @@
 # occam-k8s-wg: the decision-plane and peer lines are taken at once, the
 # cluster-cidr and registry lines at the agent's next start
 # (`k8s_join.py net-config`). Not enabled: wanted by occam-k8s-wg.service.
-# Bound to the agent. Written 2026-10-20; never run on a node.
+# Bound to the agent.
 [Unit]
 Description=oCCAM k8s-node: the network secret rewritten by the oCCAM agent
 BindsTo=occam-agent.service

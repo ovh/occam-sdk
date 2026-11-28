@@ -7,6 +7,11 @@ status: built
 
 # Sign your policies
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 > **Status: built.** Observed on an EPYC 9135 Turin, through the
 > attested decision-plane guests: signed policies enabled, the next
 > attestation **passed** and carried the `policy` claim; a `tcb_policy`
@@ -56,7 +61,7 @@ With signed policies:
 
 The service never hands you bytes to sign. You build them from **your own
 file** with the SDK's `occam.tenant_signing` (or its front end,
-`tools/sign-whitelist.py sign-policies`), an implementation independent of
+`sign-whitelist.py sign-policies`), an implementation independent of
 the service's (`occam_shared::policy_set`); the service recomputes the same
 bytes from its rows and verifies your signature over them. The set is signed
 under `occam/policy-set/ecdsa-p256/v2\0`, each digest is
@@ -99,10 +104,10 @@ full-length measurement change is re-signed - see
   [Doing it by hand](#doing-it-by-hand), steps 1-4 and the signature of
   step 5, at `epoch = set_epoch + 1`.
 - **A credential for your tenant**: its OAuth client secret in a file
-  (`client_secret`, first line), used as `OccamClient(OCCAM,
-  client_secret=…)` - client `occam-automation` by default; a client the
-  operator made for your tenant is `occam-<your tenant>`, passed as
-  `client_id=` and as each tool's `--client-id`.
+  (`client_secret`, first line), used as `OccamClient(OCCAM, client_id=…,
+  client_secret=…)`. The client the operator made for your tenant is
+  `occam-<your tenant>`, passed as `client_id=` and as each tool's
+  `--client-id`: the SDK requires it and assumes none.
 - **The measurement your image produces, registered with `source = build`** -
   see [Put the agent inside the measurement](measure-the-agent.md).
 - **The Python SDK** (`occam-sdk` 1.1.0, with `cryptography` ≥ 50.0.1), on
@@ -118,7 +123,7 @@ whitelist:
 
 ```bash
 # your machine, the one that holds the tenant key
-python clients/occam-sdk-python/examples/onboard_tenant.py \
+python examples/onboard_tenant.py \
     --cp "$OCCAM" --client-secret-file client_secret --client-id <your client id> \
     --key tenant.pem [--key-password-file tenant.pass | --create-key] \
     --policies policies.json --policy signed-prod \
@@ -164,9 +169,9 @@ result = enable_signed_policies(client, key, definitions)   # raises EnableRefus
 print(result.signer, result.digests)                        # what a Relying Party pins
 ```
 
-`tools/enable-signed-policies.py` (`--tenant`, `--name`, `--key-dir`, `--env`,
+`enable-signed-policies.py` (`--tenant`, `--name`, `--key-dir`, `--env`,
 `--cp`) does the same for one policy, authenticated as the deployment's
-**administrator** from `deployment/.env`: an operator-assisted tool. Run on
+**administrator** from `.env`: an operator-assisted tool. Run on
 the control-plane server it keeps the tenant key there, which is the opposite
 of what this feature is for; prefer the two paths above.
 
@@ -241,16 +246,16 @@ and not in your file makes the signature fail, which is the point.
 
 ```bash
 # your machine
-python tools/sign-whitelist.py genkey --out tenant.pem        # once
-python tools/sign-whitelist.py pubkey --key tenant.pem        # SEC1 hex, to register
-python tools/sign-whitelist.py sign-policies --key tenant.pem \
+python sign-whitelist.py genkey --out tenant.pem        # once
+python sign-whitelist.py pubkey --key tenant.pem        # SEC1 hex, to register
+python sign-whitelist.py sign-policies --key tenant.pem \
     --tenant "$TENANT" --epoch <set_epoch + 1> --file policies.json
 ```
 
 It prints one digest per policy and the signature. From Python:
 `ts.policy_digests(definitions)` and
 `ts.sign_policy_set(key, TENANT, epoch, definitions)`.
-`tools/sign-whitelist.py` reads only an unencrypted key: it has no password
+`sign-whitelist.py` reads only an unencrypted key: it has no password
 option. A key encrypted with `--key-password-file` (what `onboard_tenant.py`
 writes with it) is loaded with `ts.load_key_file("tenant.pem", password)` and
 signed from Python wherever this page names `sign-whitelist.py`
@@ -308,7 +313,7 @@ change.
 
 ```bash
 # your machine
-python clients/occam-sdk-python/examples/resign_policies.py --cp "$OCCAM" \
+python examples/resign_policies.py --cp "$OCCAM" \
     --client-secret-file client_secret --client-id <your client id> --key tenant.pem \
     --key-password-file tenant.pass --policies policies.json \
     --apply <name> [--dry-run]
@@ -367,8 +372,8 @@ releases nothing. Re-signing your set therefore also ends the release power
 of the results issued before it, until each enclave's next attestation (the
 agent attests every minute). Every tool that re-signs does this:
 the SDK's `examples/onboard_tenant.py` and `examples/withdraw_measurement.py`,
-`tools/provision-disk-bound-node.py --replace-measurement`,
-`occam-image register`, `tools/sign-whitelist.py sign-policies`, and a policy
+`provision-disk-bound-node.py --replace-measurement`,
+`occam-image register`, `sign-whitelist.py sign-policies`, and a policy
 edited or retired through the API and signed again. A release attempted in that
 window is refused with the uniform 403; a Relying Party that keeps a result
 for its whole lifetime (`GET /attestations/{id}/jwt`, then a release) fetches
@@ -379,7 +384,7 @@ re-read is a 503, to retry.
 to the enrolment whitelist *or withdrawing one* breaks its signature, and
 **every** enrolment and renewal of the tenant is refused with
 `403 OCCAM_ERR_007` until you re-sign the new set
-(`tools/sign-whitelist.py sign-set --key tenant.pem --tenant "$TENANT" --epoch <next> --measurement <hex> …`,
+(`sign-whitelist.py sign-set --key tenant.pem --tenant "$TENANT" --epoch <next> --measurement <hex> …`,
 then `POST /api/v1/whitelist/signature`;
 `signature_matches_current_set` on `GET /api/v1/whitelist/signature` shows
 it). Re-sign at once: a fleet left in that state loses its credentials at its
@@ -387,7 +392,7 @@ next renewal. To withdraw a measurement, run where your key is:
 
 ```bash
 # your machine
-python clients/occam-sdk-python/examples/withdraw_measurement.py --cp "$OCCAM" --client-id <your client id> \
+python examples/withdraw_measurement.py --cp "$OCCAM" --client-id <your client id> \
     --client-secret-file client_secret --key tenant.pem \
     --key-password-file tenant.pass --policies policies.json \
     --measurement <96 hex> [--revoke-stale]
@@ -409,7 +414,7 @@ verifies the chain before trusting the key.
 
 ```bash
 # your machine: the outgoing key signs the incoming one at the next key epoch
-python tools/sign-whitelist.py sign-rotation --key tenant.pem \
+python sign-whitelist.py sign-rotation --key tenant.pem \
     --new-key tenant-next.pem --tenant "$TENANT" --key-epoch <key_epoch + 1>
 
 curl -X PUT "$OCCAM/api/v1/whitelist/key" -H "Authorization: Bearer $TOKEN" \
@@ -501,7 +506,7 @@ someone rolled it back, so read the set before you sign anything.
 ## Security notes
 
 - **The key never leaves your machine.** Every path on this page signs where
-  the key is; `tools/enable-signed-policies.py` run on the control-plane
+  the key is; `enable-signed-policies.py` run on the control-plane
   server would put it there - do not.
 - **Signing does not close everything.** Which tenant an enclave belongs to
   and which enclave is calling still come from PostgreSQL and from the

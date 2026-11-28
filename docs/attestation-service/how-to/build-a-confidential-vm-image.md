@@ -7,6 +7,11 @@ status: built
 
 # Build a cVM image and get it attested
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 **Purpose.** Turn your own Ubuntu cloud QCOW2 into a cVM (Confidential VM) whose
 encrypted, dm-verity-checked root and encrypted `/data` open only inside a cVM
 that booted exactly this image on genuine hardware, under a policy you signed.
@@ -68,7 +73,7 @@ that booted exactly this image on genuine hardware, under a policy you signed.
 > stayed locked.
 
 The design, its interfaces and its guarantees are in
-`docs/architecture/image-builder.md`. The same procedure from the SDK user's
+`image-builder.md`. The same procedure from the SDK user's
 side is the kit chapter
 [Build a cVM image](../../sdk-python/10-build-a-confidential-vm-image.md).
 
@@ -120,14 +125,15 @@ passphrase: the serial line belongs to the host.
   (25.10). `occam-image build` refuses
   to run where there is no POSIX uid (Windows) unless you pass `--uid` and
   `--gid`, and even then the container needs a Linux kernel.
-- **`occam-sdk` 0.7.0 or later**, which provides the `occam-image` command and
+- **`occam-sdk`**, which provides the `occam-image` command and
   carries the builder, the guest init and the launch profiles, so that no
   checkout of the repository is needed:
   [Install and authenticate](../../sdk-python/02-install-and-authenticate.md).
   Install it with the `image` extra, which adds `sev-snp-measure` (0.0.13,
   the version the builder container uses) so that `verify` recomputes an
-  SEV-SNP measurement with a tool that is not oCCAM's - from a checkout,
-  `python -m pip install "./clients/occam-sdk-python[image]"`, from a wheel
+  SEV-SNP measurement with a tool that is not oCCAM's - from a checkout of
+  the public repository, `python -m pip install ".[image]"`, from the
+  release's wheel
   `python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"`. Without
   it that check is `SKIP`.
 - **A tenant with signed policies**, and on the machine that registers: your
@@ -267,14 +273,14 @@ occam-image profiles
 ```text
 profiles of the copy packaged in occam-sdk 1.1.0 (…/site-packages/occam/_image_assets):
 snp-epyc-v4-2c-2g  SEV_SNP  2 vCPU  2G  firmware sha256 1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a
-    firmware from: sudo ./deployment/snp/build-amdsev-ovmf.sh (RELEASE, edk2 6abc1c0658): /opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd
+    firmware from: sudo ./build-amdsev-ovmf.sh (RELEASE, edk2 6abc1c0658): /opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd
 tdx-u2510-4c-8g  TDX  4 vCPU  8G  firmware sha256 a8135e3ddf1a3217cf36fa579c3cd24baed74a7879a656a5d7097e828af0a72e
     firmware from: Ubuntu 25.10 package ovmf 2025.02-8ubuntu3 (ovmf_2025.02-8ubuntu3_all.deb): /usr/share/ovmf/OVMF.fd
     images: its ACPI digests are an image launch
 ```
 
 (The first line names `the checkout at …` instead when the SDK runs from a
-checkout of the repository; printed by a pip install of the 0.6.0 wheel. A TDX profile's `images:` line says whether its ACPI digests
+checkout of the repository. A TDX profile's `images:` line says whether its ACPI digests
 were generated for an image's launch; `REFUSED - …` names what is missing,
 and `build` refuses that profile.) For SEV-SNP, ask the operator for the profile's
 OVMF and check it:
@@ -299,7 +305,7 @@ shapes are supported, differently on each TEE:
   `name`, keeping the same firmware, `vcpu_type` and `sev_features`, is
   supported: `occam-image build --profile ./my-copy.json`, `verify` and
   `register` accept it (the service computes the measurement through
-  `/compute` with those `vcpus`), and `deployment/image/image-guest.sh`
+  `/compute` with those `vcpus`), and `image-guest.sh`
   launches the manifest's vCPU count with `-smp N,maxcpus=255`, so at most
   255 vCPUs (`/compute` measures up to 512). Any copy, even one that changes
   only the memory, gives another image id, since the profile's bytes are
@@ -312,14 +318,14 @@ shapes are supported, differently on each TEE:
   version and the device list enter RTMR0 through the ACPI tables, which
   only the TDX host generates. The operator copies the profile (`name`,
   `vcpus`, `memory`), runs
-  `sudo ./deployment/tdx/tdx-acpi-tables.sh --layout image --profile <copy>`
+  `sudo ./tdx-acpi-tables.sh --layout image --profile <copy>`
   on the TDX host and publishes the copy it writes; never a digest written
   by hand, never `tdx-u2510-4c-8g` edited in place. It reaches you by name
   with a release of the SDK (`occam-image profiles`) and, until then, as a
   file the operator hands you (`--profile FILE`). No TDX profile of another
   shape has been generated yet.
 
-The format of a profile: `deployment/profiles/README.md` in the repository.
+The format of a profile: `README.md` in the repository.
 
 ## 2. Build
 
@@ -352,14 +358,14 @@ occam-image build --qcow2 app.qcow2 --profile snp-epyc-v4-2c-2g --key-mode split
     --agent agent-pkg/usr/bin/occam-agent --ovmf OVMF.fd --out out/
 ```
 
-- `--build-container` builds the builder container (`occam-image-builder:0.2.0`)
+- `--build-container` builds the builder container (`occam-image-builder:0.3.0`)
   first: from the SDK's packaged copy, or from a checkout when the SDK runs
   from one; the log names which. Needed once per SDK version.
 - `--region` is the control plane's region name, lower case (`eu-west-gra`);
   there is no default.
 - `--ca-cert` names the control plane's CA certificate if it is not publicly
   trusted; it goes into the image. `register` and `releaser` take the same
-  option since occam-sdk 0.7.3 (below).
+  option (below).
 - `--net` is how the cVM gets its address: `dhcp` (default) or
   `static:<cidr>,<gateway>,<dns>`. It must match the network the launcher
   gives the cVM; ask them (on a network with no DHCP server, build with a
@@ -461,17 +467,17 @@ occam-image register out/ --cp "$OCCAM" --client-secret-file client_secret --cli
 | Option | Default | Meaning |
 |---|---|---|
 | `--cp URL` | required | your control plane; recorded in `registration.json` for the releaser. The one the image was built for (`manifest.json`): another is refused before anything is read or sent |
-| `--client-secret-file F`, `--client-id ID` | required, `occam-automation` | your OAuth client (`client_credentials`): give `--client-id` unless yours is `occam-automation` ([Install and authenticate](../../sdk-python/02-install-and-authenticate.md#2-authenticate-to-the-api)) |
+| `--client-secret-file F`, `--client-id ID` | required, required | your OAuth client (`client_credentials`), the one the operator made for your tenant (`occam-<your tenant>`): the command assumes none ([Install and authenticate](../../sdk-python/02-install-and-authenticate.md#2-authenticate-to-the-api)) |
 | `--key PEM`, `--key-password-file F` | required, - | your tenant key and the first line of its password file |
 | `--policies JSON` | required | your policy definitions file; the image's policy is added to it |
 | `--ovmf F`, or `--firmware [REF]` | one of the two | the profile's firmware (its SHA-256 is checked); `--firmware` takes it from `--cp`, the profile's unless `REF` names another ([Obtain and verify the firmware](obtain-and-verify-firmware.md)) |
 | `--tcb-policy` | `standard` | `permissive`, `standard` or `strict` for the image's policy |
 | `--tenant-id UUID` | - | only for an administrator acting on a tenant |
 | `--replace-secrets` | off | replace keys already stored for this image id ([Rebuilding](#rebuilding-replacing-and-retiring-an-image)) |
-| `--kept-elsewhere` | off | split mode, occam-sdk 0.7.1 or later: your shares (`out/keys/*.kept`) stay on the machine that built the image and runs your releaser, and are not checked here - `register` says so and names what to carry back there (`registration.json`, an application secret's `keys/NAME.kept`). Without it a missing share is refused before anything is written. A whole-key image refuses it |
-| `--listen ADDR:PORT` | the host and port of the image's `--share-releaser-url` (`manifest.json`), `127.0.0.1:<port>` when that host is `10.0.2.2` (a TD on QEMU user networking, occam-sdk 0.8.0), else `<host:port of the --share-releaser-url given to build>` | only fills the releaser command `register` prints |
-| `--ca-cert FILE` | - | occam-sdk 0.7.3 or later: the control plane's CA certificate (PEM), when a private CA issued its TLS certificate. The token request, every call and `--firmware` go through it, and the releaser commands `register` prints carry it. With 0.7.2 and earlier only `--insecure` reached such a control plane, sending your client secret to whoever answered |
-| `--insecure` | off | skips TLS verification; for a test control plane only; refused with `--ca-cert` (0.7.3) |
+| `--kept-elsewhere` | off | split mode, your shares (`out/keys/*.kept`) stay on the machine that built the image and runs your releaser, and are not checked here - `register` says so and names what to carry back there (`registration.json`, an application secret's `keys/NAME.kept`). Without it a missing share is refused before anything is written. A whole-key image refuses it |
+| `--listen ADDR:PORT` | the host and port of the image's `--share-releaser-url` (`manifest.json`), `127.0.0.1:<port>` when that host is `10.0.2.2` (a TD on QEMU user networking), else `<host:port of the --share-releaser-url given to build>` | only fills the releaser command `register` prints |
+| `--ca-cert FILE` | - | the control plane's CA certificate (PEM), when a private CA issued its TLS certificate. The token request, every call and `--firmware` go through it, and the releaser commands `register` prints carry it. |
+| `--insecure` | off | skips TLS verification; for a test control plane only; refused with `--ca-cert` |
 | `--credential-out FILE` | - | also issues the image's **enrolment credential**: scoped to this measurement, signed with your key, written to `FILE` (0600) and `FILE.meta`; the launcher attaches it ([6](#6-hand-the-image-to-whoever-launches-it)) |
 | `--credential-lifetime`, `--credential-max-nodes` | `30d`, no bound | its lifetime (365 days at most), and how many distinct cVMs it admits - every boot of an image is a new node |
 | `--secret-value NAME=FILE` | - | repeatable: the value of an application secret the image was built with (`--secret`), stored bound to the image's policy; in split mode a share, the other written to `out/keys/NAME.kept` (0600). FILE is yours and is not shredded ([Application secrets](#application-secrets)) |
@@ -485,15 +491,11 @@ image.
 
 `register` need not run where you built. It reads `manifest.json`,
 `cmdline`, `vmlinuz`, `initrd.img` and the key files it uploads -
-`keys/*.key` (whole) or `keys/*.held` (split) - and, since occam-sdk
-0.7.1, requires nothing else: copy those to
+`keys/*.key` (whole) or `keys/*.held` (split) - and requires nothing else: copy those to
 the machine that holds your tenant key, and for a split image pass
 `--kept-elsewhere`, so that your `keys/*.kept` never leave the machine that
 built the image and runs your releaser; carry `registration.json` back there
-once it has run. **occam-sdk 0.7.0 also requires `root.img`, `data.img` and,
-in split mode, `keys/root.kept` and `keys/data.kept` to exist**, and reads
-none of them: put empty files in their place for the time of `register`,
-and remove those four once it exits 0. `register`
+once it has run. `register`
 shreds the uploaded key files only on the machine where it runs: **shred
 them on every other copy yourself**, e.g. on the build machine
 `shred -u out/keys/*.key` (whole) or `shred -u out/keys/*.held` (split - and
@@ -521,8 +523,7 @@ your key's identity pass:
    (`*.held`, `is_share`) - and each uploaded file shredded once the service
    holds it. In split mode `keys/root.kept` and `keys/data.kept` stay: they
    are your shares. A missing one is refused with the local checks, before
-   anything is written, unless `--kept-elsewhere`; occam-sdk 0.7.0 refuses it
-   only here, after step 2.
+   anything is written, unless `--kept-elsewhere`.
 
 It writes `out/registration.json` - image id, tenant, control plane, audience,
 measurement, your policy signer's thumbprint, the epoch it signed, secret
@@ -550,18 +551,18 @@ releaser checks the evidence of the key that signed the verdict against
 AMD's root and requires the guest's measurement to be one you accept. Every
 deployment of oCCAM moves it; the operator signs each new one, offline, in a
 release statement appended to a public log in the deployment's bucket
-(`https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/`), so give the releaser the release key and the log, and no re-pin
+(`https://<storage-host>/release-log/`, the address the discovery document's `release_log` key gives), so give the releaser the release key and the log, and no re-pin
 is needed:
 
 ```bash
 # your releaser host
-occam-image releaser out/ --release-key release-key.pub.pem --release-log https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/ \
+occam-image releaser out/ --release-key release-key.pub.pem --release-log https://<storage-host>/release-log/ \
     --min-dp-snp-tcb <bl,tee,snp,ucode> \n    [--min-statement-age 7 --release-log-state /var/lib/occam/release-log-state.json]
 ```
 
 Take the release key's public half once, from the bucket
-(`https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/release-key.pub.pem`) or the oCCAM repository
-(`docs/release-statements/release-key.pub.pem`), and **compare its key id
+(`https://<storage-host>/release-log/release-key.pub.pem`) or the oCCAM repository
+(`release-key.pub.pem`), and **compare its key id
 with one you obtained outside the control plane** (the operator's
 announcement, your contract): `python -c "from occam import release_statement as r;
 print(r.key_id(r.load_public_key(open('release-key.pub.pem','rb').read())))"` must print
@@ -595,12 +596,11 @@ Then run the releaser with the value pinned:
 occam-image releaser out/ --decision-plane-measurement <96 hex>
 ```
 
-**A control plane under a private CA** (occam-sdk 0.7.3 or later): add
+**A control plane under a private CA**: add
 `--ca-cert CA.pem`. The releaser fetches the decision plane's evidence
 verifying the control plane's certificate against that CA, and so does
 `--decision-plane-measurement-from-cp`; the unit `--print-systemd-unit`
-prints carries it as an absolute path. With 0.7.2 and earlier
-`occam-image releaser` has no such option.
+prints carries it as an absolute path.
 
 or install it as a service:
 
@@ -612,17 +612,9 @@ occam-image releaser out/ --decision-plane-measurement <96 hex> \
 
 The unit's comments say where to install it and which `User=` to set (the
 owner of `out/keys`); it runs the same command with the measurement pinned,
-read-only on `out/`. Since occam-sdk 0.7.2 the command's own
+read-only on `out/`. The command's own
 `[occam-image]` lines (where it listens, the loopback warning, a trust on
-first use) go to standard error, and the file holds the unit alone; with
-0.7.1 and earlier they went to standard output ahead of the unit: delete
-them from such a file before installing it. With occam-sdk 0.7.0
-the releaser's own `[occam-image]` lines (the pin,
-the loopback warning) stay in a buffer when its output is a file or the
-journal, until the process ends: add `Environment=PYTHONUNBUFFERED=1` to the
-unit, or run it with `PYTHONUNBUFFERED=1`. occam-sdk 0.7.1 flushes them;
-the share releaser's own lines, on stderr,
-were never held back. `--listen` defaults to the host and port of the
+first use) go to standard error, and the file holds the unit alone. `--listen` defaults to the host and port of the
 image's `--share-releaser-url`, from its `manifest.json`, and the releaser says so at its start; pass it when this host
 reaches that address through NAT (`0.0.0.0:<port>`) or when the URL is
 `https://` (a proxy in front). For an image whose manifest names no
@@ -630,14 +622,11 @@ releaser address (an older SDK), the default is `127.0.0.1:8099`, which a
 cVM reaches only through a proxy on that host, and the command warns about
 it at its start, before it prints a unit too.
 
-On TDX with QEMU user networking (occam-sdk 0.8.0), an image built with `--share-releaser-url http://10.0.2.2:<port>`
+On TDX with QEMU user networking, an image built with `--share-releaser-url http://10.0.2.2:<port>`
 is served by a releaser on the host that launches its TDs, listening on
 `127.0.0.1:<port>`, its default for such an image, and nothing is warned:
 the TD reaches that host's loopback at `10.0.2.2`, and the releaser, which
-holds your shares, is exposed to no network. occam-sdk 0.7.3 and earlier
-defaulted to `10.0.2.2:<port>`, which the host cannot listen on (`[Errno
-99]`, after every check had passed): pass `--listen 127.0.0.1:<port>` there
-and ignore the warning. Since 0.8.0 the share releaser binds its address
+holds your shares, is exposed to no network. The share releaser binds its address
 before it fetches the decision plane's evidence (with
 `--decision-plane-measurement-from-cp`, after its trust on first use), and a
 refusal names its cause (an address that is not this host's, a port in use).
@@ -771,16 +760,16 @@ package version, 4 vCPU, 8G, those devices).
 
 ```bash
 # the TEE host, as root, from a checkout of oCCAM (SEV-SNP: or the SDK's occam/_image_assets)
-sudo ./deployment/image/image-guest.sh out/ --ovmf <the profile's firmware> --enrolment-credential image.credential
+sudo ./image-guest.sh out/ --ovmf <the profile's firmware> --enrolment-credential image.credential
 ```
 
 The verified launches used
-`deployment/image/image-guest.sh` (also packaged in the SDK as
+`image-guest.sh` (also packaged in the SDK as
 `occam/_image_assets/image-guest.sh`), which refuses artefacts or a firmware
 that are not the manifest's before it launches and writes the serial console
 to `console.log`; it is launcher tooling, run on the TEE host. The packaged
 copy launches SEV-SNP only: a TD's launch reads
-`deployment/tdx/tdx-lab.sh` beside it, which only a checkout has.
+`tdx-lab.sh` beside it, which only a checkout has.
 
 Ask the launcher for the serial console when a cVM does not come up: it is the
 only place the cVM says why ([When the cVM stops](#when-the-cvm-stops)).
@@ -812,7 +801,7 @@ Verify its results as any Relying Party does:
 certificates per boot in the enclave's history: one for the initramfs's claim,
 one for the running system's agent, the first revoked as superseded. The running
 system's agent writes its lines to the serial console in images built with
-`occam-sdk` 0.7.0 or later, and none in earlier ones
+and none in earlier ones
 ([When the cVM stops](#when-the-cvm-stops)); the service's records are the
 evidence.
 
@@ -828,7 +817,7 @@ evidence.
 > A TD launched from an image has the enrolment credential's drive as a
 > third drive, at every launch. The operator
 > regenerates them on the TDX host whenever the device list changes -
-> `sudo ./deployment/tdx/tdx-acpi-tables.sh --layout image --profile deployment/profiles/tdx-u2510-4c-8g.json` -
+> `sudo ./tdx-acpi-tables.sh --layout image --profile tdx-u2510-4c-8g.json` -
 > and publishes the profile it writes; until then `occam-image build`,
 > `register` and `verify` and `image-guest.sh` refuse the profile with that
 > command, before anything is built, written or launched. An image built
@@ -842,7 +831,7 @@ The commands are the SEV-SNP ones with the TDX profile, in order:
 # <region-name>: your oCCAM region, e.g. eu-west-gra
 sudo apt install python3.13-venv          # python3 -m venv fails without it
 python3 -m venv .venv && . .venv/bin/activate
-python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"   # or "./clients/occam-sdk-python[image]"
+python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"   # or ".[image]" in a checkout of the public repository
 # the agent package, fetched and checked as in "Before you start" (signing key, CHECKSUMS.sig, the .deb's hash)
 dpkg-deb -x occam-agent_<version>_amd64.deb agent-pkg
 sha256sum OVMF.fd      # a8135e3d…a72e: Ubuntu 25.10's ovmf package, /usr/share/ovmf/OVMF.fd
@@ -875,7 +864,7 @@ occam-image register out/ --cp "$OCCAM" --client-secret-file client_secret --cli
   command line, the initramfs and the root filesystem's dm-verity root hash.
   Whitelist re-signed, policy set signed, the two secrets stored, the key
   files shredded.
-- **Boot**, by the operator with `deployment/image/image-guest.sh`: DHCP
+- **Boot**, by the operator with `image-guest.sh`: DHCP
   lease (QEMU user networking), **keys released** - so the TD measurement
   the hardware reported equalled the registered one, the profile's ACPI
   digests included - root verified by dm-verity (full check), `/data`
@@ -900,11 +889,11 @@ occam-image verify out/ --firmware --cp "$OCCAM"
 # after register (--firmware --credential-out FILE), on the TDX host
 occam-image releaser out/ --decision-plane-measurement <HEX96> --listen 127.0.0.1:8099
 # the launcher (step 6), as root on the TDX host, from a checkout of oCCAM
-sudo ./deployment/image/image-guest.sh out/ --ovmf OVMF.fd --enrolment-credential FILE
+sudo ./image-guest.sh out/ --ovmf OVMF.fd --enrolment-credential FILE
 ```
 
 With occam-sdk 0.7.x the releaser warns that no cVM reaches a loopback
-address. Since occam-sdk 0.8.0 `--listen` is not needed for such an image:
+address. `--listen` is not needed for such an image:
 `127.0.0.1:<port>` is its default, and nothing is warned.
 
 - **`build`** and **`verify`**: `verify` 0 FAIL.
@@ -984,7 +973,7 @@ cVM off:
 The reason is the last `occam-init: FATAL:` line on the serial console.
 After `switch_root`, the running system's agent writes there too - its
 attestations, each application secret written (`secret written`), its
-refusals - in images built with `occam-sdk` 0.7.0 or later: before it,
+refusals - in images built with before it,
 its unit's lines were logged below the level journald copies to the console,
 and none reached it.
 
@@ -1012,7 +1001,7 @@ On your machine (the same messages as `ImageError` from `occam.image`):
 
 | Message | Cause | What to do |
 |---|---|---|
-| `no container image occam-image-builder:0.2.0: build it with --build-container, or load it` | the builder container is not on this machine | add `--build-container` |
+| `no container image occam-image-builder:0.3.0: build it with --build-container, or load it` | the builder container is not on this machine | add `--build-container` |
 | `--ovmf has sha256 …, profile … names …` | not the profile's firmware | get the profile's firmware from the operator |
 | `--key-mode split needs --share-releaser-url: …` | split without the releaser's address | add `--share-releaser-url` |
 | `profile tdx-u2510-4c-8g: its ACPI digests were generated with the devices …; a TD launched from an image … has …: regenerate them on the TDX host: …` (also in `verify`, `register` with `Nothing was written`, and `image-guest.sh`) | a TDX profile whose ACPI digests are not those of an image's launch, which has the enrolment credential's drive (`tdx.devices`) | the operator runs the command the message names and publishes the profile it writes; build again under it |
@@ -1024,7 +1013,7 @@ On your machine (the same messages as `ImageError` from `occam.image`):
 | `the service already holds <id>-root, <id>-data: another build of image <id> was registered, …` | this image id was registered from another build | see [Rebuilding](#rebuilding-replacing-and-retiring-an-image) |
 | `policy 'image-<id>' exists in your file with other measurements (…): the same image id built twice must give the same measurement - compare the two builds` | a second build of the same image id gave another measurement | compare the two builds' manifests; register only a build that reproduces |
 | `the service stores policies whose digests differ from your file's: nothing signed. Compare <file> with GET /policies/{id}` | the service's policies differ from your `policies.json` | compare the two, correct your file, run `register` again |
-| `<…>.kept is missing: a stored share whose other half is gone opens nothing` | split: a share of yours is not in `out/keys/` - deleted, or `register` runs on another machine than the one that keeps them | on another machine, `--kept-elsewhere` (occam-sdk 0.7.1; with 0.7.0, an empty file in its place, [4](#4-register)); deleted, rebuild. 0.7.0 refuses only after writing and signing the image's policy: run it again once fixed |
+| `<…>.kept is missing: a stored share whose other half is gone opens nothing` | split: a share of yours is not in `out/keys/` - deleted, or `register` runs on another machine than the one that keeps them | on another machine, `--kept-elsewhere`; deleted, rebuild |
 | `image <id> is a whole-key image: … no releaser to run` | `releaser` on a whole-key image | nothing to run |
 | `no decision-plane measurement: pass --decision-plane-measurement <96 hex> …` | the releaser has nothing to pin | step 5 |
 | `the decision plane's evidence at … does not verify: …` | `--decision-plane-measurement-from-cp` could not verify the evidence | do not pin anything; ask the operator |
@@ -1122,7 +1111,7 @@ What holds, by construction and, where marked ●, verified:
   profile's firmware having been built reproducibly. Check the firmware's
   SHA-256 against the profile; every command that takes `--ovmf` does.
 - **Every step is reproducible by hand.** `occam-image` assembles documented
-  transformations; `docs/architecture/image-builder.md` specifies the files,
+  transformations; `image-builder.md` specifies the files,
   the manifest and the container's command line, and `verify` recomputes an
   SEV-SNP measurement without oCCAM's code (a TDX one with the builder's
   `tdx_launch`, the service's Rust being the independent reading).
@@ -1140,10 +1129,10 @@ What holds, by construction and, where marked ●, verified:
 ## Not yet available
 
 Each item is tracked in the capability matrix row *cVM image* and in
-`docs/architecture/image-builder.md`.
+`image-builder.md`.
 
 - **A GPU image** (NVIDIA HGX B300): the builder writes one, and `register`
-  and `releaser` take it since occam-sdk 0.8.0 (the weights key stored with
+  and `releaser` take it (the weights key stored with
   `require_gpu_evidence`); a GPU image was built, registered and booted on
   an HGX B300 host, its weights key released on GPU evidence. A model
   server reading the weights, a split-key GPU image and a GPU image on
@@ -1154,10 +1143,9 @@ Each item is tracked in the capability matrix row *cVM image* and in
   `verified`, neither superseding the other.
 - **An application secret in a TD.** Verified on SEV-SNP only (whole and
   split key).
-- **`register --kept-elsewhere` against a live service** (occam-sdk 0.7.1):
+- **`register --kept-elsewhere` against a live service**:
   tested, not yet run against the service. It sends what `register` sent
-  before, only its checks of local files changed; a split TDX image was
-  registered with 0.7.0 and empty files in place of the disks and shares.
+  before, only its checks of local files changed.
 - **The unit printed by `--print-systemd-unit`**, installed and run; the
   releaser itself has run in the foreground.
 - **A policy revoked** (the set re-signed without the image) refusing the

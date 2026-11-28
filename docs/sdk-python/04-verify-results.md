@@ -63,12 +63,13 @@ that are yours:
 # the Relying Party; no credential anywhere
 import time
 from occam import (VerificationError, VerifyOptions, audience_from_discovery, check_revocation,
-                   discover, fetch_jwks, require_signed_policy, verify)
+                   discover, fetch_jwks, require_signed_policy, verify_result)
 
 ISSUER = "https://<domain>/api"   # https://<domain>/api by default: never guess it
 disco = discover(ISSUER)                          # refused unless disco["issuer"] == ISSUER
 AUDIENCE = audience_from_discovery(disco)         # published as a list; the default is [issuer]
-assert AUDIENCE, "several audiences, or none: choose yours and set it here"
+if not AUDIENCE:
+    raise SystemExit("several audiences, or none: choose yours and set it here")
 
 MY_TENANT = "<your tenant uuid>"
 MY_BUILDS = {"<96 hex: m['mrenclave'] from compute_measurement>"}
@@ -78,10 +79,8 @@ MIN_EPOCH = 1                                     # the set_epoch you last signe
 MAX_AGE = 300                                     # seconds; see "The nonce" below
 
 def trust(token: str) -> dict:
-    result = verify(token, fetch_jwks(ISSUER),
-                    VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=None))
-    if result.policy_result != "pass":
-        raise VerificationError(f"policy_result is {result.policy_result!r}")
+    result = verify_result(token, fetch_jwks(ISSUER),   # refuses a result that is not a pass
+                           VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=None))
     if result.other.get("tenant_id") != MY_TENANT:
         raise VerificationError("a result for another tenant")
     if (result.measurement or "").lower() not in MY_BUILDS:          # read from cpu_claims
@@ -103,17 +102,30 @@ Each step, and why:
   `expected_nonce`, the same rule as the Rust `occam-verify`: a defaulted
   field is a decision nobody made. `leeway_seconds` defaults to 120, clock
   tolerance rather than a security decision.
-- **`verify` accepts ES256 only.** It refuses `none`, `HS256` and any other
+- **`verify_result` accepts ES256 only.** It refuses `none`, `HS256` and any other
   `alg` whatever the header says, and it looks the key up by `kid`. A
   refusal is a `VerificationError` whose message **names the rule** (see
   [Troubleshooting](07-troubleshooting.md) for every message).
+  `occam.verify_result` is the package-level name of `occam.verify.verify`;
+  `occam.verify` is the module, which also holds `VerifyOptions`,
+  `require_gpu` and the other checks.
+- **A result that is not a pass is refused.** The service also signs a
+  result for an enclave it refused (`policy_result` `fail`): it is genuine
+  and says "refused". `verify_result` raises `occam.verify.PolicyNotPassed`
+  (a `VerificationError`, naming the result's `fail_code`) for any
+  `policy_result` other than `pass`; `VerifyOptions(..., allow_failed=True)`
+  returns such a result, to inspect a refusal.
+- **https only.** `fetch_jwks`, `discover`, `check_revocation` and
+  `fetch_signer_evidence` refuse a plain `http` URL (`allow_http=True` is
+  for a local test server), follow no redirect to plain `http`, and read at
+  most 1 MiB of an answer.
 - **`aud`** is set per **deployment** (`OCCAM_ATTESTATION_AUDIENCE`, default
   the issuer), not per Relying Party. Read it from the discovery document,
   which publishes a list: `audience_from_discovery` returns its one element,
   and `None` when there are several or none, so that you choose.
   Guessing the control plane's URL fails: the issuer carries `/api`.
 - **How long a result can live**: `result_lifetime_from_discovery(disco)`
-  (SDK 0.6.0) returns `ResultLifetime(min_secs, max_secs,
+  returns `ResultLifetime(min_secs, max_secs,
   default_secs)` - every result's `exp − iat` lies between the first two,
   and `max_secs` is how long a revoked result stays valid for a Relying
   Party that does not look up revocation. The service publishes it
@@ -165,7 +177,7 @@ Each step, and why:
   replay is refused after a restart (verified); the database superuser
   could still lower the floor, so pin the epoch all the same.
 - **A SEV-SNP TCB floor of your own**: `require_snp_tcb(result, "0,0,6,0")`
-  (occam-sdk 0.8.0) holds `cpu_claims.snp_tcb.committed`
+  holds `cpu_claims.snp_tcb.committed`
   to it, component by component, the rule of the operator's floor, and
   (1.1.0) `snp_tcb.signing` too, the level of the key
   that signed the report, when the result names it; it refuses a TDX result,
@@ -231,10 +243,9 @@ service's vectors.
 
 ```python
 from occam import relying_party_nonce as rpn
-nonce = rpn.new()                      # hand it to the workload
-assert rpn.check(nonce) is None
-result = verify(token, fetch_jwks(ISSUER),
-                VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=nonce))
+nonce = rpn.new()                      # hand it to the workload; rpn.check(nonce) is None
+result = verify_result(token, fetch_jwks(ISSUER),
+                       VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=nonce))
 ```
 
 What bounds replay when there is no nonce: the evidence behind every result
@@ -249,7 +260,7 @@ nonce.
 
 ```bash
 # the Relying Party
-python clients/occam-sdk-python/examples/relying_party_verify.py \
+python examples/relying_party_verify.py \
     --issuer https://<domain>/api \
     --token-file result.jwt --no-nonce \
     --measurement "<96 hex: one of your builds>" \
@@ -270,7 +281,7 @@ message naming the rule that failed, and a non-zero status.
 decision plane by its measurement, and every deployment of oCCAM moves it.
 The operator signs, offline, a release statement naming each new
 measurement and appends it to a public, append-only log, published in the
-deployment's Object Storage bucket under Object Lock, `https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/` (the discovery
+deployment's Object Storage bucket under Object Lock, `https://<storage-host>/release-log/` (the discovery
 document names it as `release_log`). That address is a base for the SDK, not a page: the bucket cannot be listed, so it
 answers `AccessDenied` in a browser, while each file under it (`release-key.pub.pem`, `heads/NNNNNN.dsse.json`,
 `entries/NNNNNN.dsse.json`) answers; the SDK probes those names and never lists. Pin the release key once; the log then
@@ -280,7 +291,7 @@ gives the measurements to trust, in one call:
 # the Relying Party
 from occam import release_log, release_statement
 keys = [release_statement.load_public_key(open("release-key.pub.pem", "rb").read())]
-LOG = "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/"
+LOG = "https://<storage-host>/release-log/"
 TRUSTED = release_log.trusted_measurements(LOG, keys, min_age_days=7, state="release-log-reader-state.json")
 ```
 
@@ -298,12 +309,12 @@ a minimum age no state is needed, and the answer is the log as served now
 (an older copy at worst, when entries are withheld: fewer decision planes,
 never another). A redirect is followed to https only. A log that does not verify raises
 `ReleaseLogError`: refuse then, never fall back to the service's word.
-`occam-release-log fetch --url https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/ --out DIR --release-key release-key.pub.pem`
+`occam-release-log fetch --url https://<storage-host>/release-log/ --out DIR --release-key release-key.pub.pem`
 does the same from a shell and keeps a copy. In occam-sdk 1.1.0; built and
 tested on the log's first entries.
 
 Take the release key's public half once, from the bucket
-(`https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/release-key.pub.pem`), and **compare its key id
+(`https://<storage-host>/release-log/release-key.pub.pem`), and **compare its key id
 with one you obtained outside the control plane** (the operator's
 announcement, your contract): `python -c "from occam import release_statement as r;
 print(r.key_id(r.load_public_key(open('release-key.pub.pem','rb').read())))"` must print
@@ -321,9 +332,11 @@ a bundle and recomputes the measurement with virtee's `sev-snp-measure`,
 not with oCCAM's code:
 
 ```
-# the SDK with its image extra, from the wheel you were handed (nothing is on a public index)
+# the SDK with its image extra, from the release's wheel (or: pip install '.[image]' in a checkout)
 pip install 'occam_sdk-1.1.0-py3-none-any.whl[image]'
-occam-dp-bundle fetch --base-url https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane \
+# https://<storage-host>/decision-plane: the base of the address GET /.well-known/decision-plane-bundle
+# records for the bundle (or: occam-dp-bundle fetch --cp https://<domain>, which reads it there)
+occam-dp-bundle fetch --base-url https://<storage-host>/decision-plane \
     --measurement <the value you pin> --out ./dp-bundles
 ```
 
@@ -405,7 +418,7 @@ try:
 except UnknownSignerKid:
     raise VerificationError("no key of this service has that kid: refuse the result")
 jwks = json.dumps({"keys": [key.jwk]}).encode()     # this key and NOTHING else
-result = verify(token, jwks, VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=None))
+result = verify_result(token, jwks, VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=None))
 ```
 
 `verify_signer_evidence` checks, in order: the AMD chain (ARK pinned by the
@@ -472,8 +485,7 @@ freshness and the time all still come from outside the guest. See
 ## A composite result (GPUs)
 
 *The service side is deployed; a composite result has been verified on
-NVIDIA HGX B300 hardware (below). `occam.require_gpu` is in occam-sdk 0.8.0
-and later (0.7.3 lacks it).*
+NVIDIA HGX B300 hardware (below).*
 
 A VM with NVIDIA GPUs attests under a composite type,
 `SEV_SNP_WITH_NVIDIA_GPU` or `TDX_WITH_NVIDIA_GPU`. Its result comes in two
@@ -486,12 +498,12 @@ shapes, and **only one of them attests a GPU**:
 
 A Relying Party that accepts a composite `tee_type` without checking
 `gpu_claims` accepts a VM whose GPUs nobody verified. Check them after
-`occam.verify`:
+`occam.verify_result`:
 
 ```python
 import occam
 
-result = occam.verify(token, jwks, opts)            # as above
+result = occam.verify_result(token, jwks, opts)     # as above
 gpus = occam.require_gpu(result, min_count=8)        # an HGX node: its 8 GPUs
 for g in gpus:
     print(g["index"], g["hwmodel"], g["driver_version"], g["vbios_version"])

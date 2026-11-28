@@ -141,7 +141,7 @@ def plane():
     srv = HTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     host, port = srv.server_address
-    p.client = OccamClient(f"http://{host}:{port}", client_secret="s")
+    p.client = OccamClient(f"http://{host}:{port}", client_id="occam-test", client_secret="s")
     yield p
     srv.shutdown()
 

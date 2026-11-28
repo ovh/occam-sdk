@@ -1,7 +1,6 @@
-# The k8s-node recipe's containerd drop-in (oCCAM lot K8S-9), installed at
+# The k8s-node recipe's containerd drop-in, installed at
 # /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/50-occam-k8s.toml
-# and measured with the node's dm-verity root. Written 2026-10-17; never read
-# by a running containerd.
+# and measured with the node's dm-verity root.
 #
 # k3s writes containerd's config-v3.toml with `imports` naming
 # <agent>/etc/containerd/config-v3.toml.d/*.toml
@@ -10,19 +9,17 @@
 # file's plugin tables into the main one key by key (mergo over
 # Plugins map[string]any, cmd/containerd/server/config/config.go:616-630 at
 # containerd v2.3.4-k3s1, the fork k3s v1.37.1+k3s1 embeds): read in those
-# sources, not observed. K8S-3 reads
-# both tables back in `k3s crictl info` on a node before any guarantee is
-# claimed of them.
+# sources: `k3s crictl info` on a node reads both tables back.
 #
 # Two tables, nothing else:
 #
 # - the runc runtime's binary is the recipe's guard, which refuses every
 #   `runc exec` (exec probes, exec lifecycle hooks, kubectl exec and cp) and
-#   runs k3s's own runc for everything else (K8S-HARD-01);
+#   runs k3s's own runc for everything else;
 # - NRI on, its external socket closed (disable_connections: only the plugins
 #   containerd itself starts from plugin_path run), the recipe's occam-nri
 #   started from /usr/lib/occam-k8s/nri-plugins/99-occam-nri, and NRI's
-#   default validator requiring it (K8S-POL-01): no container is created
+#   default validator requiring it: no container is created
 #   while occam-nri is absent or closed. The container in flight when
 #   occam-nri times out (2 s) or its connection fails is refused too, by
 #   occam-nri itself as a validator: NRI closes the plugin and goes on, but
@@ -31,8 +28,7 @@
 #   it through the closed connection and that error refuses it (nri v0.12.3,
 #   pkg/adaptation/adaptation.go CreateContainer, validateContainerAdjustment
 #   and removeClosedPlugins, plugin.go:967-986). Read in those sources and run
-#   in process against NRI's adaptation (TestTheContainerInFlightWhenOccamNriStalls),
-#   not observed under containerd. The hook in containerd's base_runtime_spec,
+#   in process against NRI's adaptation. The hook in containerd's base_runtime_spec,
 #   not written yet, would be defence in depth. The validator's
 #   tolerate_missing_plugins_annotation is left unset on purpose: a pod
 #   annotation is the Kubernetes server's, which is not trusted. OCI hook

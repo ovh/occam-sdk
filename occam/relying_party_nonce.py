@@ -19,9 +19,8 @@ quote.
 
 This module is a separate implementation of that rule, written from its
 description and not ported from the service: two readings of one rule that
-must agree. Both are held to the same vectors,
-``control-plane/shared/tests/fixtures/relying_party_nonce.json``, whose
-verdicts were computed outside both. The checks run in the service's order -
+must agree. Both are held to the same test vectors, whose verdicts were
+computed outside both. The checks run in the service's order -
 alphabet, then length, then encoding - and the alphabet is ASCII, so a length
 in characters here and in bytes there is one number, and a refused nonce gets
 the same name on both sides.
@@ -63,6 +62,20 @@ _FAULT = {
     "encoding": "the nonce is not the canonical base64url encoding of a byte "
                 "string (its length is 4n+1, or its last character sets unused bits)",
 }
+
+
+__all__ = [
+    "ALPHABET",
+    "MAX_BYTES",
+    "MAX_CHARS",
+    "MIN_BYTES",
+    "MIN_CHARS",
+    "REFUSALS",
+    "NonceRefused",
+    "check",
+    "new",
+    "require",
+]
 
 
 class NonceRefused(OccamError, ValueError):

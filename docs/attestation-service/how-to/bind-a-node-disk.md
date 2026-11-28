@@ -7,15 +7,20 @@ status: built
 
 # Bind a node's disk to its attestation
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 **Purpose.** Give an SEV-SNP node a `/data` volume that only a guest which
 booted the image you approved, on genuine hardware, under the policy set you
 signed, can open. Neither oCCAM nor the host ever holds the disk key whole.
 
 > **Status: built.** Everything below is built, deployed and observed on
-> an AMD EPYC 9135 Turin: `deployment/snp/disk-bound-check.sh`,
+> an AMD EPYC 9135 Turin: `disk-bound-check.sh`,
 > seven criteria, **10 passed, 0 failed**, its releaser pinning
 > decision-plane guests that all run one measurement, the node enrolling
-> with its own enrolment credential; `tools/check-disk-bound-reproducible.sh`
+> with its own enrolment credential; `check-disk-bound-reproducible.sh`
 > **8/8**; a policy requiring the measured root passed the node and refused an
 > image registered without one. This is an **opt-in reference procedure**
 > built from the deployment's SNP scripts: it binds one node built by
@@ -80,10 +85,10 @@ observed passing.
 | A tenant with **signed policies**, its key (`tenant.pem`, with its password file) and its definitions file (`policies.json`) | the node's policy is added to *your* file and the whole set re-signed with *your* key | [Sign your policies](sign-your-policies.md) |
 | An OAuth client of your tenant (`client_credentials`) and its secret in a file | the provisioning tool authenticates as you | [Install and authenticate](../../sdk-python/02-install-and-authenticate.md) |
 | The **attested decision plane** running and routed to | your releaser accepts only a verdict signed by a key a measured decision-plane guest proves it holds | [Verify the decision plane](verify-the-decision-plane.md) |
-| An **SEV-SNP host** with the deployment checked out at `/opt/occam` and the AmdSev OVMF | the scripts build, measure and launch the node there | `sudo ./deployment/snp/build-amdsev-ovmf.sh` (RELEASE by default; it ends with `publishable: yes (RELEASE)`) |
+| An **SEV-SNP host** with the deployment checked out at `/opt/occam` and the AmdSev OVMF | the scripts build, measure and launch the node there | `sudo ./build-amdsev-ovmf.sh` (RELEASE by default; it ends with `publishable: yes (RELEASE)`) |
 | GNU cpio 2.13 or later, `cryptsetup-bin`, `e2fsprogs`, `zstd`, a static busybox (`busybox-static`) | the build makes a reproducible initramfs and filesystem images | the distribution's packages; the build names a missing one |
 | `/opt/snp-measure`: a Python with `sev-snp-measure` and `cryptography` | the measurement is computed by a tool that is not oCCAM's | a virtualenv at that path |
-| The deployment's **agent guest** running (`sudo ./deployment/snp/snp-lab.sh --measured-boot --keep`, at `192.168.100.2`) | `build-disk-bound-guest.sh` copies the kernel and the agent configuration (control-plane endpoint, region, tenant) from it, and the agent binary from `/opt/occam/target/release` | started by whoever operates the SNP host |
+| The deployment's **agent guest** running (`sudo ./snp-lab.sh --measured-boot --keep`, at `192.168.100.2`) | `build-disk-bound-guest.sh` copies the kernel and the agent configuration (control-plane endpoint, region, tenant) from it, and the agent binary from `/opt/occam/target/release` | started by whoever operates the SNP host |
 
 Every block below runs as root from `/opt/occam` on the SNP host, except the
 provisioning, which runs wherever your tenant key is. In the observed runs the
@@ -96,7 +101,7 @@ never be on a machine the operator controls.
 # SNP host, as root, with the reference agent guest running
 cd /opt/occam
 export OVMF=/opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd
-sudo ./deployment/snp/build-disk-bound-guest.sh --share-releaser http://192.168.100.1:8099 --dns <DNS server the node uses>
+sudo ./build-disk-bound-guest.sh --share-releaser http://192.168.100.1:8099 --dns <DNS server the node uses>
 ```
 
 | Option | Required | Meaning |
@@ -126,7 +131,7 @@ boot, with the released key.
 ```bash
 # SNP host, as root
 cd /opt/occam
-sudo OVMF=$OVMF ./deployment/snp/disk-bound-guest.sh --measure
+sudo OVMF=$OVMF ./disk-bound-guest.sh --measure
 ```
 
 **Expected output:** the 96-hex launch measurement those artefacts produce,
@@ -140,7 +145,7 @@ built by an older build script): rebuild it.
 
 ## 3. Provision it: whitelist, policy, disk key
 
-`tools/provision-disk-bound-node.py` does every call through the Python SDK
+`provision-disk-bound-node.py` does every call through the Python SDK
 (`OccamClient`, `occam.tenant_signing`, `occam.secret_split`). Run it where
 your tenant key is, the SDK installed (the file alone is enough),
 authenticated as your own OAuth client:
@@ -149,7 +154,7 @@ authenticated as your own OAuth client:
 # the machine that holds your tenant key, with OVMF.fd, the kernel, the initramfs
 # and a copy of disk-bound.env whose DB_KERNEL/DB_INITRD name the local copies
 OCCAM=https://<domain>
-python tools/provision-disk-bound-node.py --tenant <tenant-uuid> \
+python provision-disk-bound-node.py --tenant <tenant-uuid> \
     --measurement <96 hex from step 2> \
     --cp "$OCCAM" --client-secret-file client_secret --client-id <your client id> \
     --key tenant.pem --key-password-file tenant.pass --policy-file policies.json \
@@ -175,7 +180,7 @@ python tools/provision-disk-bound-node.py --tenant <tenant-uuid> \
 | `--rotate-key`, `--finalize-rotation`, `--revoke-node` | - | [Rotate the disk key](#rotate-the-disk-key), [Revoke the node](#revoke-the-node) |
 
 Without `--client-secret-file`, the tool authenticates with the deployment's
-administrator credentials from `deployment/.env` (`--env`) - an operator's
+administrator credentials from `.env` (`--env`) - an operator's
 route, not a tenant's.
 
 What it does, in the order that refuses least:
@@ -254,8 +259,8 @@ node enrols without a credential, which a tenant that requires one refuses.
 ```bash
 # SNP host, as root - your releaser runs here in this layout
 cd /opt/occam
-sudo OVMF=$OVMF ./deployment/snp/disk-bound-releaser.sh start --policy-signer <thumbprint> --min-set-epoch <epoch> --key-dir <your --key-dir>
-sudo OVMF=$OVMF ./deployment/snp/disk-bound-guest.sh
+sudo OVMF=$OVMF ./disk-bound-releaser.sh start --policy-signer <thumbprint> --min-set-epoch <epoch> --key-dir <your --key-dir>
+sudo OVMF=$OVMF ./disk-bound-guest.sh
 ```
 
 `disk-bound-releaser.sh start` computes the measurements it pins rather than
@@ -263,7 +268,7 @@ asking for them - every decision-plane guest's, from the reports
 `decision-plane-guest.sh` saved after checking them (all guests run one
 measurement), and the node's, recomputed from
 the artefacts - and runs the SDK's share releaser (`occam.share_releaser`,
-also `tools/share-releaser.py`) with `--signer-evidence`, listening on
+also `share-releaser.py`) with `--signer-evidence`, listening on
 `192.168.100.1:8099` (the `LISTEN` environment variable changes it). It reads
 your share from `--key-dir` (default `/root/occam-tenant-keys`) **on the SNP
 host**: pass the one you provisioned with, and if you provisioned on another
@@ -302,8 +307,8 @@ host`. That refusal is correct. Wipe the volume first, with the node stopped:
 ```bash
 # SNP host, as root
 cd /opt/occam
-sudo ./deployment/snp/disk-bound-guest.sh --stop               # if it runs; --wipe-data refuses a running guest
-sudo OVMF=$OVMF ./deployment/snp/disk-bound-guest.sh --wipe-data
+sudo ./disk-bound-guest.sh --stop               # if it runs; --wipe-data refuses a running guest
+sudo OVMF=$OVMF ./disk-bound-guest.sh --wipe-data
 ```
 
 **Wiping destroys everything on `/data`**: the next boot formats a new volume
@@ -316,7 +321,7 @@ volume's slot, and the volume keeps its records.
 ```bash
 # SNP host, as root - on a node you may revoke and re-key: criteria 6 and 7 do both
 cd /opt/occam
-sudo OVMF=$OVMF ./deployment/snp/disk-bound-check.sh --policy-signer <thumbprint> --min-set-epoch <epoch> \
+sudo OVMF=$OVMF ./disk-bound-check.sh --policy-signer <thumbprint> --min-set-epoch <epoch> \
     --cp "$OCCAM" --client-secret-file <client_secret> --client-id <your client id> --key <tenant.pem> \
     --key-password-file <tenant.pass> --policy-file <policies.json> --key-dir <your --key-dir> | tee disk-bound-check.log
 ```
@@ -359,21 +364,21 @@ changes no measurement, no policy and no image.
 # where your tenant key and shares are: 1. a next key, split 2-of-2 -
 # oCCAM's share stored as disk-data-next, yours written as disk-data-next.kept
 AUTH="--cp $OCCAM --client-secret-file client_secret --client-id <your client id> --key tenant.pem --key-password-file tenant.pass --policy-file policies.json --key-dir ~/.occam/disk-shares"
-python tools/provision-disk-bound-node.py --tenant <tenant-uuid> $AUTH --rotate-key
+python provision-disk-bound-node.py --tenant <tenant-uuid> $AUTH --rotate-key
 
 # SNP host, as root: 2. restart your releaser, so it serves disk-data and disk-data-next
 # (disk-data-next.kept from step 1 in its --key-dir)
-sudo OVMF=$OVMF ./deployment/snp/disk-bound-releaser.sh start --policy-signer <thumbprint> --min-set-epoch <epoch> --key-dir <your --key-dir>
+sudo OVMF=$OVMF ./disk-bound-releaser.sh start --policy-signer <thumbprint> --min-set-epoch <epoch> --key-dir <your --key-dir>
 # 3. boot the node: it re-keys /data
-sudo ./deployment/snp/disk-bound-guest.sh --stop
-sudo OVMF=$OVMF ./deployment/snp/disk-bound-guest.sh
+sudo ./disk-bound-guest.sh --stop
+sudo OVMF=$OVMF ./disk-bound-guest.sh
 
 # where your tenant key is: 4. the next key becomes the current one for both holders; disk-data-next is deleted
-python tools/provision-disk-bound-node.py --tenant <tenant-uuid> $AUTH --finalize-rotation
+python provision-disk-bound-node.py --tenant <tenant-uuid> $AUTH --finalize-rotation
 
 # SNP host, as root: 5. restart your releaser, which now serves the new disk-data only
 # (the disk-data.kept step 4 wrote in its --key-dir)
-sudo OVMF=$OVMF ./deployment/snp/disk-bound-releaser.sh start --policy-signer <thumbprint> --min-set-epoch <epoch> --key-dir <your --key-dir>
+sudo OVMF=$OVMF ./disk-bound-releaser.sh start --policy-signer <thumbprint> --min-set-epoch <epoch> --key-dir <your --key-dir>
 ```
 
 A rotation signs nothing, but the tool still requires the key and the
@@ -396,7 +401,7 @@ machine, which is why that machine must not be one oCCAM runs on.
 
 ```bash
 # where your tenant key is ($AUTH as in the rotation above; no --measurement)
-python tools/provision-disk-bound-node.py --tenant <tenant-uuid> $AUTH --revoke-node
+python provision-disk-bound-node.py --tenant <tenant-uuid> $AUTH --revoke-node
 ```
 
 The node's policy is replaced by one covering the sentinel `00…00` (an API
@@ -424,7 +429,7 @@ rebuilt from its sources and give that number back.
 ```bash
 # SNP host, as root, with the reference agent guest running
 cd /opt/occam
-sudo -E OVMF=$OVMF ./tools/check-disk-bound-reproducible.sh
+sudo -E OVMF=$OVMF ./check-disk-bound-reproducible.sh
 ```
 
 It builds the node twice from the same inputs and once with the node id
@@ -441,7 +446,7 @@ Off by default; observed both ways: `disk-bound-check.sh` 10 passed, 0 failed
 under a policy with `require_measured_root`, and an image registered
 without a root hash refused under such a policy.
 
-- **At registration.** `tools/provision-disk-bound-node.py` sends
+- **At registration.** `provision-disk-bound-node.py` sends
   `DB_ROOT_HASH` as `root_hash` to `POST /enclaves/mrenclaves/compute`. The
   service requires a kernel and exactly one `roothash=<root_hash>` token on the
   command line it measures, or answers 400 and stores nothing. It then records
@@ -529,7 +534,7 @@ receives only `403 {"error": "refused"}`.
 | `no DB_TENANT in …/disk-bound.env: build the node first` | the node was not built on this host (or `WORK` points elsewhere) | step 1 |
 | `the releaser exited at startup (above)` | the releaser process stopped within 5 s; its log is printed above | read the log's last lines and fix what it names |
 | `no decision-plane report: run decision-plane-guest.sh, which saves it after checking it` | the decision plane's reports are not on this host | ask the operator |
-| `no <key-dir>/disk-data.kept: run tools/provision-disk-bound-node.py` | wrong `--key-dir`, or not provisioned | the `--key-dir` you provisioned with |
+| `no <key-dir>/disk-data.kept: run provision-disk-bound-node.py` | wrong `--key-dir`, or not provisioned | the `--key-dir` you provisioned with |
 | `could not compute the node's measurement (is OVMF set?)` | `OVMF` not set | `sudo OVMF=$OVMF …` |
 | `the releaser did not verify the decision plane` | the evidence at `/.well-known/signer-evidence` did not verify against AMD's root or the saved measurements | the decision plane was rebuilt or is not routed to: [Verify the decision plane](verify-the-decision-plane.md) |
 

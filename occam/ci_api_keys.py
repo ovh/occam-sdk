@@ -5,9 +5,8 @@ itself, inside the sealed envelope: the key travels in
 the encrypted request's ``authorization: Bearer <key>``, which the ingress
 never sees, and the gateway holds only a list of the keys' SHA-256
 fingerprints, never a key. This module writes and reads that list; it is the
-independent half of the gateway's ``api_keys.rs``, both held to
-``data-plane/occam-ci-gateway/tests/fixtures/ci_api_keys.json``, written by
-``tools/testdata/ci-api-keys-vectors.py`` with ``hashlib`` alone.
+independent half of the gateway's own reader, both held to one set of
+test vectors computed with ``hashlib`` alone.
 
 The list format: UTF-8,
 at most 1 MiB and 10 000 fingerprints, one per line (LF; a CR before it
@@ -162,7 +161,7 @@ def sign(key, image_id: str, text: bytes, *, last_epoch: int | None = None,
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m occam.ci_api_keys",
-                                description="The API keys a confidential inference gateway accepts (CI-2c).")
+                                description="The API keys a confidential inference gateway accepts.")
     sub = p.add_subparsers(dest="cmd", required=True)
     n = sub.add_parser("new", help="a new key, printed once; its fingerprint appended to the list")
     n.add_argument("--list", required=True, type=Path, help="the list file, created when absent")

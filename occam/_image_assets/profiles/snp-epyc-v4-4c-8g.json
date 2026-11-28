@@ -3,8 +3,8 @@
   "name": "snp-epyc-v4-4c-8g",
   "tee": "SEV_SNP",
   "ovmf": {
-    "sha256": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a",
-    "source": "sudo ./deployment/snp/build-amdsev-ovmf.sh (RELEASE, edk2 6abc1c0658): /opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd"
+    "sha256": "9bc9ce1f1ad3769325f6fead0d391be002708e3353e01b3b3a886925232c28e6",
+    "source": "AMD's AmdSev OVMF, a RELEASE build of edk2 556dcfb466 (edk2-stable202611), published by the control plane as amdsev-release-556dcfb466-9bc9ce1f: occam-firmware fetch, or occam-image build --firmware, fetches it and checks its SHA-256"
   },
   "vcpus": 4,
   "memory": "8G",
@@ -13,5 +13,5 @@
     "sev_features": 1
   },
   "tdx": null,
-  "qemu_args_hint": "qemu-system-x86_64 -enable-kvm -cpu EPYC-v4,+la57,phys-bits=52 -machine q35 -smp 4,maxcpus=255 -m 8192M,slots=5,maxmem=16384M -no-reboot -bios <OVMF> -kernel vmlinuz -initrd initrd.img -append \"$(cat cmdline)\" -drive file=root.img,if=none,id=root,format=raw -device virtio-blk-pci,drive=root,disable-legacy=on,iommu_platform=true -drive file=data.img,if=none,id=data,format=raw -device virtio-blk-pci,drive=data,disable-legacy=on,iommu_platform=true -machine confidential-guest-support=sev0,vmport=off -object memory-backend-memfd,id=ram1,size=8192M,share=true,prealloc=false -machine memory-backend=ram1 -object sev-snp-guest,id=sev0,policy=0x30000,cbitpos=51,reduced-phys-bits=1,kernel-hashes=on; snp-epyc-v4-2c-2g's shape with 4 vCPUs and 8 GiB, for a confidential Kubernetes node (k3s and its pods outgrew 2 GiB in three days, 2026-11-23)"
+  "qemu_args_hint": "qemu-system-x86_64 -enable-kvm -cpu EPYC-v4,+la57,phys-bits=52 -machine q35 -smp 4,maxcpus=255 -m 8192M,slots=5,maxmem=16384M -no-reboot -bios <OVMF> -kernel vmlinuz -initrd initrd.img -append \"$(cat cmdline)\" -drive file=root.img,if=none,id=root,format=raw -device virtio-blk-pci,drive=root,disable-legacy=on,iommu_platform=true -drive file=data.img,if=none,id=data,format=raw -device virtio-blk-pci,drive=data,disable-legacy=on,iommu_platform=true -machine confidential-guest-support=sev0,vmport=off -object memory-backend-memfd,id=ram1,size=8192M,share=true,prealloc=false -machine memory-backend=ram1 -object sev-snp-guest,id=sev0,policy=0x30000,cbitpos=51,reduced-phys-bits=1,kernel-hashes=on; snp-epyc-v4-2c-2g's shape with 4 vCPUs and 8 GiB, for a confidential Kubernetes node (k3s and its pods outgrow 2 GiB)"
 }

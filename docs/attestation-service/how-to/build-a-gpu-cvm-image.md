@@ -7,6 +7,11 @@ status: partial
 
 # Build a GPU cVM image (NVIDIA HGX B300)
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 **Purpose.** Turn an Ubuntu QCOW2 that carries NVIDIA's driver and your model
 server into a cVM image whose GPUs are part of its identity, and whose model
 weights live on a volume that opens only once the cVM's attestation, GPUs
@@ -31,8 +36,7 @@ included, has been accepted.
 >
 > - `occam-image build` builds a GPU image (a launch profile with a `gpu`
 >   key and `--weights-size`), and `occam-image verify` reads it;
-> - `occam-image register` and `occam-image releaser` **take a GPU image
->   since occam-sdk 0.8.0**: the weights key stored first with
+> - `occam-image register` and `occam-image releaser` **take a GPU image**: the weights key stored first with
 >   `require_gpu_evidence` and read back before any shred, the image's
 >   policy naming the composite type with its GPU count as a constraint,
 >   and the releaser serving the weights share only on a result whose GPUs
@@ -61,7 +65,7 @@ included, has been accepted.
 
 ## What changes with a GPU profile
 
-A launch profile (`deployment/profiles/<name>.json`, published by the
+A launch profile (`<name>.json`, published by the
 operator) may carry a `gpu` key:
 
 ```json
@@ -188,7 +192,7 @@ occam-image register out/ --cp https://<domain> --client-secret-file client_secr
     --key tenant.pem --key-password-file tenant.pass --policies policies.json --firmware
 ```
 
-For a GPU image (manifest version 2), `register` (occam-sdk 0.8.0):
+For a GPU image (manifest version 2), `register`:
 
 - writes the image's policy `image-<id>` with the composite type
   (`SEV_SNP_WITH_NVIDIA_GPU` or `TDX_WITH_NVIDIA_GPU`) and a GPU part that
@@ -212,7 +216,8 @@ For a GPU image (manifest version 2), `register` (occam-sdk 0.8.0):
 `data.kept`):
 
 ```bash
-occam-image releaser out/ --release-key release-key.pub.pem --release-log https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/ [--gpu-hwmodel H]
+# https://<storage-host>/release-log/: the address the discovery document's release_log key gives
+occam-image releaser out/ --release-key release-key.pub.pem --release-log https://<storage-host>/release-log/ [--gpu-hwmodel H]
 # or, the fallback, a value you pinned: --decision-plane-measurement <96 hex>
 ```
 
@@ -231,7 +236,7 @@ names the chip, not the product); a B300 is named `GB110`.
 ## Launching it
 
 ```bash
-sudo ./deployment/image/image-guest.sh out/ --ovmf <firmware> --gpu
+sudo ./image-guest.sh out/ --ovmf <firmware> --gpu
 ```
 
 `--gpu` hands QEMU each VFIO function on its own PCIe root port, through
@@ -240,7 +245,7 @@ the cVM is launched without its GPUs and says so: it attests the CPU alone,
 which a GPU policy refuses, and its weights stay closed. On Intel TDX the
 GPUs are part of the device list the TD measures, so the profile's ACPI
 digests must have been generated with them on the host
-(`deployment/tdx/tdx-acpi-tables.sh --layout image --profile`), and a TD
+(`tdx-acpi-tables.sh --layout image --profile`), and a TD
 launched without them is refused.
 
 The drives of a GPU image are, in this order: the root, `/data`, the

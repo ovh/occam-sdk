@@ -1,4 +1,4 @@
-# The GPU inference recipe (oCCAM lot CI-1b, 2026-10-27): the CUDA device
+# The GPU inference recipe: the CUDA device
 # nodes vLLM needs beyond those nvidia-persistenced makes, /dev/nvidia-uvm and
 # /dev/nvidia-uvm-tools (and /dev/nvidia0 again, harmless), made as root
 # before occam-ci-server.service starts. CUDA would ask the setuid
@@ -7,8 +7,7 @@
 # cgroup, before any ExecStartPre=, so the nodes must exist before the server
 # starts at all. Required by occam-ci-server.service; enabled by nothing else.
 # Installed by `python -m occam.inference_node apply --gpu`: measured with the
-# image. Never run with a GPU (a stand-in nvidia-modprobe under WSL's systemd:
-# tools/test-inference-node-gpu-units.sh).
+# image.
 [Unit]
 Description=oCCAM confidential inference: the CUDA unified memory device nodes
 Wants=nvidia-persistenced.service

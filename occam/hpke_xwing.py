@@ -23,9 +23,9 @@ ChaCha20-Poly1305 for the AEAD. Nothing here is a primitive of its own.
 It is a port of a published format, not a second reading of the gateway:
 ``tests/test_hpke_xwing.py``
 holds it to ``draft-ietf-hpke-pq-05`` Appendix A.5 (DeriveKeyPair,
-decapsulation, the key schedule, ten encryptions and five exports, copied by
-``tools/testdata/ci-gateway-vectors.py`` from the hpke working group's
-test-vectors.json into the gateway's fixture), to RFC 9180's DHKEM-free part
+decapsulation, the key schedule, ten encryptions and five exports, copied
+from the hpke working group's test-vectors.json into the gateway's test
+vectors), to RFC 9180's DHKEM-free part
 of the same key schedule through RFC 9458's worked example, and to
 ``cryptography``'s own single-shot X-Wing HPKE in both directions (it opens
 what this module seals, and this module opens what it seals).

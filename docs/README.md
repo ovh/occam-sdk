@@ -7,7 +7,8 @@ need the details of what the service checks and answers.
 
 [sdk-python/README.md](sdk-python/README.md): what you are handed, who does
 what, and the path from an empty tenant to a verified enclave and a released
-secret, in twelve chapters:
+secret. Start with [Getting started](sdk-python/00-getting-started.md), the
+shortest path to a first verified result, then the chapters:
 
 1. [Concepts](sdk-python/01-concepts.md)
 2. [Install and authenticate](sdk-python/02-install-and-authenticate.md)
@@ -21,6 +22,7 @@ secret, in twelve chapters:
 10. [Build a confidential VM image](sdk-python/10-build-a-confidential-vm-image.md)
 11. [Kubernetes nodes](sdk-python/11-kubernetes-nodes.md)
 12. [Confidential inference proxy](sdk-python/12-confidential-inference-proxy.md)
+13. [Test kit](sdk-python/13-test-kit.md)
 
 ## The attestation service
 

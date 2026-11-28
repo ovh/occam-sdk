@@ -219,8 +219,8 @@ def _unvouched_text(foreign: Sequence[str], *, given: bool) -> str:
                 "given (allowed_rows, --vouch-row)")
     return (f"the tenant's whitelist is not signed now (signature_matches_current_set is false) and holds "
             f"{len(foreign)} row(s) {why}: {', '.join(foreign)}. Nothing was changed: not signing them with the "
-            "tenant's key. Check every row, then sign the whitelist yourself (tools/sign-whitelist.py sign-set "
-            "--measurement HEX for each row you approve) and run again, or name each row you vouch for "
+            "tenant's key. Check every row, then sign the whitelist yourself (occam.tenant_signing.sign_whitelist "
+            "over every row you approve) and run again, or name each row you vouch for "
             "(--vouch-row HEX)")
 
 
@@ -241,7 +241,8 @@ def _sign_whitelist(client: Any, key: Any, tenant: str, t: str | None, wl: dict[
     if foreign:
         raise WithdrawRefused(f"the tenant's whitelist holds {len(foreign)} row(s) this run did not read as vouched "
                               f"for: {', '.join(f[:16] + '...' for f in foreign)}. Not signing them: enrolments stay "
-                              "refused until the tenant signs its whitelist itself (tools/sign-whitelist.py), after "
+                              "refused until the tenant signs its whitelist itself (occam.tenant_signing."
+                              "sign_whitelist), after "
                               "checking every row", reason="whitelist_unexpected")
     epoch = int(wl["set_epoch"]) + 1
     out = client.submit_whitelist_signature(epoch, ts.sign_whitelist(key, tenant, epoch, held_rows), tenant_id=t)

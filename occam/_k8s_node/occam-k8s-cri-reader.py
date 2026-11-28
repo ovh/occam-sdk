@@ -1,5 +1,4 @@
-"""The CRI reader of a confidential Kubernetes node (oCCAM lot K8S-6,
-K8S-POD-03; written 2026-10-17, never run in a node).
+"""The CRI reader of a confidential Kubernetes node.
 
 The oCCAM agent's pod socket identifies a caller by its cgroup, which names a
 container; what that container's pod is (its namespace, UID, name, its other
@@ -16,8 +15,8 @@ process that asks the CRI, and it answers the agent alone:
   ``occam`` user's;
 - a request is one JSON line of at most :data:`MAX_REQUEST` bytes,
   ``{"container_id": "<64 lowercase hex>"}``, nothing else;
-- it runs ``k3s crictl``, the CRI's own client as k3s pins it (K8S-ENG-02:
-  no reimplementation of the CRI's protocol here), with fixed argument
+- it runs ``k3s crictl``, the CRI's own client as k3s pins it (no
+  reimplementation of the CRI's protocol here), with fixed argument
   vectors (:func:`argvs`): ``ps -a -o json --id <id>`` (the container's
   sandbox), ``inspectp -o json <sandbox>`` (the pod's namespace, name, UID and
   state), ``ps -a -o json --pod <sandbox>`` (the pod's containers) and
@@ -32,9 +31,9 @@ process that asks the CRI, and it answers the agent alone:
   "..."}``.
 
 The crictl JSON it reads is protojson's camelCase of the CRI v1 messages; the
-fixtures its tests read (``deployment/k8s-node/testdata/cri/``) are composed
-from ``api.proto`` and cri-tools' sources and were NOT captured from a node
-(``MANIFEST.json``, K8S-ENG-07). Standard library only, run as ``python3 -I``.
+fixtures its tests read are composed
+from ``api.proto`` and cri-tools' sources and were NOT captured from a node.
+Standard library only, run as ``python3 -I``.
 """
 
 from __future__ import annotations

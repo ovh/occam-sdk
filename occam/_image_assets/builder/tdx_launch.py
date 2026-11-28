@@ -1,34 +1,31 @@
 """The expected TD measurement of an occam-image TDX image, in the builder.
 
-Status: **written 2026-10-03 on the workstation; never run in the builder.**
-Held by test_build_pure.py to the lab TD of the TDX lab host (fd2a46e0…daf0f3 from
-its parts, the vector control-plane/api-gw/src/rest/mrenclaves/tdx.rs and the
-SDK carry) and, function by function, to tools/tdx-measure.py.
+Held by tests to a TD measured on hardware (the vector the service and the
+SDK carry) and, function by function, to the service's reference
+measurement tool.
 
-A copy, not an import, of the pure functions of tools/tdx-measure.py that a
-measured direct boot from an empty variable store needs: that tool loads its
-siblings by repository path, which the builder container does not have. It is
-a port of a *fact about* QEMU, edk2 and Linux (CLAUDE.md, "the corollary"):
+A copy, not an import, of the pure functions of that reference tool that a
+measured direct boot from an empty variable store needs. It is
+a port of a *fact about* QEMU, edk2 and Linux:
 one right answer, so the tests compare it with the tool on the same inputs,
-and any change to tools/tdx-measure.py has to land here too.
+and any change to the reference has to land here too.
 
 - MRTD, the TD HOB and CFV digests from the firmware (--ovmf);
 - RTMR0: TD HOB, CFV, the five empty Secure Boot variables, a separator, the
   three ACPI blobs' SHA-384 (the profile's `tdx.acpi`, written on the TDX
-  host by deployment/tdx/tdx-acpi-tables.sh), BootOrder and Boot0000 (UiApp) -
+  host by its operator), BootOrder and Boot0000 (UiApp) -
   `fresh_store_options`: the image carries no ESP, so the firmware finds no
   NvVars to restore (nor on the enrolment credential's drive, a tar of one
-  file or zeros, which no FAT, MBR or GPT reader accepts - 2026-10-06);
+  file or zeros, which no FAT, MBR or GPT reader accepts);
 - RTMR1: the kernel's Authenticode SHA-384, the file as given (QEMU does not
-  patch a TD's setup header, measured 2026-10-02), then four fixed events;
+  patch a TD's setup header), then four fixed events;
 - RTMR2: the command line + " initrd=initrd" in UTF-16LE with its NUL, then
   the initrd's SHA-384;
 - the TD measurement, SHA-384("occam/tdx-td/v1\\0" ‖ MRTD ‖ RTMR0..2), by the
   SDK's tdx_measurement (copied into the container beside this file);
-- IMAGE_DEVICES and image_launch_problem (2026-10-06): the device list an
+- IMAGE_DEVICES and image_launch_problem: the device list an
   image's TD is launched with, which a profile's ACPI digests must have been
-  generated for (the builder and the SDK refuse another). Written on the
-  workstation, not run in the builder.
+  generated for (the builder and the SDK refuse another).
 
 Standard library only.
 """
@@ -190,23 +187,22 @@ RTMR1_FIXED = [b"Calling EFI Application from Boot Option", b"\0\0\0\0",
 
 ACPI_ORDER = ("table_loader", "rsdp", "tables")
 
-#: The devices deployment/image/image-guest.sh gives a TD launched from an
+#: The devices image-guest.sh gives a TD launched from an
 #: image, in -device order, each as its -device argument, options included
-#: (2026-10-06): the NIC, then root.img, data.img and the enrolment
+#:: the NIC, then root.img, data.img and the enrolment
 #: credential's drive. The credential's drive is attached at EVERY TDX launch
 #: - a credential's tar, or zeros when none is given - so the device list,
 #: and with it the ACPI tables RTMR0 measures (QEMU builds them after the
 #: firmware has enumerated PCI), never depends on whether a credential was
 #: given. Options are part of the list because one can move a PCI slot or add
 #: AML (addr=, acpi-index=) as surely as one more device can. A profile's
-#: ACPI digests hold for one device list:
-#: deployment/tdx/tdx-acpi-tables.sh --layout image records the one it
-#: launched, from image-guest.sh's own function, as the profile's
-#: tdx.devices. tools/test-image-init.sh holds this tuple to that function.
+#: ACPI digests hold for one device list: the tool that generates them
+#: records the one it launched, from image-guest.sh's own function, as the
+#: profile's tdx.devices. A test holds this tuple to that function.
 IMAGE_DEVICES = ("virtio-net-pci,netdev=nic0", "virtio-blk-pci,drive=root", "virtio-blk-pci,drive=data",
                  "virtio-blk-pci,drive=creds")
 
-#: A GPU image's weights volume (B300-11, 2026-10-12), after the credential's
+#: A GPU image's weights volume, after the credential's
 #: drive, designated in the guest by its serial (image-guest.sh's
 #: tdx_image_devices with a fourth argument).
 WEIGHTS_DEVICE_ARG = "virtio-blk-pci,drive=weights,serial=occam-weights"
@@ -216,8 +212,7 @@ def gpu_device_args(vfio: list[str]) -> list[str]:
     """The -device arguments of a GPU image's VFIO functions, in order: for
     the i-th, a PCIe root port pci.<10+i> then the function on it, through
     iommufd - the shape of NVIDIA's deployment guide (DU-12302-001 v7.1).
-    deployment/image/image-guest.sh's gpu_passthrough_args writes the same
-    (tools/test-image-init.sh holds the two equal); its `-object
+    image-guest.sh's gpu_passthrough_args writes the same; its `-object
     iommufd,id=iommufd0` is not a device."""
     out: list[str] = []
     for i, addr in enumerate(vfio):
@@ -229,7 +224,7 @@ def gpu_device_args(vfio: list[str]) -> list[str]:
 def image_devices(profile: dict) -> list[str]:
     """The -device list of a TD launched from an image under ``profile``:
     :data:`IMAGE_DEVICES`, and for a GPU profile (its key ``gpu``) the
-    weights volume then the GPUs (B300-11). The one Python reading of it,
+    weights volume then the GPUs. The one Python reading of it,
     which :func:`image_launch_problem` compares a profile's ``tdx.devices``
     with."""
     gpu = profile.get("gpu")
@@ -242,35 +237,35 @@ def image_launch_problem(profile: dict) -> str | None:
     """Why a TDX profile's ACPI digests are not those of an image's launch.
 
     None when ``tdx.devices`` is :func:`image_devices` - :data:`IMAGE_DEVICES`
-    for a profile without a GPU. A profile generated before 2026-10-06
-    records no list, or the lab TD's (the NIC and two drives): an image's TD
+    for a profile without a GPU. A profile may record no list, or
+    the NIC and two drives alone: an image's TD
     has the credential's drive too, so its tables, and RTMR0, are others than
     the ones those digests give. A GPU profile's list adds the weights volume
-    and the GPUs (B300-11).
+    and the GPUs.
     """
     name = profile.get("name", "?")
     devices = (profile.get("tdx") or {}).get("devices")
     want = image_devices(profile)
-    regenerate = (f"regenerate them on the TDX host: sudo ./deployment/tdx/tdx-acpi-tables.sh --layout image "
-                  f"--profile deployment/profiles/{name}.json, then use the profile it writes")
+    regenerate = (f"regenerate them on the TDX host, for an image's device list (its operator generates the "
+                  f"launch profile {name}), then use the profile it writes")
     if devices is None:
         return (f"profile {name}: its ACPI digests record no device list (tdx.devices), so they were not "
                 f"generated for the launch of an image ({' '.join(want)}): {regenerate}")
     if not isinstance(devices, list) or not all(isinstance(d, str) for d in devices):
         return f"profile {name}: tdx.devices is not a list of QEMU -device arguments: {regenerate}"
     if devices != want:
-        which = ("the last the enrolment credential's drive, always attached since 2026-10-06"
+        which = ("the last the enrolment credential's drive, always attached"
                  if want == list(IMAGE_DEVICES) else
-                 "the enrolment credential's drive (always attached since 2026-10-06), then the GPU image's "
+                 "the enrolment credential's drive (always attached), then the GPU image's "
                  "weights volume and its GPUs")
         return (f"profile {name}: its ACPI digests were generated with the devices {' '.join(devices) or 'none'}; "
-                f"a TD launched from an image (deployment/image/image-guest.sh) has {' '.join(want)}, "
+                f"a TD launched from an image (image-guest.sh) has {' '.join(want)}, "
                 f"{which}: {regenerate}")
     return None
 
 
 def rtmr0_log(td_hob: bytes, cfv: bytes, acpi_sha384: dict[str, bytes]) -> list[bytes]:
-    """RTMR0 from its parts: tools/tdx-measure.py rtmr0_log with an empty store."""
+    """RTMR0 from its parts, with an empty variable store."""
     log = [td_hob, cfv]
     for guid, name in ((EFI_GLOBAL, "SecureBoot"), (EFI_GLOBAL, "PK"), (EFI_GLOBAL, "KEK"),
                        (EFI_IMAGE_SECURITY_DB, "db"), (EFI_IMAGE_SECURITY_DB, "dbx")):

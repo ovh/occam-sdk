@@ -7,6 +7,11 @@ status: built
 
 # Put the agent inside the measurement
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 > **Status: built.** On **AMD SEV-SNP** every step below was run on an EPYC
 > 9135 Turin: the measurement the service computed
 > from the artefacts was the one the Secure Processor reported, all 48 bytes,
@@ -61,14 +66,14 @@ measurement moves at the next reboot. Measured direct boot pins it.
 
 | You need | Why |
 |---|---|
-| A tenant and a credential for it | The SDK's `OccamClient(endpoint, client_secret=…)` with your tenant's OAuth client (`occam-automation` by default), or an administrator token that passes `tenant_id`. See [Enroll a TEE node](enroll-a-tee-node.md#before-you-start) |
+| A tenant and a credential for it | The SDK's `OccamClient(endpoint, client_id=…, client_secret=…)` with your tenant's OAuth client, or an administrator token that passes `tenant_id`. See [Enroll a TEE node](enroll-a-tee-node.md#before-you-start) |
 | The Python SDK (`occam-sdk` 1.1.0) on the machine that holds the artefacts | `examples/onboard_tenant.py` and `OccamClient.compute_measurement` call `/compute` |
 | **SEV-SNP:** an SNP host that can launch a guest with `-kernel`/`-initrd`/`-append` and `kernel-hashes=on` | Measured direct boot. Host requirements: [Enroll a TEE node](enroll-a-tee-node.md#1-check-the-platform) |
-| **TDX:** a TDX host prepared with `6_HOST_TEE_TDX.sh` | QGS and Intel registration, so the TD gets a quote |
+| **TDX:** a TDX host prepared with `occam-tdx.sh` | QGS and Intel registration, so the TD gets a quote |
 | A guest that has booted once from its disk, with the agent installed | The initrd is built from that guest's own kernel and initrd |
 
 The commands below are the reference procedure: the scripts ship in this
-repository under `deployment/snp/` and `deployment/tdx/`, and they are what
+repository under `snp/` and `tdx/`, and they are what
 produced every value on this page. Use your own launcher if you have one; the
 inputs that enter the measurement are the same.
 
@@ -80,10 +85,10 @@ inputs that enter the measurement are the same.
   `OvmfPkg/OvmfPkgX64.dsc` build carries the GUID with base and size zero,
   which is the shape QEMU refuses with `guest firmware hashes table area is
   invalid (base=0x0 size=0x0)`. Only `OvmfPkg/AmdSev/AmdSevX64.dsc` fills it
-  in. `deployment/snp/build-amdsev-ovmf.sh` builds one - RELEASE by default,
+  in. `build-amdsev-ovmf.sh` builds one - RELEASE by default,
   `--debug` for DEBUG - and ends with `publishable: yes (RELEASE)` or
   `publishable: NO`, printing the path, its sha256 and the edk2 revision.
-  `tools/ovmf-hash-table.py` says in one command whether a given `.fd` is
+  `ovmf-hash-table.py` says in one command whether a given `.fd` is
   usable, without launching anything.
 - `sev-snp-measure` (`pip install sev-snp-measure`). The expected digest in
   this procedure is deliberately computed by an independent implementation: a
@@ -93,7 +98,7 @@ inputs that enter the measurement are the same.
   that does not change this sentence. The in-tree implementation is what lets
   the *service* check a customer's claim; `sev-snp-measure` is what checks
   the in-tree implementation. The same arrangement as
-  `occam_shared::secret_wrap` and `clients/occam-verify`.
+  `occam_shared::secret_wrap` and `occam-verify`.
 - `cpio` (GNU 2.13 or later, for `--reproducible`) and `initramfs-tools-core`
   on the host that builds the initrd.
 
@@ -101,7 +106,7 @@ inputs that enter the measurement are the same.
 
 ```bash
 # SNP host, from the repository checkout (/opt/occam)
-sudo ./deployment/snp/build-amdsev-ovmf.sh
+sudo ./build-amdsev-ovmf.sh
 ```
 
 Expected: the last lines print the path of `OVMF.fd`, its sha256, the edk2
@@ -110,14 +115,14 @@ revision and `publishable: yes (RELEASE)`. The build directory is
 toolchain tag the edk2 tree declares; use the path the script printed. A
 RELEASE and a DEBUG firmware give different measurements, and only a RELEASE
 one belongs in a published image. To check another `.fd` without building:
-`python tools/ovmf-hash-table.py <OVMF.fd>`.
+`python ovmf-hash-table.py <OVMF.fd>`.
 
 ### 2. Build an initrd that carries the agent
 
 ```bash
 # SNP host: copies the kernel and initrd out of the guest (192.168.100.2 by
 # default) over SSH, and appends the agent and its initramfs hook
-sudo ./deployment/snp/build-measured-initrd.sh
+sudo ./build-measured-initrd.sh
 #   --agent <path>   inject another occam-agent binary than the guest's
 ```
 
@@ -136,7 +141,7 @@ measurement.
 ```bash
 # SNP host
 sudo OVMF=/opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd \
-  ./deployment/snp/snp-lab.sh --measured-boot --redeploy --keep
+  ./snp-lab.sh --measured-boot --redeploy --keep
 ```
 
 `--measured-boot` passes `-kernel`, `-initrd` and `-append` from
@@ -150,7 +155,7 @@ command line byte for byte, and the SEV features if you set any.
 ```bash
 # SNP host: recomputes the expected value with sev-snp-measure from the live
 # QEMU command line, and compares it with the guest's report
-sudo python3 tools/expected-measurement.py --report /opt/AMDSEV/report.bin
+sudo python3 expected-measurement.py --report /opt/AMDSEV/report.bin
 ```
 
 Expected: `covers: OVMF, kernel, initrd, cmdline, VMSA`, and the computed
@@ -165,8 +170,8 @@ path - measure, add to your policy, re-sign:
 
 ```bash
 # your machine, from a checkout of the repository
-python clients/occam-sdk-python/examples/onboard_tenant.py \
-    --cp "$OCCAM" --client-secret-file client_secret --client-id "${CLIENT_ID:-occam-automation}" \
+python examples/onboard_tenant.py \
+    --cp "$OCCAM" --client-secret-file client_secret --client-id "$CLIENT_ID" \
     --key tenant.pem --key-password-file tenant.pass \
     --policies policies.json --policy prod \
     --ovmf OVMF.fd --kernel vmlinuz-measured --initrd initrd-measured.img \
@@ -209,7 +214,7 @@ Expected response (201):
 
 **Observed:** the 96 hex characters returned,
 `8a03fb0d…f7d4301`, were the `MEASUREMENT` the Secure Processor reported for
-that guest, with `sev-snp-measure` involved nowhere. `tools/register-image.sh`
+that guest, with `sev-snp-measure` involved nowhere. `register-image.sh`
 makes the same call with an administrator's credential, for an operator
 acting on a tenant (`--cp`, `--tenant-id`, `--ovmf`, `--kernel`, `--initrd`,
 `--cmdline`, `--vcpus`, `--vcpu-type`, `--sev-features`).
@@ -226,13 +231,13 @@ and the whitelist; the bare `compute_measurement` call does not - see
 ```bash
 # TDX host, as root: an Ubuntu 25.10 TD (overlay disk, debug off) on
 # 127.0.0.1:10023, one quote checked; its measurements in /var/lib/occam-tdx-lab
-sudo ./deployment/tdx/tdx-lab.sh --fetch-image
+sudo ./tdx-lab.sh --fetch-image
 
 # install the agent in the TD (normal boot), then build the measured initrd
 # against the running TD
 sudo GUEST_IP=127.0.0.1 GUEST_PORT=10023 WORK=/var/lib/occam-tdx-lab \
      SSH_KEY=/var/lib/occam-tdx-lab/occam-tdx-lab_key \
-     ./deployment/snp/build-measured-initrd.sh
+     ./build-measured-initrd.sh
 ```
 
 ### 2. The ACPI tables this host's QEMU gives a TD of this shape
@@ -240,7 +245,7 @@ sudo GUEST_IP=127.0.0.1 GUEST_PORT=10023 WORK=/var/lib/occam-tdx-lab \
 ```bash
 # TDX host, as root: the distribution's QEMU at the host's exact version,
 # launched with the TD's memory and vCPUs, writes the three ACPI blobs
-sudo ./deployment/tdx/tdx-acpi-tables.sh --mem 8G --vcpus 4 \
+sudo ./tdx-acpi-tables.sh --mem 8G --vcpus 4 \
      --out /var/lib/occam-tdx-lab/acpi
 ```
 
@@ -253,7 +258,7 @@ device list is another measurement.
 # TDX host: remove the boot options the guest wrote, then restart measured
 ssh -i /var/lib/occam-tdx-lab/occam-tdx-lab_key -p 10023 ubuntu@127.0.0.1 \
     'sudo rm -f /boot/efi/NvVars && sudo poweroff'
-sudo ./deployment/tdx/tdx-lab.sh --measured-boot
+sudo ./tdx-lab.sh --measured-boot
 ```
 
 `--measured-boot` restarts the TD with `-kernel`/`-initrd`/`-append` from
@@ -271,8 +276,8 @@ observed, `5c165618…` with it, `fd2a46e0cf9fb8eb…daf0f3` twice without it.
 ```bash
 # your machine, with OVMF.fd, the kernel, the initrd and the acpi directory
 # copied from the TDX host
-python clients/occam-sdk-python/examples/onboard_tenant.py \
-    --cp "$OCCAM" --client-secret-file client_secret --client-id "${CLIENT_ID:-occam-automation}" \
+python examples/onboard_tenant.py \
+    --cp "$OCCAM" --client-secret-file client_secret --client-id "$CLIENT_ID" \
     --key tenant.pem --key-password-file tenant.pass \
     --policies policies.json --policy tdx-prod --tee-type TDX \
     --ovmf OVMF.fd --memory 8G --acpi-dir acpi \
@@ -294,10 +299,10 @@ TDX host.
 **Observed:** the service computed a TD's measurement from its image
 file, equal to the TD's quote, and stored it `source = build`; the TD
 enrolled and attested `UpToDate` under it. The independent reference,
-`tools/tdx-measure.py`, reproduced the same value from the artefacts,
+`tdx-measure.py`, reproduced the same value from the artefacts,
 matching the quote on every event and register. After the TD's agent was
 updated (`tdx-lab.sh --refresh-agent`), the service computed the new value
-the same way, the one `tools/tdx-measure.py` expected; the TD enrolled under
+the same way, the one `tdx-measure.py` expected; the TD enrolled under
 it with its enrolment credential and attests `UpToDate`, and the old value
 was withdrawn.
 
@@ -329,7 +334,7 @@ Three things about that hook are not obvious:
   that refuses is acceptable; a hook that hangs is not.
 
 The hook also writes `/run/occam-measured-boot` on each measured boot. The
-agent installer (`3_INSTALL_AGENT.sh`) and the package's `preinst` refuse to
+agent installer (`install.sh`) and the package's `preinst` refuse to
 run when it exists, because a package installed on a measured boot would put
 an unmeasured binary in the running path until the next reboot. Install or
 upgrade the agent on a normal boot of the guest's disk, rebuild the initrd,
@@ -384,7 +389,7 @@ them. The SEV-SNP one was cross-checked against `sev-snp-measure` line by
 line, for the stock OVMF and for the AmdSev one with the measured kernel,
 initrd and command line, and matched the silicon (`77531313…`, all 48 bytes,
 computed before that guest existed). The TDX one reproduces its reference,
-`tools/tdx-measure.py`, which reproduced a real TD's value.
+`tdx-measure.py`, which reproduced a real TD's value.
 
 Checking it is not comparing two 48-byte numbers. The digest is a chained
 SHA-384, so a section measured as the wrong page type, sections folded in the
@@ -397,7 +402,7 @@ oCCAM's; compare it with the independent one:
 ```bash
 # SNP host
 APPEND="$(sed -n 's/^MEASURED_APPEND=//p' /opt/AMDSEV/measured-boot.env)"
-/opt/snp-measure/bin/python tools/snp-digest-steps.py --ovmf "$OVMF" \
+/opt/snp-measure/bin/python snp-digest-steps.py --ovmf "$OVMF" \
     --vcpus 8 --vcpu-type EPYC-v4 \
     --kernel /opt/AMDSEV/vmlinuz-measured --initrd /opt/AMDSEV/initrd-measured.img \
     --append "$APPEND"
@@ -405,7 +410,7 @@ APPEND="$(sed -n 's/^MEASURED_APPEND=//p' /opt/AMDSEV/measured-boot.env)"
 
 The first line that differs names the stage - the firmware image, a named
 metadata section, or a particular vCPU's save area. On TDX,
-`python tools/tdx-measure.py` with `--ccel`/`--quote` names the event that
+`python tdx-measure.py` with `--ccel`/`--quote` names the event that
 differs from a TD's own event log or quote.
 
 The two SEV-SNP implementations disagree about one thing on purpose: where
@@ -417,7 +422,7 @@ boots something else, oCCAM refuses.
 
 | Symptom | Meaning | Fix |
 |---|---|---|
-| QEMU: `guest firmware hashes table area is invalid (base=0x0 size=0x0)` | The OVMF reserves no kernel-hashes table (a stock `OvmfPkgX64` build) | Build `OvmfPkg/AmdSev/AmdSevX64.dsc` with `build-amdsev-ovmf.sh`; check with `tools/ovmf-hash-table.py` |
+| QEMU: `guest firmware hashes table area is invalid (base=0x0 size=0x0)` | The OVMF reserves no kernel-hashes table (a stock `OvmfPkgX64` build) | Build `OvmfPkg/AmdSev/AmdSevX64.dsc` with `build-amdsev-ovmf.sh`; check with `ovmf-hash-table.py` |
 | `expected-measurement.py`: `covers: OVMF and the VMSA pages -- and NOTHING ELSE` | The guest was launched without `-kernel`, or without `kernel-hashes=on` | Launch with `--measured-boot` (or the equivalent flags in your launcher) |
 | `/compute` 400 `vcpus is required for SEV_SNP…` or `vcpu_type is required for SEV_SNP…` | One VMSA page per vCPU and the CPU signature enter the digest | Pass them as the guest is launched |
 | `/compute` 400 naming a firmware with no SEV metadata, or no `SNP_KERNEL_HASHES` section for the kernel you named | The firmware cannot produce the boot you described | Use an AmdSev OVMF; the service refuses rather than approximates |

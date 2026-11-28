@@ -7,6 +7,11 @@ status: built
 
 # What works today
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 Written for whoever has to give a demo, answer "is there something to show",
 or decide what to build on. The [capability matrix](capability-matrix.md) is
 the exhaustive version; this page is the usable subset. It says what holds
@@ -121,7 +126,7 @@ first tenant:
 
 ```bash
 # control-plane server, from /opt/occam
-./deployment/2_DEPLOY_OCCAM.sh --deploy --region <region> --domain <domain> --tenant <NAME>
+./06-deploy.sh --deploy --region <region> --domain <domain> --tenant <NAME>
 ```
 
 It derives the OKMS endpoint (`https://eu-west-gra.okms.ovh.net`) and region
@@ -132,7 +137,7 @@ check fails the deploy. Every key is under
 `REGION_eu-west-gra_*` and `T_eu-west-gra_<tid8>_*`. A re-deploy is
 `--deploy` alone, followed by the SEV-SNP host's post-deploy sequence, which
 rebuilds the guests and checks them end to end. Values are kept in
-`deployment/.env` and never read from the caller's shell.
+`.env` and never read from the caller's shell.
 
 ### Enrolment, identity and the whitelist - measured
 
@@ -160,7 +165,7 @@ Two gates protect the whitelist, both watched refusing **and** accepting:
   dashboard cannot re-sign (the tenant key is not on the server): for such a
   tenant its Measurements page disables the withdrawal and gives the command
   to run where the key is, with a button that copies it,
-  `python clients/occam-sdk-python/examples/withdraw_measurement.py --cp https://<domain> --client-id <your client id> --client-secret-file client_secret --key tenant.pem --key-password-file tenant.pass --policies policies.json --measurement <hex>`
+  `python examples/withdraw_measurement.py --cp https://<domain> --client-id <your client id> --client-secret-file client_secret --key tenant.pem --key-password-file tenant.pass --policies policies.json --measurement <hex>`
   from a checkout's root (the dialog prints the path from the SDK's
   directory, `examples/withdraw_measurement.py`; the SDK's wheel carries no
   `examples/`), which removes the value from the tenant's policies, re-signs
@@ -188,7 +193,7 @@ ES256 JWT with `eat_profile`, `ueid`, `eat_nonce`, `aud`, `nbf`,
 policies, `policy: {id, name, digest, set_epoch, signer}`. It verifies offline
 against the JWKS - with the Python SDK's `occam.verify`, with the share
 releaser's standard-library P-256 (`occam.share_releaser`), or with
-`clients/occam-verify`.
+`occam-verify`.
 
 An enclave with no policy at all - a tenant that signs none and binds none -
 is refused ("no policy applies to this enclave: attach one, or sign a policy
@@ -202,7 +207,7 @@ The policy is applied on every attestation and fails closed if policy-engine
 cannot answer.
 
 - **Signed by the tenant:** the tenant signs all its policies at one epoch with
-  its gate 2 key (`tools/sign-whitelist.py sign-policies`, or the SDK;
+  its gate 2 key (`sign-whitelist.py sign-policies`, or the SDK;
   the SDK's `occam.enable_signed_policies` turns it on in the order that
   refuses nothing); the quote's measurement selects the policy. `tcb_policy` edited
   directly in PostgreSQL → **refused**, recorded with the reason; restored →
@@ -217,12 +222,12 @@ cannot answer.
 
 ### The attested decision plane - measured, two guests
 
-`deployment/snp/build-decision-plane-initrd.sh` builds an initramfs that is the
+`build-decision-plane-initrd.sh` builds an initramfs that is the
 whole root filesystem - no sshd, no getty, no login - and
-`deployment/snp/decision-plane-guest.sh [--instance N] --creds-from-cluster`
+`decision-plane-guest.sh [--instance N] --creds-from-cluster`
 launches guest *N* at `192.168.100.(3+N)` on the RELEASE AmdSev OVMF,
 recomputes its launch measurement with `sev-snp-measure`, and runs the SDK's
-Relying Party check against that value. `deployment/snp/decision-plane-route.sh
+Relying Party check against that value. `decision-plane-route.sh
 --to-guest` routes api-gw to every verified guest through the EndpointSlice
 `occam-api-gw-guests`, and the routing survives a deploy.
 
@@ -258,7 +263,7 @@ enclave's quote-bound key - a stolen result obtains a ciphertext. The whole
 flow ran as a customer would, through the SDK kit, and runs again at every
 deploy through the disk-bound node's check and a split-key cVM whose share
 `occam-image releaser` serves. The releaser is `occam.share_releaser` in the
-SDK (`occam-share-releaser`); `tools/share-releaser.py` is a shim over it.
+SDK (`occam-share-releaser`); `share-releaser.py` is a shim over it.
 
 **The signed release receipt is deployed and observed**: every release
 answers a `receipt` signed by the result key and stored; the public
@@ -280,7 +285,7 @@ release has been seen refusing (improvement I5).
 
 Its end-to-end check passes every criterion, on RELEASE firmware, on a clean
 install and after every deploy; the node is provisioned by
-`tools/provision-disk-bound-node.py` through the SDK with the
+`provision-disk-bound-node.py` through the SDK with the
 tenant's own OAuth client, released by a `--signer-evidence` releaser pinning
 the decision plane. A dm-verity root whose hash is in the measured
 initramfs; the agent enrolling and attesting from the initramfs; a LUKS2
@@ -383,9 +388,9 @@ attestation is one entry, api-gw's `attestation.completed` or
 
 | Client | What it does | Evidence |
 |---|---|---|
-| Python SDK 1.1.0, `clients/occam-sdk-python` | `occam.verify` (revocation lookups, `discover`), `occam.signer_evidence`, `occam.client` (`client_credentials` or `username=`/`password=`), `occam.tenant_signing`, `occam.secret_split`, `occam.secret_wrap`, `occam.tdx_measurement`, `occam.tdx_image`, `occam.share_releaser` (`occam-share-releaser`), `occam.image` (`occam-image`), `occam.enrolment_credential` (`occam-credential`), `occam.firmware` (`occam-firmware`), `occam.relying_party_nonce` | Its test suite, part of it against a real AMD Turin report; an end-to-end run against the deployed service with the released wheel installed, without a failure; the [kit](../sdk-python/README.md) followed end to end on a clean install. Its rule on `cpu_claims.snp_tcb.signing` accepted a real result carrying it at its level and refused a floor one microcode step above. Private, on no public index |
+| Python SDK 1.1.0, `occam-sdk` | `occam.verify` (revocation lookups, `discover`), `occam.signer_evidence`, `occam.client` (`client_credentials` or `username=`/`password=`), `occam.tenant_signing`, `occam.secret_split`, `occam.secret_wrap`, `occam.tdx_measurement`, `occam.tdx_image`, `occam.share_releaser` (`occam-share-releaser`), `occam.image` (`occam-image`), `occam.enrolment_credential` (`occam-credential`), `occam.firmware` (`occam-firmware`), `occam.relying_party_nonce` | Its test suite, part of it against a real AMD Turin report; an end-to-end run against the deployed service with the released wheel installed, without a failure; the [kit](../sdk-python/README.md) followed end to end on a clean install. Its rule on `cpu_claims.snp_tcb.signing` accepted a real result carrying it at its level and refused a floor one microcode step above. Private, on no public index |
 | Terraform provider | Tenants (with their automatic revocation of stale enclaves, `auto_revoke_stale_after_secs`), measurements, enrolment credentials (drawn where Terraform runs, written to a 0600 file and never to state, re-signed on a tenant-key rotation, revoked at destroy); enclaves and enrolment-policy data sources | Go tests, fixtures the handlers' JSON, a real Terraform driven against a stub of the handlers. The acceptance test (one credential registered, read back and revoked) passed against the live control plane; `auto_revoke_stale_after_secs` has not run against the service |
-| `clients/occam-verify` (Rust) | Result verification and independent secret unwrapping | Its tests. No `tee` signer check |
+| `occam-verify` (Rust) | Result verification and independent secret unwrapping | Its tests. No `tee` signer check |
 
 ### The dashboard and the infrastructure - tested
 
@@ -408,7 +413,14 @@ marked readable by the operator, the policy editor warns when a split secret
 is no longer required, and an image policy's declared key mode is shown
 (declared, not attested). The dashboard is in English by default, with a
 FR/EN switch kept in the browser; messages the service returns stay in
-English.
+English. Written and tested, not deployed: an enclave's page in sections
+(identity, platform and TCB, measurement and its whitelist row, the published
+firmware the measurement was computed with, keys and key mode, policy,
+attestations, certificates), Role and declared key mode filters on the
+Enclaves list, a search and type filters on the Policies page, and a
+Firmware tab saying whether each published firmware has a newer upstream
+release, which the browser asks of GitHub and Launchpad (the control plane
+makes no request of its own).
 
 The NetworkPolicies are default-deny both ways with twelve targeted rules, and
 four more for the decision-plane guests, which reach PostgreSQL through
@@ -420,7 +432,7 @@ control-plane host; no figure exists and nothing alerts.
 `--verify okms,reproducible` at install; `reproducible` rebuilt the package
 byte-identical on one machine - *repeatable*, not yet *reproduced*. api-gw
 serves the `.buildinfo` beside the `.deb` and its signed checksums
-(deployed), but `3_INSTALL_AGENT.sh --verify reproducible` has not been
+(deployed), but `install.sh --verify reproducible` has not been
 watched passing against the service. `--verify sigstore` is
 refused: no release has ever been published with a Sigstore bundle. Neither
 is what stops a substituted agent: the launch measurement is.
@@ -503,7 +515,7 @@ QEMU `1:10.1.0+ds-5ubuntu2.6`) with the SDK installed by pip: a whole-key
 image and a split-key image built under `tdx-u2510-4c-8g`, `verify` without
 a failure, `register` with the service's `/compute?tee_type=TDX` computing the
 builder's measurement with the root hash, the TD launched with
-`deployment/image/image-guest.sh`: keys released (the hardware's TD
+`image-guest.sh`: keys released (the hardware's TD
 measurement the registered one), full dm-verity check, `switch_root`, its
 running system's agent attesting `UpToDate`. The split image's releaser on
 the TDX host was pinned to the decision plane's measurement; launched again
@@ -598,39 +610,39 @@ platform:
 | SEV firmware | API 1.58 build 6 (SEV and SEV-SNP) |
 | SNP guests | 1006 SEV-SNP ASIDs; the deployment runs 4 concurrent guests: an agent test guest, 2 decision-plane guests, disk-bound node |
 | Guest stack | QEMU 10.0.0; OVMF AmdSev **RELEASE**, edk2 `6abc1c0658` |
-| Control plane | K3s v1.36.4 (a fresh install pins v1.37.1, never run), Helm 3.22, CloudNativePG 1.30 / PostgreSQL 16.2, Traefik ingress |
-| Toolchain | Rust 1.98.1 |
+| Control plane | K3s v1.36.4 (a fresh install pins v1.37.2, never run), Helm 3.22 (a fresh install pins 4.3.2, never run), CloudNativePG 1.30 / PostgreSQL 16.15 (16.16 on Debian trixie pinned, not deployed), Traefik ingress |
+| Toolchain | Rust 1.100.0 (pinned, built and tested in WSL, not yet installed on the server, which runs 1.98.1) |
 
 Other hardware may work; none has been tried.
 
 ```bash
 # control-plane server and SNP host, from /opt/occam - deploy
-sudo ./deployment/0_AUDIT_PLATFORM.sh
-sudo ./deployment/1_SETUP_AND_BUILD.sh
-./deployment/2_DEPLOY_OCCAM.sh --deploy --region <region> --domain <domain> --tenant <NAME>
+sudo ./host-audit.sh
+sudo ./03-setup.sh
+./06-deploy.sh --deploy --region <region> --domain <domain> --tenant <NAME>
 ```
 
 Admit the guests to PostgreSQL with
-`./deployment/2_DEPLOY_OCCAM.sh --deploy --decision-plane-guests 192.168.100.3/32,192.168.100.4/32`;
-the value is kept in `deployment/.env` for later deploys. Never `source`
+`./06-deploy.sh --deploy --decision-plane-guests 192.168.100.3/32,192.168.100.4/32`;
+the value is kept in `.env` for later deploys. Never `source`
 `.env` into the shell that runs the deploy.
 
 ```bash
 # control-plane server and SNP host, from /opt/occam - build, launch and route two decision-plane guests
-sudo ./deployment/snp/build-amdsev-ovmf.sh
-sudo OVMF=<AmdSev build> ./deployment/snp/snp-lab.sh --measured-boot --keep   # the agent test guest, which the post-deploy sequence needs running
-sudo ./deployment/snp/build-decision-plane-initrd.sh --trusted-proxies 192.168.100.1/32 --dns 213.186.33.99   # once, for every instance; the kernel from deployment/snp/dp-kernel.pin.json
-sudo ./deployment/snp/decision-plane-guest.sh --creds-from-cluster
-sudo ./deployment/snp/decision-plane-guest.sh --instance 1 --creds-from-cluster
-sudo ./deployment/snp/decision-plane-route.sh --to-guest
-sudo ./deployment/snp/decision-plane-route.sh --status
-sudo ./deployment/snp/decision-plane-route.sh --verify-latest
+sudo ./build-amdsev-ovmf.sh
+sudo OVMF=<AmdSev build> ./snp-lab.sh --measured-boot --keep   # the agent test guest, which the post-deploy sequence needs running
+sudo ./build-decision-plane-initrd.sh --trusted-proxies 192.168.100.1/32 --dns 213.186.33.99   # once, for every instance; the kernel from dp-kernel.pin.json
+sudo ./decision-plane-guest.sh --creds-from-cluster
+sudo ./decision-plane-guest.sh --instance 1 --creds-from-cluster
+sudo ./decision-plane-route.sh --to-guest
+sudo ./decision-plane-route.sh --status
+sudo ./decision-plane-route.sh --verify-latest
 ```
 
 ```bash
 # a control-plane server outside production, from /opt/occam - at the end of the demo
 # (never on a deployment whose guests serve the API in production)
-sudo ./deployment/snp/decision-plane-route.sh --to-pods
+sudo ./decision-plane-route.sh --to-pods
 ```
 
 Three things to check before trusting what the screen says, because none of
@@ -641,11 +653,11 @@ them surfaces as a failure:
 2. **Where the tenant's key is**, if the demo claims the tenant signed. In the
    kit it is on the tenant's own machine; for the disk-bound node it may be
    on the SNP host - say so.
-3. **That a green deploy is a green build.** `2_DEPLOY_OCCAM.sh` compiles no
+3. **That a green deploy is a green build.** `06-deploy.sh` compiles no
    test target; run `cargo test` for the crates you changed.
 
-`0_UNINSTALL.sh --clean-kms` deletes oCCAM's keys from the OKMS domain - the
-names matching `OCCAM_KEY_NAMES` (`deployment/0_UNINSTALL.sh`), rotated tenant
+`99-uninstall.sh --clean-kms` deletes oCCAM's keys from the OKMS domain - the
+names matching `OCCAM_KEY_NAMES` (`99-uninstall.sh`), rotated tenant
 CA and root keys included - and lists and keeps the others. On a shared OKMS
 instance, read that list before confirming: another deployment's oCCAM keys
 match the same pattern. A test holds it to every key name the code and the

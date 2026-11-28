@@ -19,8 +19,8 @@ from occam.errors import VerificationError  # noqa: E402
 from occam.verify import AttestationResult, require_signed_policy  # noqa: E402
 
 SIGNER = "q1w2e3r4t5y6u7i8o9p0asdfghjklzxcvbnm1234567"
-# The v2 digest of the vectors' "prod" (2026-09-28, policy_set.rs
-# KNOWN_DIGEST_PROD_HEX); the claim itself is only compared, never recomputed here.
+# The v2 digest of the vectors' "prod", the constant the service's own tests
+# carry; the claim itself is only compared, never recomputed here.
 DIGEST = "7e6610d83c67380f20bbef6ce0a1648f41ed8654cbd4ebe08f57c765dd04d717"
 
 

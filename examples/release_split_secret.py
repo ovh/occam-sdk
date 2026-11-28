@@ -6,6 +6,7 @@ an enclave whose attestation YOU verified.
     export OCCAM_CLIENT_SECRET=...
     python examples/release_split_secret.py store \
         --cp https://occam-eu-west-gra.example.net \
+        --client-id occam-<customer> \
         --name db-master-key --policy-id <uuid> \
         --in secret.bin --kept-out kept.b64
 
@@ -51,7 +52,7 @@ WHAT THIS DOES NOT DO
 It does not transport your share. `--out` writes it to a file; getting it to
 the enclave over a channel that authenticates the enclave (the key its
 enrolment quote committed, for instance) is yours to build. It is not a
-server: tools/share-releaser.py is the stdlib reference for that, and says
+server: ``occam-share-releaser`` is the SDK's reference for that, and says
 itself it is not production.
 
 The secret is never printed, and the kept share is written with mode 0600.
@@ -69,7 +70,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from occam import OccamClient, OccamError, VerificationError, VerifyOptions  # noqa: E402
 from occam.verify import audience_from_discovery  # noqa: E402
-from occam import check_revocation, discover, fetch_jwks, require_signed_policy, verify  # noqa: E402
+from occam import check_revocation, discover, fetch_jwks, require_signed_policy, verify_result  # noqa: E402
 from occam import secret_split  # noqa: E402
 from occam.measurement import measurement_arg  # noqa: E402
 from occam.share_releaser import gpu_count_arg  # noqa: E402
@@ -155,7 +156,7 @@ def cmd_release(a) -> int:
     try:
         # https for every fetch, or --allow-http said out loud.
         disco = discover(issuer, allow_http=a.allow_http)
-        res = verify(token, fetch_jwks(issuer, allow_http=a.allow_http), VerifyOptions(
+        res = verify_result(token, fetch_jwks(issuer, allow_http=a.allow_http), VerifyOptions(
             issuer=issuer, audience=a.audience or audience_from_discovery(disco),
             expected_nonce=None if a.no_nonce else a.nonce))
         if res.policy_result != "pass":
@@ -199,8 +200,9 @@ def main() -> int:
     s.add_argument("--client-secret-file", type=pathlib.Path,
                    help="your tenant OAuth client's secret (client_credentials), first line of the "
                         "file; else OCCAM_CLIENT_SECRET")
-    s.add_argument("--client-id", default="occam-automation",
-                   help="your OAuth client's id: occam-<tenant> for an onboarded customer")
+    s.add_argument("--client-id", required=True, metavar="CLIENT_ID",
+                   help="the OAuth client your operator gave you (occam-<customer>), the one of your "
+                        "client secret; required")
     s.add_argument("--in", dest="infile", required=True, help="the secret, raw bytes")
     s.add_argument("--kept-out", required=True, help="where to write YOUR share (created, never overwritten)")
     s.add_argument("--require-gpu-evidence", action="store_true",

@@ -1,15 +1,14 @@
 """``examples/withdraw_measurement.py`` against a stub of the handlers it calls.
 
-Written on 2026-09-28, when the tool refused two withdrawals on the live
-service because ``enclaves_using`` counted enclaves whose guests were gone -
-``stale``, never revoked, one per rebuilt image - and the service did not say
-which they were. It now reports them as ``stale_enclaves``, and the tool
+``enclaves_using`` counts every enclave last attested with a measurement,
+those whose guests are gone included (``stale``, never revoked, one per
+rebuilt image). The service reports these as ``stale_enclaves``, and the tool
 revokes them only when asked (``--revoke-stale``) and only once nothing else
 refuses.
 
-The listing is in the shape ``api-gw/src/rest/mrenclaves.rs`` writes:
-``stale_enclaves`` is a subset of the enclaves ``enclaves_using`` counts, not
-a second count, and it is absent when the service predates it.
+The listing is in the shape the service writes: ``stale_enclaves`` is a
+subset of the enclaves ``enclaves_using`` counts, not a second count, and it
+is absent on a service that does not report it.
 """
 
 from __future__ import annotations
@@ -32,10 +31,11 @@ sys.path.insert(0, str(ROOT))
 from occam import tenant_signing as ts  # noqa: E402
 
 TENANT = "5f0c2a7e-3b1d-4c8e-9a6f-2d4b8e1c7a90"
-OLD = "b90f1e1804654bdd86f3b6914dba9e1f788356f566d2f3dfd99e744370f88618"
-KEPT = "5b49c35e" + "ab" * 44
-GONE = "01a0e464-df2a-7763-bbcf-c865ed1451d3"
-LIVE = "01a0e71e-ff83-79f3-b5d7-4a06837f5ff6"
+# Synthetic values: a 32-byte and a 48-byte measurement, two enclave ids.
+OLD = "c1" * 32
+KEPT = "d2" * 48
+GONE = "0e0e0e0e-0000-4000-8000-0000000000a1"
+LIVE = "0e0e0e0e-0000-4000-8000-0000000000a2"
 
 
 class Service:
@@ -48,7 +48,7 @@ class Service:
         self.report_stale = True
         self.calls: list[str] = []
         # The tenant's stored policies by name, each with its `id`; `retired`
-        # stands for `retired_at IS NOT NULL` (2026-10-05).
+        # stands for `retired_at IS NOT NULL`.
         self.policies: dict[str, dict] = {}
         self.signed: dict | None = None
         # `GET /secrets` rows, in the shape `secrets.rs` `list_secrets` writes.
@@ -68,8 +68,8 @@ class Service:
     def handle(self, method: str, path: str, body: dict | None,
                query: dict | None = None) -> tuple[int, dict]:
         self.calls.append(f"{method} {path}")
-        # The service refuses a signing tenant's unsigned write (409,
-        # 2026-10-05) unless the caller says it signs again at once.
+        # The service refuses a signing tenant's unsigned write (409)
+        # unless the caller says it signs again at once.
         writes = (method == "PUT" and path.startswith("/api/v1/policies/")
                   and not path.endswith("/signature")) or path.endswith("/retire")
         if writes and self.thumbprint and (query or {}).get("acknowledge_unsigned") != "true":
@@ -144,7 +144,7 @@ def cp(tmp_path):
 
         def _serve(self, method):
             # Read the body before answering: a stub that does not is closed
-            # with a RST on Windows (test_client.py, 2026-09-24).
+            # with a RST on Windows.
             n = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(n) if n else b""
             try:
@@ -179,6 +179,7 @@ def cp(tmp_path):
     def run(*extra, script="withdraw_measurement.py"):
         return subprocess.run(
             [sys.executable, str(ROOT / "examples" / script), "--cp", url,
+             "--client-id", "occam-acme",
              "--client-secret-file", str(secret), "--key", str(pem), "--policies", str(policies), *extra],
             capture_output=True, text=True, timeout=60)
 
@@ -253,7 +254,7 @@ def test_an_unused_value_needs_no_flag(cp):
     assert revoked(svc) == [] and removed(svc) == [f"DELETE /api/v1/enclaves/mrenclaves/{OLD}"]
 
 
-# ── a policy the withdrawal would empty: retired, on request (2026-10-05) ──
+# ── a policy the withdrawal would empty: retired, on request ──
 
 
 def policy_def(name, *measurements, **over):
@@ -358,7 +359,7 @@ def test_a_policy_already_retired_is_left_as_it_is(cp, tmp_path):
     assert "is retired: left as it is" in r.stdout
 
 
-# ── examples/retire_policy.py (2026-10-05) ────────────────────────────────
+# ── examples/retire_policy.py ────────────────────────────────
 
 
 def test_retire_policy_retires_marks_the_file_and_signs_the_set(cp, tmp_path):
@@ -395,12 +396,12 @@ def test_retire_policy_refuses_a_policy_it_does_not_know(cp, tmp_path):
     assert retirements(svc) == []
 
 
-# ── a signing tenant's update says it signs at once (2026-10-05) ──────────
+# ── a signing tenant's update says it signs at once ──────────
 
 
 def test_a_policy_keeping_other_values_is_updated_then_signed(cp, tmp_path):
     # The service refuses a signing tenant's PUT without acknowledge_unsigned
-    # (409, 2026-10-05); the stub does the same, so a run that forgets it
+    # (409); the stub does the same, so a run that forgets it
     # stops here.
     svc, run = cp
     svc.enclaves[GONE] = "revoked"
@@ -416,11 +417,11 @@ def test_a_policy_keeping_other_values_is_updated_then_signed(cp, tmp_path):
     assert svc.policies["lab"]["mrenclave_whitelist"] == [KEPT]
 
 
-# ── --unused: every value no enclave uses, at once (2026-10-23) ──────────
+# ── --unused: every value no enclave uses, at once ──────────
 #
-# The user's request of 2026-10-23: the Measurements page cannot delete a
-# measurement under a signed whitelist, and a tenant held many no enclave
-# used. `--unused` plans, `--apply` withdraws them in ONE signature of the
+# A measurement cannot be deleted under a signed whitelist without a
+# signature, and a tenant can hold many that no enclave uses.
+# `--unused` plans, `--apply` withdraws them in ONE signature of the
 # policy set and ONE of the whitelist.
 
 UNUSED_A = "a1" * 48

@@ -9,9 +9,8 @@ What it holds, one implementation each:
 
 - the text rules of the mode, which the builder (``build.py``, which loads
   this file by path inside its container), ``occam.image``, the agent and
-  ``image-init.sh`` apply, all held to
-  ``control-plane/shared/tests/fixtures/okms_attested_decrypt.json``
-  (``tools/testdata/okms-attested-decrypt-vectors.py``): ``key_id_problem``,
+  ``image-init.sh`` apply, all held to one set of shared vectors, computed
+  outside each of them: ``key_id_problem``,
   ``url_problem`` and ``normalize_url``, ``blob_problem``, ``render_blobs``
   and ``parse_blobs``, ``parse_ca_line`` and ``ca_line_of_pem`` (the
   measured ``OCCAM_OKMS_CA``: the cVM trusts the CA the owner

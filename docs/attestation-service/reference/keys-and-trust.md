@@ -7,6 +7,11 @@ status: built
 
 # Keys and trust
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 Every key the attestation workflow uses: what it is for, where it lives, who
 can make it work, and which step fails without it.
 
@@ -14,13 +19,13 @@ The page describes the keys the code creates and uses, on the paths it runs.
 Where a key is not what a reader would assume, the page says so. Region names
 are written the way the code writes them, `eu-west-gra`, in lower case.
 Nothing computes a default region: `OCCAM_REGION` comes from
-`2_DEPLOY_OCCAM.sh --region`, stored in `deployment/.env`.
+`06-deploy.sh --region`, stored in `.env`.
 
 ## Before you start
 
 - **Tenant:** you hold one key oCCAM never sees, your **tenant signing key**
   ([section 2bis](#2bis-the-key-the-tenant-holds)). Generate it on your own
-  machine with `python tools/sign-whitelist.py genkey` or
+  machine with `python sign-whitelist.py genkey` or
   `occam.tenant_signing`.
 - **Relying Party:** you need the public half of whichever key signs results -
   the guest's key, from its evidence, in `tee` mode
@@ -102,7 +107,7 @@ written to disk. `cert_store.rs` enforces this, and `MtlsIdentity` is
 | **Enclave encryption keypair** | P-256 (ECDH) | At enrolment, by the agent | Agent RAM | The public half is registered with the control plane (`enclaves.encryption_pubkey`) and committed in every attestation quote. Released secrets and shares are encrypted **to it** (`secret_wrap` v1, ECIES) when the agent registered no X-Wing key, so the plaintext never exists in the control plane |
 | **Enclave X-Wing keypair** | X-Wing: ML-KEM-768 + X25519, hybrid post-quantum; its private half a 32-byte seed | At enrolment, by the agent, beside the P-256 keypair | Agent RAM | Its public half (1216 bytes) is registered beside the P-256 key, both bound by the enrolment binding v3, and named in the result as `enclave_encryption_key_xwing`. Released secrets and shares are then encrypted to it with `secret_wrap` v2 (HPKE X-Wing, HKDF-SHA256, AES-256-GCM), never v1: a release recorded today stays unreadable to a future quantum computer while ML-KEM-768 or X25519 holds |
 | **TEE attestation key** | AMD VCEK (ECDSA P-384) | In silicon, by the manufacturer | The CPU's Secure Processor | Signs the attestation report. Neither the node nor oCCAM can extract it |
-| **Disk key** (disk-bound node only) | 32 random bytes, a LUKS2 key file | By `tools/provision-disk-bound-node.py`, then split 2-of-2 | Whole only inside the guest, under `/run/occam/secrets/disk-data` until `/data` is opened, then shredded | Unlocks the node's LUKS2 `/data`. See [Bind a node's disk](../how-to/bind-a-node-disk.md) |
+| **Disk key** (disk-bound node only) | 32 random bytes, a LUKS2 key file | By `provision-disk-bound-node.py`, then split 2-of-2 | Whole only inside the guest, under `/run/occam/secrets/disk-data` until `/data` is opened, then shredded | Unlocks the node's LUKS2 `/data`. See [Bind a node's disk](../how-to/bind-a-node-disk.md) |
 | **Image keys `K_root` and `K_data`** (cVMs - Confidential VMs - built by `occam-image`) | 64 random bytes each, LUKS2 key files | In the builder container, by `occam-image build`; `--key-mode whole` writes `out/keys/root.key` and `data.key`, `--key-mode split` writes `*.held` (uploaded) and `*.kept` (yours), `--key-mode customer` (verified on hardware) writes `*.kept` only, each the whole key, and nothing is uploaded; `--key-mode okms` (built and tested against a test double of OKMS only, not yet observed) writes each key only as `*.okms`, a blob your own OKMS key encrypted at build, and no key in the clear | Whole and split mode: stored as the secrets `<image id>-root` and `<image id>-data` under the image's policy `image-<id>`; `occam-image register` uploads them and shreds the uploaded files. Customer mode: never stored by oCCAM, the whole keys stay in your `out/keys/*.kept`, beside your releaser. `okms` mode: never stored by oCCAM, the blobs travel in the measured image. Whole only inside the VM, at boot | `K_root` opens the LUKS2 container holding the dm-verity-checked root; `K_data` opens the LUKS2 `--integrity hmac-sha256` `/data`, formatted in the VM. In whole mode oCCAM releases each key whole (the operator can read it through OKMS); in split mode the customer's releaser holds the other share; in customer mode the customer's releaser (`occam-image releaser`, which passes `--customer-keys`, `--tenant`, `--measurement` and `--policy-signer`) holds each key whole and serves it only on a result it verified itself under a decision-plane measurement you pinned, so the operator reads neither; in `okms` mode your own OKMS decrypts each blob only for an attested cVM, answering in HPKE X-Wing to the key the signed result names, and the agent holds each value to its measured commitment, so neither oCCAM nor the operator sees a key and you run no releaser. That mode needs an attested release from OKMS that does not exist yet. See [Build a cVM image](../how-to/build-a-confidential-vm-image.md) |
 | **Enrolment credential** | ECDSA P-256, carried in one string `occam-ec1.<id>.<private scalar>` | By the tenant, on its own machine (`occam-credential issue`, `occam.enrolment_credential`, the Terraform provider's `occam_enrolment_credential`); oCCAM stores only the public key - for a tenant that signs, with the tenant's signature over it (section 2bis) | On the node, outside its measurement: `/etc/occam/enrolment.credential` (`root:occamgrp`, `0640`), or a drive beside a disk-bound node or a cVM | Admits an enrolment into the tenant: the agent signs the credential id and the enrolment binding v2 with it (`occam_shared::enrolment_credential`), within the measurements, the number of nodes and the expiry (365 days at most) the tenant set. A tenant that requires one refuses an enrolment without a valid one, `403 OCCAM_ERR_018` |
 
@@ -195,7 +200,7 @@ deploy script builds.
 |---|---|---|---|---|
 | `REGION_<region>_ROOT_PKI` | ECDSA P-256 | api-gw at start-up, or enrollment-svc at first issuance (idempotent), both through `resolve_pki_root` | `enrollment-svc/pki.rs` | The regional PKI root, a self-signed certificate valid 3650 days; from the second rotation's epoch on, `REGION_<region>_E<n>_ROOT_PKI` ([5bis](#5bis-rotating-the-regional-root)). **This is the anchor a Relying Party pins** (during a rotation's overlap, every root `GET /api/v1/pki/root` lists), and the ingress (Traefik) verifies agent certificates against it. Tenant CAs are intermediates signed by it, so adding a tenant adds no anchor |
 | `REGION_<region>_JWT_SIGN` | ECDSA P-256 (ES256) | api-gw at start-up | `api-gw/src/result_signer.rs`, `middleware/auth.rs` | In `okms` mode it signs every Attestation Result (its name is the token's `kid`). It is never accepted as a machine credential, so a result is never an API credential |
-| `REGION_<region>_AGENT_SIGN` | ECDSA P-256 | `deployment/2_DEPLOY_OCCAM.sh`, if absent | the deploy script | Signs the agent package's `CHECKSUMS.txt`. The SHA-256 of its public half is what `3_INSTALL_AGENT.sh --signing-key-sha256` pins. No service creates or uses it |
+| `REGION_<region>_AGENT_SIGN` | ECDSA P-256 | `06-deploy.sh`, if absent | the deploy script | Signs the agent package's `CHECKSUMS.txt`. The SHA-256 of its public half is what `install.sh --signing-key-sha256` pins. No service creates or uses it |
 | `REGION_<region>_PCK_ENC` | AES-256 | api-gw at start-up | `verifier-svc/pck_cache.rs` | **Wraps the data key** that protects each cached VCEK entry. See the envelope note below |
 | `REGION_<region>_RIM_ENC` | AES-256 | api-gw at start-up | nothing | Reserved for a RIM cache in the database, planned; still created |
 
@@ -214,7 +219,7 @@ second root, and every tenant CA it then signed would carry a key the stored
 root certificate does not. Such an install keeps `R_…` until the move of
 [section 5bis](#5bis-rotating-the-regional-root).
 
-**The Terraform module.** `deployment/terraform/modules/okms` builds
+**The Terraform module.** `okms` builds
 `REGION_${lower(var.region)}_{JWT_SIGN,PCK_ENC,RIM_ENC}`, which is `KeyRef`'s
 form. It has no default region and refuses through a variable validation
 what `occam_shared::region::validate` refuses. It creates neither
@@ -249,7 +254,7 @@ All four are created **at tenant creation**, by `POST /api/v1/tenants`
 (`enrollment-svc/enrollment.rs`). A key that fails to create does not fail
 the request, and `POST /api/v1/tenants/{id}/provision-keys` retries it. At
 every start, api-gw also creates any tenant's `_ENC` key that is missing.
-`2_DEPLOY_OCCAM.sh --tenant <NAME>` creates the first tenant through that
+`06-deploy.sh --tenant <NAME>` creates the first tenant through that
 same API.
 
 | Name | OKMS type | Used by | For |
@@ -271,9 +276,9 @@ the only code that seals and opens under `_ENC`.
 `tenant_crypto::open` tries the regional `_ENC` name and falls back to
 `T_<tid8>_ENC`, and audit-svc falls back to `T_<tid8>_HMAC`, so a row sealed
 before the regional names still decrypts. While such a row exists, that key
-must stay in OKMS. `tools/finish-key-migration.sh` names these keys instead
+must stay in OKMS. `finish-key-migration.sh` names these keys instead
 of counting them right or wrong. A clean install has none:
-`finish-key-migration.sh --fresh`, which `2_DEPLOY_OCCAM.sh` runs at the end
+`finish-key-migration.sh --fresh`, which `06-deploy.sh` runs at the end
 of a fresh install (with `--no-agent`), demands the conventional names with
 no exception.
 
@@ -306,7 +311,7 @@ tenant's key could never be released to any enclave.
 
 | Key | Algorithm | Created | Lives | Purpose |
 |---|---|---|---|---|
-| **Tenant signing key** | ECDSA P-256 | By the tenant, with `tools/sign-whitelist.py genkey` or the Python SDK (`occam.tenant_signing`) | **The tenant's machine**, as a PEM file, which may be encrypted. oCCAM stores only the public half, as the last link of `whitelist_keys`, a chain the application may only INSERT into: the first link is the tenant's first registration, every later one signed by the key before it at a greater epoch. Every reader verifies the chain (`occam_shared::whitelist_key_chain`), and `tenants.whitelist_pubkey` is a cache that must equal its end - another key there, or NULL under a registered chain, is a refusal | Signs the tenant's MRENCLAVE whitelist set (**gate 2**), its **policy set** and its **enrolment credentials**. The same key does all three, and the domain tag in each signed message keeps them apart |
+| **Tenant signing key** | ECDSA P-256 | By the tenant, with `sign-whitelist.py genkey` or the Python SDK (`occam.tenant_signing`) | **The tenant's machine**, as a PEM file, which may be encrypted. oCCAM stores only the public half, as the last link of `whitelist_keys`, a chain the application may only INSERT into: the first link is the tenant's first registration, every later one signed by the key before it at a greater epoch. Every reader verifies the chain (`occam_shared::whitelist_key_chain`), and `tenants.whitelist_pubkey` is a cache that must equal its end - another key there, or NULL under a registered chain, is a refusal | Signs the tenant's MRENCLAVE whitelist set (**gate 2**), its **policy set** and its **enrolment credentials**. The same key does all three, and the domain tag in each signed message keeps them apart |
 
 It is the one key in the system that the operator must **not** be able to
 use, and everything it protects depends on that:
@@ -453,10 +458,10 @@ an attestation. They decide who may talk to whom inside the control plane.
 | Credential | Where it lives | Purpose | Created / rotated |
 |---|---|---|---|
 | Internal CA and one leaf per service (Secret `occam-internal-tls`) | Kubernetes Secret; copies on each decision-plane guest's credentials disk | Server certificates for service-to-service TLS (not client authentication) | Minted by Helm (`genCA`) at the first install and reused; rotated only by deleting the Secret |
-| The ingress's client certificate, CN `occam-ingress-proxy` (Secret `occam-ingress-proxy-tls`) | Kubernetes Secret, read by the ingress (Traefik, through the `proxy-ssl-secret` annotation) | the ingress presents it on every upstream connection; api-gw believes the agent identity headers only from a peer presenting it (`OCCAM_TRUSTED_PROXY_CN`, measured into the decision-plane guests). Forged agent headers sent from the host to the guests are refused `503` | Signed by the internal CA in the same render; `2_DEPLOY_OCCAM.sh` re-issues the internal Secret once on a cluster where it predates this certificate |
+| The ingress's client certificate, CN `occam-ingress-proxy` (Secret `occam-ingress-proxy-tls`) | Kubernetes Secret, read by the ingress (Traefik, through the `proxy-ssl-secret` annotation) | the ingress presents it on every upstream connection; api-gw believes the agent identity headers only from a peer presenting it (`OCCAM_TRUSTED_PROXY_CN`, measured into the decision-plane guests). Forged agent headers sent from the host to the guests are refused `503` | Signed by the internal CA in the same render; `06-deploy.sh` re-issues the internal Secret once on a cluster where it predates this certificate |
 | `OCCAM_INTERNAL_TOKEN` (Secret `occam-internal-auth-<service>`, one per service) | Kubernetes Secret; the guests' credentials disks | Each service's bearer to its callees, which hold its SHA-256 only | Created once by the deploy script |
 | `OCCAM_ENROLMENT_NONCE_SECRET` (Secret `occam-enrolment-nonce`) | Kubernetes Secret | enrollment-svc's enrolment-nonce key | Created once by the deploy script |
-| The OKMS client certificate (Secret `occam-okms-mtls`) | Kubernetes Secret; `deployment/okms/*.pem` on the server; the guests' credentials disks | Authenticates to OKMS: whoever holds it can **use every OKMS key** of section 2 | Provisioned outside this repository |
+| The OKMS client certificate (Secret `occam-okms-mtls`) | Kubernetes Secret; `*.pem` on the server; the guests' credentials disks | Authenticates to OKMS: whoever holds it can **use every OKMS key** of section 2 | Provisioned outside this repository |
 
 Root on the host reads every one of these Secrets. That is why none of them
 is what a Relying Party trusts: the result key born in the guest, the
@@ -574,16 +579,16 @@ two bound by the enrolment binding v3 and named in the result as
 `info` = `"occam/secret-wrap/v2" ‖ recipient key` and an empty AAD, never the
 ECIES form then. A tenant may require v2; from 2027-01-01 every tenant does.
 
-`clients/occam-verify` reimplements the unwrapping **independently** in
+`occam-verify` reimplements the unwrapping **independently** in
 Rust (v2 with its own HPKE key schedule over RustCrypto's `x-wing`), and
 `occam.secret_wrap` in the Python SDK is the customer-side wrapping half (v2
 through `cryptography`'s own HPKE); all three are held to
-`control-plane/shared/tests/fixtures/secret_wrap.json`, anchored on
+`secret_wrap.json`, anchored on
 draft-ietf-hpke-pq-05 Appendix A.5.1. The Rust unwrap opens what the Python half wraps, as measured. A second implementation that agrees is evidence. A shared
 helper would only prove that the helper agrees with itself.
 
 The split itself, `occam_shared::secret_split` (2-of-2 XOR), is done on the
-customer's side by `tools/split-secret.py` or `occam.secret_split`, on a
+customer's side by `split-secret.py` or `occam.secret_split`, on a
 machine oCCAM does not run on. `require_split_secret` defaults to `true`
 (`occam_shared::default_require_split_secret`), so a policy created without
 the field refuses a whole secret.
@@ -669,7 +674,7 @@ trusts the old root until now and revokes every agent certificate of the
 region. `GET /api/v1/pki/root` publishes every root still trusted, each
 with its SHA-256: **a Relying Party that pins the root pins that set**. The
 ingress does not learn of a rotation by itself: the operator runs
-`./deployment/2_DEPLOY_OCCAM.sh --agent-ca` after a rotation and after a
+`./06-deploy.sh --agent-ca` after a rotation and after a
 retirement (the answer's `next_step`). The old key stays in OKMS until an
 administrator deletes it. SDK: `get_roots`, `rotate_root`, `retire_root`,
 in occam-sdk 1.1.0.
@@ -706,7 +711,7 @@ In order, stopping instead of continuing if any step fails, it:
 4. clears the in-process cache, so the next use rebuilds both under the new
    key.
 
-`2_DEPLOY_OCCAM.sh` then writes the new root into the agent Ingress's
+`06-deploy.sh` then writes the new root into the agent Ingress's
 `auth-tls-secret`.
 
 The old rows stay. A superseded root certificate is the only remaining
@@ -909,7 +914,7 @@ will build on something that is not there.
   decision-plane measurement, and the release log's tree heads; a releaser
   given `--release-key` accepts the measurements they name instead of a
   pinned value. It lives offline, never on a host of the service; its
-  public half is `docs/release-statements/release-key.pub.pem`, and the log
+  public half is `release-key.pub.pem`, and the log
   is published. A releaser that is given neither still
   pins the decision-plane measurement.
 
@@ -929,7 +934,7 @@ will build on something that is not there.
 | `POST /v1/secrets/{name}/release` | `403` | Among other conditions: the result's `kid` names no admitted key, or its `enclave_encryption_key` is not the enclave's registered key | Attest again with the enrolment key |
 | Enrolment | `403` `OCCAM_ERR_007` | Gate 1 (row MAC) or gate 2 (tenant signature over the set) refused the measurement | Register the measurement through the API; re-sign the whitelist |
 | Enrolment | `403` `OCCAM_ERR_018`; the agent exits 79 and is not restarted | No enrolment credential, or one refused: unknown, revoked, expired, outside its measurements or nodes, or not signed by the tenant's current key | Issue one for this measurement (`occam-credential issue`), or re-sign it after a key rotation (`occam-credential resign`) |
-| `PUT /api/v1/whitelist/key` with a new key | `400` or `403` `OCCAM_ERR_014` | 400: a key is already registered and `rotation_signature` is missing or not valid hex. 403: the rotation is not signed by the outgoing key | Sign the rotation input with the outgoing key (`tools/sign-whitelist.py`, `occam.tenant_signing`) |
+| `PUT /api/v1/whitelist/key` with a new key | `400` or `403` `OCCAM_ERR_014` | 400: a key is already registered and `rotation_signature` is missing or not valid hex. 403: the rotation is not signed by the outgoing key | Sign the rotation input with the outgoing key (`sign-whitelist.py`, `occam.tenant_signing`) |
 | `verify_signer_evidence` | `VerificationError` | The guest's key is not bound to a genuine report of a measurement you trust | Refuse results under that key |
 
 ## Not yet available

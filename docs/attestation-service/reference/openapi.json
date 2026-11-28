@@ -230,14 +230,16 @@
         "type": "string",
         "enum": [
           "k8s_node",
-          "cvm",
+          "cvm_image",
+          "cvm_nova_image",
+          "cvm_nova",
           "disk_bound_node",
           "lab",
           "unknown"
         ],
-        "description": "What an enclave is, DERIVED FROM THE NODE NAME, THE TENANT'S SECRETS AND ITS DECLARED IMAGE KINDS, NOT ATTESTED (`occam_shared::enclave_role`, read when listed): `k8s_node` a cVM of an image whose join secret `<image id>-k8s-join` the tenant stores, or whose policy `image-<image id>` is declared `k8s_node` (`PUT /policies/{id}/image-kind`: a pool in the customer key mode stores no join secret); `cvm` another cVM built by occam-image (hostname `occam-image-<12 hex>-<instance>`); `disk_bound_node` a hostname starting `occam-disk-bound-node`; `lab` one starting `occam-snp-guest` or `occam-tdx-lab`; `unknown` anything else. The hostname is the agent's declaration: a label for a person, never a fact a decision rests on, and in no signed result.",
+        "description": "What an enclave is, DERIVED FROM THE NODE NAME, THE TENANT'S SECRETS AND ITS DECLARED IMAGE KINDS, NOT ATTESTED (`occam_shared::enclave_role`, read when listed): `k8s_node` a cVM of an image whose join secret `<image id>-k8s-join` the tenant stores, or whose policy `image-<image id>` is declared `k8s_node` (`PUT /policies/{id}/image-kind`: a pool in the customer key mode stores no join secret); `cvm_image` another cVM built by occam-image and launched by image-guest.sh (hostname `occam-image-<12 hex>-<instance>`; formerly `cvm`): memory encrypted, OS measured, /data encrypted; `cvm_nova_image` a cVM built by occam-image `--target nova` and launched by OpenStack Nova (hostname `occam-nova-image-<12 hex>-<instance>`): memory encrypted, OS measured, /data encrypted; `cvm_nova` a cVM of an OpenStack Nova host, a hostname starting `occam-openstack-` (the agent installer's default node id on a Nova guest): memory encrypted, firmware and launch attested, the OS on its disk not measured; `disk_bound_node` a hostname starting `occam-disk-bound-node`; `lab` one starting `occam-snp-guest` or `occam-tdx-lab`; `unknown` anything else. The hostname is the agent's declaration: a label for a person, never a fact a decision rests on, and in no signed result.",
         "examples": [
-          "cvm"
+          "cvm_image"
         ]
       },
       "KeyCustodyMode": {
@@ -630,7 +632,7 @@
         "examples": [
           {
             "mode": "archive",
-            "confirm_name": "TEST_PLATFORM",
+            "confirm_name": "ACME_PROD",
             "force_recent": false
           }
         ]
@@ -799,7 +801,7 @@
           "name": {
             "type": "string",
             "examples": [
-              "TEST_PLATFORM"
+              "ACME_PROD"
             ]
           },
           "status": {
@@ -2775,7 +2777,7 @@
           "is_share": {
             "type": "boolean",
             "default": false,
-            "description": "Whether `value_b64` is one share of a split secret rather than the secret itself. Splitting happens on your side, never here: a service that received the whole secret in order to split it has held the whole secret. `tools/split-secret.py` is the customer-side half. This service cannot check the claim -- a share and a secret are the same bytes -- so it records what it was told and repeats it on release."
+            "description": "Whether `value_b64` is one share of a split secret rather than the secret itself. Splitting happens on your side, never here: a service that received the whole secret in order to split it has held the whole secret. The SDK's `occam-secret split` is the customer-side half. This service cannot check the claim -- a share and a secret are the same bytes -- so it records what it was told and repeats it on release."
           },
           "require_gpu_evidence": {
             "type": [
@@ -2877,7 +2879,7 @@
           "ct"
         ],
         "additionalProperties": false,
-        "description": "A secret encrypted to the enclave's registered X-Wing key: HPKE (RFC 9180) base mode, single-shot, suite KEM 0x647a MLKEM768-X25519 (X-Wing, hybrid post-quantum), KDF 0x0001 HKDF-SHA256, AEAD 0x0002 AES-256-GCM; `info` is \"occam/secret-wrap/v2\" followed by the recipient's 1216-byte public key, the AAD empty. Returned whenever the enclave registered an X-Wing key, never the v1 form then. `occam_shared::secret_wrap` carries the scheme; `clients/occam-verify` and the SDK's `occam.secret_wrap` are held to the same fixture.",
+        "description": "A secret encrypted to the enclave's registered X-Wing key: HPKE (RFC 9180) base mode, single-shot, suite KEM 0x647a MLKEM768-X25519 (X-Wing, hybrid post-quantum), KDF 0x0001 HKDF-SHA256, AEAD 0x0002 AES-256-GCM; `info` is \"occam/secret-wrap/v2\" followed by the recipient's 1216-byte public key, the AAD empty. Returned whenever the enclave registered an X-Wing key, never the v1 form then. `occam_shared::secret_wrap` carries the scheme; the Rust verifier `occam-verify` and the SDK's `occam.secret_wrap` are held to the same fixture.",
         "properties": {
           "v": {
             "type": "integer",
@@ -4665,7 +4667,7 @@
                 ],
                 "recorded": true,
                 "urls": [
-                  "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/"
+                  "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/"
                 ]
               },
               "not_checked": [
@@ -5509,7 +5511,7 @@
           },
           "signature": {
             "type": "string",
-            "description": "ECDSA P-256 over `occam/policy-set/ecdsa-p256/v2\\0 || tenant_id || epoch || count || policies sorted by name`, in the length-prefixed layout occam_shared::policy_set documents, raw r||s or DER, hex. Build it with `tools/sign-whitelist.py sign-policies` from YOUR definition of the policies, never from bytes this service hands you."
+            "description": "ECDSA P-256 over `occam/policy-set/ecdsa-p256/v2\\0 || tenant_id || epoch || count || policies sorted by name`, in the length-prefixed layout occam_shared::policy_set documents, raw r||s or DER, hex. Build it with the SDK's `occam.tenant_signing` from YOUR definition of the policies, never from bytes this service hands you."
           }
         },
         "examples": [
@@ -5533,7 +5535,7 @@
           },
           "signature": {
             "type": "string",
-            "description": "ECDSA P-256 over `occam/whitelist-set/ecdsa-p256/v2\\0 || tenant_id || epoch || count || (len || digest)...`, each measurement at its full length, sorted by that encoding and deduplicated (a v1 signature is refused), raw r‖s or DER, hex. Sorted and deduplicated, so the same SET always signs the same bytes whatever order it was listed in. `tools/sign-whitelist.py` produces it."
+            "description": "ECDSA P-256 over `occam/whitelist-set/ecdsa-p256/v2\\0 || tenant_id || epoch || count || (len || digest)...`, each measurement at its full length, sorted by that encoding and deduplicated (a v1 signature is refused), raw r‖s or DER, hex. Sorted and deduplicated, so the same SET always signs the same bytes whatever order it was listed in. The SDK's `occam.tenant_signing` produces it."
           },
           "tenant_id": {
             "type": "string",
@@ -6435,7 +6437,7 @@
           },
           "next_step": {
             "type": "string",
-            "description": "Rewrite the ingress's trusted roots (`2_DEPLOY_OCCAM.sh --agent-ca`)."
+            "description": "Rewrite the ingress's trusted roots (`deployment/control-plane/06-deploy.sh --agent-ca`)."
           },
           "audited": {
             "type": "boolean",
@@ -6468,7 +6470,7 @@
             },
             "tenant_cas_reissued": 3,
             "certificates_revoked": 0,
-            "next_step": "Rewrite the ingress's trusted roots now: ./deployment/2_DEPLOY_OCCAM.sh --agent-ca …",
+            "next_step": "Rewrite the ingress's trusted roots now: ./deployment/control-plane/06-deploy.sh --agent-ca …",
             "audited": true
           }
         ]
@@ -6516,7 +6518,7 @@
               "root_cert": "MIIBxzCCAW2gAwIBAgIU…"
             },
             "tenant_cas_untrusted": 3,
-            "next_step": "Rewrite the ingress's trusted roots now: ./deployment/2_DEPLOY_OCCAM.sh --agent-ca …",
+            "next_step": "Rewrite the ingress's trusted roots now: ./deployment/control-plane/06-deploy.sh --agent-ca …",
             "audited": true
           }
         ]
@@ -8044,6 +8046,151 @@
           }
         ]
       },
+      "FirmwareLink": {
+        "type": "string",
+        "enum": [
+          "published",
+          "not_published",
+          "not_recorded",
+          "not_whitelisted",
+          "no_measurement"
+        ],
+        "description": "Why an enclave's measurement names a published firmware, or why not: `published` the whitelist row's `source_ref` names a firmware this control plane publishes (`firmware`); `not_published` it names a SHA-256 nothing published has (`firmware_sha256` alone); `not_recorded` it names none (an `observed` row, or a SEV-SNP `build` row computed by an older service, which recorded the firmware's size alone); `not_whitelisted` the measurement is on no whitelist row of the tenant now; `no_measurement` the enclave never passed.",
+        "examples": [
+          "published"
+        ]
+      },
+      "EnclaveMeasurement": {
+        "type": "object",
+        "description": "`rest::enclave_measurement::EnclaveMeasurement`: the measurement an enclave's newest passing result names, the tenant's whitelist row of it and the published firmware that row was computed with. A label for a person, read from data the service holds; no decision reads it. That the firmware the hardware ran is this one is what the measurement says: recompute it from the published bytes.",
+        "required": [
+          "enclave_id",
+          "tenant_id",
+          "measurement",
+          "whitelisted",
+          "source",
+          "source_ref",
+          "root_hash",
+          "approved_at",
+          "firmware_sha256",
+          "firmware",
+          "firmware_link"
+        ],
+        "properties": {
+          "enclave_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The enclave.",
+            "examples": [
+              "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+            ]
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Its tenant, whose whitelist was read.",
+            "examples": [
+              "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+            ]
+          },
+          "measurement": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([0-9a-f]{64}|[0-9a-f]{96})$",
+            "description": "The measurement its newest passing result names (`cpu_claims.measurement`), lowercase hex; null when it never passed."
+          },
+          "whitelisted": {
+            "type": "boolean",
+            "description": "The tenant's whitelist holds that value now."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "build",
+              "observed",
+              null
+            ],
+            "description": "The row's provenance; null without a row or for a row written before provenance was recorded."
+          },
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sentence the service wrote for the row: what it was computed from and what it covers. A `build` row names `OVMF sha256 <hex>` (a SEV-SNP row computed by an older service may name the firmware's size alone)."
+          },
+          "root_hash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The dm-verity root hash the row records."
+          },
+          "approved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the row was approved."
+          },
+          "firmware_sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The SHA-256 of the firmware the row was computed with; null when the row names none."
+          },
+          "firmware": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FirmwareEntry"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That firmware as GET /.well-known/firmware lists it, when published here."
+          },
+          "firmware_link": {
+            "$ref": "#/components/schemas/FirmwareLink"
+          }
+        },
+        "examples": [
+          {
+            "enclave_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
+            "tenant_id": "9c1d7e40-2b83-4a6f-8e15-0d3c7f9a5b21",
+            "measurement": "8a03fb0d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "whitelisted": true,
+            "source": "build",
+            "source_ref": "computed by api-gw: firmware 4194304 bytes, OVMF sha256 1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a, 2 x EPYC-v4, sev_features 0x1, covers OVMF, kernel, initrd, cmdline, VMSA",
+            "root_hash": null,
+            "approved_at": "2026-09-07T09:14:02Z",
+            "firmware_sha256": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a",
+            "firmware": {
+              "sha256": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a",
+              "name": "amdsev-release-6abc1c0658-1eb00a4e",
+              "tee_type": "SEV_SNP",
+              "size": 4194304,
+              "version": "edk2 6abc1c0658, OvmfPkg/AmdSev/AmdSevX64.dsc, RELEASE GCC",
+              "build_recipe": "sudo ./deployment/snp/build-amdsev-ovmf.sh on an edk2 tree at 6abc1c0658 with grub-efi-amd64-bin <version> (the GRUB modules AmdSevX64 embeds), then sha256sum Build/AmdSev/RELEASE_GCC/FV/OVMF.fd",
+              "profiles": [
+                "snp-epyc-v4-2c-2g"
+              ],
+              "published_at": "2026-09-07T09:14:02Z",
+              "download_uri": "https://<domain>/api/.well-known/firmware/1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a"
+            },
+            "firmware_link": "published"
+          }
+        ]
+      },
       "FirmwareList": {
         "type": "object",
         "required": [
@@ -8547,6 +8694,340 @@
           }
         ]
       },
+      "FirmwareStatus": {
+        "type": "string",
+        "enum": [
+          "in_service",
+          "superseded_in_use",
+          "superseded_unused"
+        ],
+        "description": "Where a published firmware stands: `in_service` a launch profile names it or it is the newest published for its TEE; `superseded_in_use` neither, and a whitelist row still names it; `superseded_unused` neither, and no whitelist row names it. For a tenant's caller, read on its own rows.",
+        "examples": [
+          "superseded_unused"
+        ]
+      },
+      "FirmwareUsageMeasurement": {
+        "type": "object",
+        "description": "`rest::firmware_usage::UsageMeasurement`: one whitelist row of a firmware's usage.",
+        "required": [
+          "tenant_id",
+          "measurement",
+          "source",
+          "source_ref",
+          "approved_at",
+          "policies",
+          "enclaves_using"
+        ],
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The row's tenant.",
+            "examples": [
+              "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+            ]
+          },
+          "measurement": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{64}|[0-9a-f]{96})$",
+            "description": "Lowercase hex."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "build",
+              "observed",
+              "imported",
+              null
+            ],
+            "description": "The row's provenance; null for a row written before it was recorded."
+          },
+          "source_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sentence the service wrote for the row."
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the row was approved.",
+            "examples": [
+              "2026-09-07T09:14:02Z"
+            ]
+          },
+          "policies": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The tenant's policies, not retired, listing this measurement (an image's is `image-<id>`); null when they could not be read now."
+          },
+          "enclaves_using": {
+            "type": "integer",
+            "description": "Enclaves, not revoked, whose newest passing result names it."
+          }
+        },
+        "examples": [
+          {
+            "tenant_id": "9c1d7e40-2b83-4a6f-8e15-0d3c7f9a5b21",
+            "measurement": "8a03fb0d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+            "source": "build",
+            "source_ref": "computed by api-gw: firmware 4194304 bytes, OVMF sha256 1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a, 2 x EPYC-v4, sev_features 0x1, covers OVMF, kernel, initrd, cmdline, VMSA",
+            "approved_at": "2026-09-07T09:14:02Z",
+            "policies": [
+              "image-0123456789ab"
+            ],
+            "enclaves_using": 1
+          }
+        ]
+      },
+      "FirmwareUsageEnclave": {
+        "type": "object",
+        "description": "`rest::firmware_usage::UsageEnclave`: an enclave running a measurement of a firmware's usage.",
+        "required": [
+          "enclave_id",
+          "tenant_id",
+          "node_id",
+          "status",
+          "tee_type",
+          "measurement"
+        ],
+        "properties": {
+          "enclave_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The enclave.",
+            "examples": [
+              "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+            ]
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Its tenant.",
+            "examples": [
+              "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+            ]
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "enrolled",
+              "verified",
+              "stale"
+            ]
+          },
+          "tee_type": {
+            "type": "string",
+            "description": "As stored."
+          },
+          "measurement": {
+            "type": "string",
+            "description": "The measurement its newest passing result names."
+          }
+        },
+        "examples": [
+          {
+            "enclave_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
+            "tenant_id": "9c1d7e40-2b83-4a6f-8e15-0d3c7f9a5b21",
+            "node_id": "N_occam-image-0123456789ab-5e7e34af_00",
+            "status": "verified",
+            "tee_type": "SEV_SNP",
+            "measurement": "8a03fb0d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ]
+      },
+      "UnpublishVerdict": {
+        "type": "object",
+        "description": "`rest::firmware_usage::UnpublishVerdict`: whether `DELETE /firmware/{sha256}` would be accepted now.",
+        "required": [
+          "allowed",
+          "needs_acknowledgement",
+          "refusal"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "description": "Accepted as it stands, without `acknowledge_not_recorded`."
+          },
+          "needs_acknowledgement": {
+            "type": "boolean",
+            "description": "Accepted only with `?acknowledge_not_recorded=true`."
+          },
+          "refusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not, as the 409 says it."
+          }
+        },
+        "examples": [
+          {
+            "allowed": true,
+            "needs_acknowledgement": false,
+            "refusal": null
+          }
+        ]
+      },
+      "FirmwareUsage": {
+        "type": "object",
+        "description": "`rest::firmware_usage::FirmwareUsage`: the whitelist rows computed with a published firmware (their `source_ref` names its SHA-256) and the enclaves running them; apart, the rows of its TEE that name no firmware (SEV-SNP rows computed by an older service), which may have been computed with it or another: never guessed. Read from data the service holds; no decision reads it.",
+        "required": [
+          "firmware",
+          "status",
+          "newest_for_tee",
+          "measurements",
+          "enclaves",
+          "not_recorded_measurements",
+          "not_recorded_enclaves",
+          "not_recorded_unattributed",
+          "unpublish"
+        ],
+        "properties": {
+          "firmware": {
+            "$ref": "#/components/schemas/FirmwareEntry"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FirmwareStatus"
+          },
+          "newest_for_tee": {
+            "type": "boolean",
+            "description": "The newest published firmware of its TEE."
+          },
+          "measurements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirmwareUsageMeasurement"
+            }
+          },
+          "enclaves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirmwareUsageEnclave"
+            }
+          },
+          "not_recorded_measurements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirmwareUsageMeasurement"
+            },
+            "description": "Rows of its TEE naming no firmware: a SEV-SNP `build` row computed by an older service (read by its sentence), or another row by the TEE of the enclaves running it."
+          },
+          "not_recorded_enclaves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirmwareUsageEnclave"
+            }
+          },
+          "not_recorded_unattributed": {
+            "type": "integer",
+            "description": "Rows naming no firmware whose TEE nothing tells: counted, not listed."
+          },
+          "unpublish": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnpublishVerdict"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an administrator reading the whole fleet; null for a tenant's caller or an administrator narrowed to one tenant."
+          }
+        },
+        "examples": [
+          {
+            "firmware": {
+              "sha256": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a",
+              "name": "amdsev-release-6abc1c0658-1eb00a4e",
+              "tee_type": "SEV_SNP",
+              "size": 4194304,
+              "version": "edk2 6abc1c0658, OvmfPkg/AmdSev/AmdSevX64.dsc, RELEASE GCC",
+              "build_recipe": "sudo ./deployment/snp/build-amdsev-ovmf.sh on an edk2 tree at 6abc1c0658 with grub-efi-amd64-bin <version> (the GRUB modules AmdSevX64 embeds), then sha256sum Build/AmdSev/RELEASE_GCC/FV/OVMF.fd",
+              "profiles": [
+                "snp-epyc-v4-2c-2g"
+              ],
+              "published_at": "2026-09-07T09:14:02Z",
+              "download_uri": "https://<domain>/api/.well-known/firmware/1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a"
+            },
+            "status": "superseded_in_use",
+            "newest_for_tee": false,
+            "measurements": [
+              {
+                "tenant_id": "9c1d7e40-2b83-4a6f-8e15-0d3c7f9a5b21",
+                "measurement": "8a03fb0d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                "source": "build",
+                "source_ref": "computed by api-gw: firmware 4194304 bytes, OVMF sha256 1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a, 2 x EPYC-v4, sev_features 0x1, covers OVMF, kernel, initrd, cmdline, VMSA",
+                "approved_at": "2026-09-07T09:14:02Z",
+                "policies": [
+                  "image-0123456789ab"
+                ],
+                "enclaves_using": 1
+              }
+            ],
+            "enclaves": [
+              {
+                "enclave_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
+                "tenant_id": "9c1d7e40-2b83-4a6f-8e15-0d3c7f9a5b21",
+                "node_id": "N_occam-image-0123456789ab-5e7e34af_00",
+                "status": "verified",
+                "tee_type": "SEV_SNP",
+                "measurement": "8a03fb0d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+              }
+            ],
+            "not_recorded_measurements": [],
+            "not_recorded_enclaves": [],
+            "not_recorded_unattributed": 0,
+            "unpublish": {
+              "allowed": false,
+              "needs_acknowledgement": false,
+              "refusal": "still used: 1 whitelist rows of 1 tenants name it, run by 1 enclaves."
+            }
+          }
+        ]
+      },
+      "UnpublishFirmwareResponse": {
+        "type": "object",
+        "description": "`rest::firmware_usage::UnpublishFirmwareResponse`.",
+        "required": [
+          "sha256",
+          "name",
+          "unpublished"
+        ],
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "No longer served."
+          },
+          "name": {
+            "type": "string"
+          },
+          "unpublished": {
+            "type": "boolean",
+            "description": "Always `true`."
+          }
+        },
+        "examples": [
+          {
+            "sha256": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a",
+            "name": "amdsev-release-6abc1c0658-1eb00a4e",
+            "unpublished": true
+          }
+        ]
+      },
       "DecisionPlaneBundle": {
         "type": "object",
         "description": "`rest::dp_bundle::DecisionPlaneBundle`: one recorded publication of a decision plane's launch bundle. What it proves: that an administrator recorded this manifest at this address. Not that the bytes are there, nor that they recompute the measurement: `occam-dp-bundle fetch` and `verify` do that, on your machine.",
@@ -8603,7 +9084,7 @@
         "examples": [
           {
             "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
-            "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+            "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
             "manifest": {
               "schema": "occam-dp-bundle/v1",
               "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
@@ -8698,7 +9179,7 @@
         "examples": [
           {
             "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
-            "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+            "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
             "manifest": {
               "schema": "occam-dp-bundle/v1",
               "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
@@ -8752,7 +9233,7 @@
             "data": [
               {
                 "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
-                "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+                "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
                 "manifest": {
                   "schema": "occam-dp-bundle/v1",
                   "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
@@ -8812,7 +9293,7 @@
         "examples": [
           {
             "manifest_json": "{\n  \"commit\": \"...\", ...\n}\n",
-            "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/"
+            "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/"
           }
         ]
       },
@@ -8847,7 +9328,7 @@
         "examples": [
           {
             "manifest_json": "{\n  \"commit\": \"...\", ...\n}\n",
-            "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+            "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
             "reason": "recorded under the wrong bucket"
           }
         ]
@@ -8867,7 +9348,7 @@
           {
             "bundle": {
               "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
-              "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+              "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
               "manifest": {
                 "schema": "occam-dp-bundle/v1",
                 "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
@@ -8922,7 +9403,7 @@
           {
             "bundle": {
               "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
-              "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+              "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
               "manifest": {
                 "schema": "occam-dp-bundle/v1",
                 "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
@@ -9668,7 +10149,7 @@
                 "example": {
                   "tenant": {
                     "id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
-                    "name": "TEST_PLATFORM",
+                    "name": "ACME_PROD",
                     "status": "active",
                     "purge_mode": null
                   },
@@ -10091,7 +10572,7 @@
               },
               "example": {
                 "mode": "archive",
-                "confirm_name": "TEST_PLATFORM",
+                "confirm_name": "ACME_PROD",
                 "force_recent": false
               }
             }
@@ -10130,7 +10611,7 @@
                 },
                 "example": {
                   "id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
-                  "name": "TEST_PLATFORM",
+                  "name": "ACME_PROD",
                   "status": "active",
                   "not_restored": "The tenant is active again, ..."
                 }
@@ -10572,7 +11053,7 @@
                       ],
                       "recorded": true,
                       "urls": [
-                        "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/"
+                        "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/"
                       ]
                     },
                     "not_checked": [
@@ -12219,6 +12700,21 @@
               }
             }
           },
+          "400": {
+            "description": "A `key_mode` that is none of `whole`, `split`, `customer` and `undeclared` -- OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
           "401": {
             "description": "No credential, or one that did not verify.",
             "content": {
@@ -12326,6 +12822,21 @@
             "description": "A substring of `node_id`, any case.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "key_mode",
+            "in": "query",
+            "required": false,
+            "description": "The key mode DECLARED for the enclave's policy (the attached one, else the one that decided its last attestation, as `key_custody` reads it), in force: `whole`, `split`, `customer`, or `undeclared` for an enclave whose policy declares none or that has no policy. Any case; any other value is refused 400 OCCAM_ERR_014. A declaration, not attested: `key_custody.mode` says what is stored.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "whole",
+                "split",
+                "customer",
+                "undeclared"
+              ]
             }
           },
           {
@@ -13956,7 +14467,7 @@
       "post": {
         "operationId": "computeMrenclave",
         "summary": "Approve an image, not a number",
-        "description": "The firmware is the raw request body - the .fd file, `application/octet-stream`, not base64 and not a JSON field. The launch parameters are the query.\n\nThe service computes the digest itself and stores it with `source: build` **on its own authority**. A caller cannot choose the source here, and that is the whole difference from POST /enclaves/mrenclaves, where `build` is a label the caller attaches to a value nobody checked.\n\n**What this establishes**: that this firmware, launched this way, measures to this value. The arithmetic was cross-checked step by step against sev-snp-measure and against the report of a real EPYC 9135.\n\n**What it does not**: that the firmware is the one a reproducible build produced. The service is handed bytes and can only say what they measure to. Uploading a firmware you did not build moves the circularity rather than removing it.\n\n**`root_hash` (optional)**: the dm-verity root hash the image's command line names. With it, a kernel is required and the `cmdline` must carry exactly one `roothash=` token, equal to `root_hash` in lowercase; otherwise 400 and nothing is stored. When it holds, the row records `root_hash` under a MAC that covers it, `covers` ends in `root filesystem (dm-verity)`, and a policy with `require_measured_root` can pass this measurement. A row approved earlier without a root hash gains it. What it does not establish: that the initrd enforces dm-verity with that hash - the service is sent the initrd's SHA-256, not the initrd - or anything about a writable volume, which no measurement covers.\n\nOmitting `kernel_sha256` asks for a `-bios` digest, which covers the firmware alone and constrains no kernel, no initrd and no agent. The response says which of the two it computed, in `covers`, because that is a reasonable thing to want and a bad thing to want by accident.\n\n**The value answered and stored is the whole launch digest**: `mrenclave` is all 48 bytes, 96 hex, and is what the whitelist holds and the verifier compares. `digest_full` is kept equal to it for one release; on an older service it was the only 48-byte field and `mrenclave` was the first 32 bytes, a prefix that matches nothing today.\n\nBody limit 8 MiB on this route alone; the rest of the API is 256 KiB.\n\n**`tee_type=TDX`**: the body is the OVMF (TDVF) image and the service computes a TD measurement, `SHA-384(\"occam/tdx-td/v1\\0\" ‖ MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2)`, from MRTD (the TDVF sections), RTMR0 (TD HOB for `memory`, CFV, empty Secure Boot variables, the three ACPI digests, BootOrder and Boot0000 UiApp of an empty variable store), RTMR1 (`kernel_authenticode_sha384` and four fixed events) and RTMR2 (`cmdline` with ` initrd=initrd` appended, UTF-16LE, then `initrd_sha384`). Required: `memory`, `kernel_authenticode_sha384`, `initrd_sha384`, `cmdline`, `acpi_table_loader_sha384`, `acpi_rsdp_sha384`, `acpi_tables_sha384`; refused: `vcpus`, `vcpu_type`, `sev_features`, `kernel_sha256`, `initrd_sha256` (and the TDX parameters are refused for SEV_SNP), each 400 by name. **`root_hash` with TDX**: the same rules as SEV-SNP's - 64 hex, case-insensitive, stored lowercase, and the `cmdline` must carry exactly one `roothash=` token equal to it. The check reads the `-append` string sent; the ` initrd=initrd` the firmware appends is not a `roothash=` token, so the measured command line carries the same ones. No kernel rule: a TD's kernel is always measured. When it holds, the row records `root_hash`, `covers` ends in `root filesystem (dm-verity)`, the 201 carries `root_hash`, and a policy with `require_measured_root` can pass the TD measurement. A service without this change answers 400 to it. Stored `source: build`; `source_ref` starts with `computed by api-gw: TDX,` and says the ACPI digests are the caller's (generated by their own QEMU, `deployment/tdx/tdx-acpi-tables.sh`) and the variable store is assumed empty - a TD whose ESP holds `NvVars` measures differently and is not supported. The 201 adds `tee_type: TDX`, `registers` (`mrtd`, `rtmr0`, `rtmr1`, `rtmr2`) and `events` (`register`, `event`, `digest`, in order) in place of `transcript`.\n\n**SEV_SNP**: `vcpus` and `vcpu_type` absent are a JSON 400 `OCCAM_ERR_014` naming the field.",
+        "description": "The firmware is the raw request body - the .fd file, `application/octet-stream`, not base64 and not a JSON field. The launch parameters are the query.\n\nThe service computes the digest itself and stores it with `source: build` **on its own authority**. A caller cannot choose the source here, and that is the whole difference from POST /enclaves/mrenclaves, where `build` is a label the caller attaches to a value nobody checked.\n\n**What this establishes**: that this firmware, launched this way, measures to this value. The arithmetic was cross-checked step by step against sev-snp-measure and against the report of a real EPYC 9135.\n\n**What it does not**: that the firmware is the one a reproducible build produced. The service is handed bytes and can only say what they measure to. Uploading a firmware you did not build moves the circularity rather than removing it.\n\n**`root_hash` (optional)**: the dm-verity root hash the image's command line names. With it, a kernel is required and the `cmdline` must carry exactly one `roothash=` token, equal to `root_hash` in lowercase; otherwise 400 and nothing is stored. When it holds, the row records `root_hash` under a MAC that covers it, `covers` ends in `root filesystem (dm-verity)`, and a policy with `require_measured_root` can pass this measurement. A row approved earlier without a root hash gains it. What it does not establish: that the initrd enforces dm-verity with that hash - the service is sent the initrd's SHA-256, not the initrd - or anything about a writable volume, which no measurement covers.\n\nOmitting `kernel_sha256` asks for a `-bios` digest, which covers the firmware alone and constrains no kernel, no initrd and no agent. The response says which of the two it computed, in `covers`, because that is a reasonable thing to want and a bad thing to want by accident.\n\n**The value answered and stored is the whole launch digest**: `mrenclave` is all 48 bytes, 96 hex, and is what the whitelist holds and the verifier compares. `digest_full` is kept equal to it for one release; on an older service it was the only 48-byte field and `mrenclave` was the first 32 bytes, a prefix that matches nothing today.\n\nBody limit 8 MiB on this route alone; the rest of the API is 256 KiB.\n\n**`tee_type=TDX`**: the body is the OVMF (TDVF) image and the service computes a TD measurement, `SHA-384(\"occam/tdx-td/v1\\0\" ‖ MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2)`, from MRTD (the TDVF sections), RTMR0 (TD HOB for `memory`, CFV, empty Secure Boot variables, the three ACPI digests, BootOrder and Boot0000 UiApp of an empty variable store), RTMR1 (`kernel_authenticode_sha384` and four fixed events) and RTMR2 (`cmdline` with ` initrd=initrd` appended, UTF-16LE, then `initrd_sha384`). Required: `memory`, `kernel_authenticode_sha384`, `initrd_sha384`, `cmdline`, `acpi_table_loader_sha384`, `acpi_rsdp_sha384`, `acpi_tables_sha384`; refused: `vcpus`, `vcpu_type`, `vcpu_sig`, `sev_features`, `kernel_sha256`, `initrd_sha256` (and the TDX parameters are refused for SEV_SNP), each 400 by name. **`root_hash` with TDX**: the same rules as SEV-SNP's - 64 hex, case-insensitive, stored lowercase, and the `cmdline` must carry exactly one `roothash=` token equal to it. The check reads the `-append` string sent; the ` initrd=initrd` the firmware appends is not a `roothash=` token, so the measured command line carries the same ones. No kernel rule: a TD's kernel is always measured. When it holds, the row records `root_hash`, `covers` ends in `root filesystem (dm-verity)`, the 201 carries `root_hash`, and a policy with `require_measured_root` can pass the TD measurement. A service without this change answers 400 to it. Stored `source: build`; `source_ref` starts with `computed by api-gw: TDX,` and says the ACPI digests are the caller's (generated by their own QEMU, `deployment/tdx/tdx-acpi-tables.sh`) and the variable store is assumed empty - a TD whose ESP holds `NvVars` measures differently and is not supported. The 201 adds `tee_type: TDX`, `registers` (`mrtd`, `rtmr0`, `rtmr1`, `rtmr2`) and `events` (`register`, `event`, `digest`, in order) in place of `transcript`.\n\n**SEV_SNP**: `vcpus` absent, or neither or both of `vcpu_type` and `vcpu_sig`, are a JSON 400 `OCCAM_ERR_014` naming the field. `vcpu_sig` is the CPU signature itself, CPUID leaf 1 EAX, for a guest QEMU starts with `-cpu host` (OpenStack Nova's host-passthrough); `source_ref` then names `sig 0x<8 hex>` where it names the model.",
         "tags": [
           "Enclaves"
         ],
@@ -14097,7 +14608,21 @@
                 "EPYC-v4"
               ]
             },
-            "description": "SEV_SNP, required: QEMU's -cpu value. It decides the CPU signature in the save areas, which is part of the measurement. Refused for TDX."
+            "description": "SEV_SNP, this or vcpu_sig: QEMU's -cpu value. It decides the CPU signature in the save areas, which is part of the measurement. Refused for TDX."
+          },
+          {
+            "name": "vcpu_sig",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295,
+              "examples": [
+                11538209
+              ]
+            },
+            "description": "SEV_SNP, this or vcpu_type: the CPU signature itself, CPUID leaf 1 EAX as a decimal integer, for a guest QEMU starts with -cpu host (OpenStack Nova's host-passthrough), whose save areas carry the host's family, model and stepping. Refused for TDX."
           },
           {
             "name": "sev_features",
@@ -18817,7 +19342,7 @@
       "post": {
         "operationId": "rotateRoot",
         "summary": "Rotate the regional root",
-        "description": "Administrator only. Creates a **new** OKMS key under the next epoch's name (`REGION_<region>_E<n>_ROOT_PKI`) and a new self-signed root whose subject ends ` E<n>`, re-issues every live tenant CA of the region under it - same key, epoch and subject, so the certificates already issued keep naming their CA - and retires the old root and CAs in one transaction (`FOR UPDATE` on the live root; a tenant CA created or rotated since the plan was read refuses it, 409).\n\n`planned`: the old root and the CAs it signed stay trusted until the last certificate chaining to them expires, or until `POST /pki/root/retire`; `GET /pki/root`, `GET /pki/ca`'s bundle and the ingress's `ca.crt` carry both roots meanwhile, and each agent moves to the new root at its next renewal. `compromise`: the old root trusted until now, and every certificate of the region not yet revoked revoked (`revoked_by` `pki-rotation:compromise:root:<caller>`, which the revocation stream tells each listening agent).\n\nRelayed to enrollment-svc, which stores the `pki.root_rotation` entry (mode and both keys, under the system tenant) before it creates anything - 503 `OCCAM_ERR_016` and nothing rotated without it. **Then rewrite the ingress's trusted roots**: `./deployment/2_DEPLOY_OCCAM.sh --agent-ca` (`next_step`).",
+        "description": "Administrator only. Creates a **new** OKMS key under the next epoch's name (`REGION_<region>_E<n>_ROOT_PKI`) and a new self-signed root whose subject ends ` E<n>`, re-issues every live tenant CA of the region under it - same key, epoch and subject, so the certificates already issued keep naming their CA - and retires the old root and CAs in one transaction (`FOR UPDATE` on the live root; a tenant CA created or rotated since the plan was read refuses it, 409).\n\n`planned`: the old root and the CAs it signed stay trusted until the last certificate chaining to them expires, or until `POST /pki/root/retire`; `GET /pki/root`, `GET /pki/ca`'s bundle and the ingress's `ca.crt` carry both roots meanwhile, and each agent moves to the new root at its next renewal. `compromise`: the old root trusted until now, and every certificate of the region not yet revoked revoked (`revoked_by` `pki-rotation:compromise:root:<caller>`, which the revocation stream tells each listening agent).\n\nRelayed to enrollment-svc, which stores the `pki.root_rotation` entry (mode and both keys, under the system tenant) before it creates anything - 503 `OCCAM_ERR_016` and nothing rotated without it. **Then rewrite the ingress's trusted roots**: `./deployment/control-plane/06-deploy.sh --agent-ca` (`next_step`).",
         "tags": [
           "PKI and keys"
         ],
@@ -18854,7 +19379,7 @@
                   },
                   "tenant_cas_reissued": 3,
                   "certificates_revoked": 0,
-                  "next_step": "Rewrite the ingress's trusted roots now: ./deployment/2_DEPLOY_OCCAM.sh --agent-ca …",
+                  "next_step": "Rewrite the ingress's trusted roots now: ./deployment/control-plane/06-deploy.sh --agent-ca …",
                   "audited": true
                 }
               }
@@ -19038,7 +19563,7 @@
                     "root_cert": "MIIBxzCCAW2gAwIBAgIU…"
                   },
                   "tenant_cas_untrusted": 3,
-                  "next_step": "Rewrite the ingress's trusted roots now: ./deployment/2_DEPLOY_OCCAM.sh --agent-ca …",
+                  "next_step": "Rewrite the ingress's trusted roots now: ./deployment/control-plane/06-deploy.sh --agent-ca …",
                   "audited": true
                 }
               }
@@ -23025,6 +23550,141 @@
         }
       ]
     },
+    "/api/v1/enclaves/{id}/measurement": {
+      "get": {
+        "operationId": "getEnclaveMeasurement",
+        "summary": "Its measurement, whitelist row and firmware",
+        "description": "The measurement the enclave's newest passing result names, the tenant's whitelist row of that value (`source`, `source_ref`, root hash, approval time) and the published firmware the row's `source_ref` names (`firmware_link` says why it is there or not). Read from data the service holds, never attested again here, and no decision reads it. The same scope as `GET /enclaves/{id}`: an administrator reads any tenant's.",
+        "tags": [
+          "Enclaves"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnclaveMeasurement"
+                },
+                "example": {
+                  "enclave_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
+                  "tenant_id": "9c1d7e40-2b83-4a6f-8e15-0d3c7f9a5b21",
+                  "measurement": "8a03fb0d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                  "whitelisted": true,
+                  "source": "build",
+                  "source_ref": "computed by api-gw: firmware 4194304 bytes, OVMF sha256 1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a, 2 x EPYC-v4, sev_features 0x1, covers OVMF, kernel, initrd, cmdline, VMSA",
+                  "root_hash": null,
+                  "approved_at": "2026-09-07T09:14:02Z",
+                  "firmware_sha256": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a",
+                  "firmware": {
+                    "sha256": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a",
+                    "name": "amdsev-release-6abc1c0658-1eb00a4e",
+                    "tee_type": "SEV_SNP",
+                    "size": 4194304,
+                    "version": "edk2 6abc1c0658, OvmfPkg/AmdSev/AmdSevX64.dsc, RELEASE GCC",
+                    "build_recipe": "sudo ./deployment/snp/build-amdsev-ovmf.sh on an edk2 tree at 6abc1c0658 with grub-efi-amd64-bin <version> (the GRUB modules AmdSevX64 embeds), then sha256sum Build/AmdSev/RELEASE_GCC/FV/OVMF.fd",
+                    "profiles": [
+                      "snp-epyc-v4-2c-2g"
+                    ],
+                    "published_at": "2026-09-07T09:14:02Z",
+                    "download_uri": "https://<domain>/api/.well-known/firmware/1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a"
+                  },
+                  "firmware_link": "published"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such enclave, or not yours -- OCCAM_ERR_005.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The enclave, its whitelist row or the published firmware could not be read -- OCCAM_ERR_012. Retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that did not verify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, and not permitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure. In a support request, give the time and the route with request_id: api-gw does not log it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The resource id.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "example": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+        }
+      ]
+    },
     "/.well-known/firmware": {
       "get": {
         "operationId": "listFirmware",
@@ -23525,7 +24185,7 @@
       "put": {
         "operationId": "publishFirmware",
         "summary": "Publish a firmware",
-        "description": "**Administrators only** (`occam-admin`; 403 otherwise). The body is the firmware, raw (`application/octet-stream`, 8 MiB at most - the limit of `/enclaves/mrenclaves/compute`, which the ingress admits); `{sha256}` is its SHA-256, which the body must hash to; the query describes it:\n\n```\ncurl -X PUT \"https://<domain>/api/v1/firmware/$(sha256sum OVMF.fd | cut -d' ' -f1)?name=amdsev-release-6abc1c0658-1eb00a4e&tee_type=SEV_SNP&version=...&build_recipe=...&profiles=snp-epyc-v4-2c-2g\" -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/octet-stream\" --data-binary @OVMF.fd\n```\n\nRefused with 400, before anything is written: a path that is not 64 hex, a missing or malformed field (each named), an empty body, a body that does not hash to the path, and a body that is not a firmware for `tee_type` - an OVMF carrying SEV metadata for `SEV_SNP`, TDVF metadata for `TDX`, read with the product's own parsers (`occam_shared::ovmf_table`, `occam_shared::tdx_launch`).\n\n**Audited first**: `firmware.published`, filed under the system tenant, before anything is read or written; without it, 503 `OCCAM_ERR_016` and nothing happens. The entry describes the request, so a publication that changes nothing or collides leaves one too.\n\n**A firmware is published once, under one name.** The same bytes with the same description: 200, `created: false`. The same description but for `profiles`: the list is replaced, `profiles_updated: true` - the one column the application may update. Another `name`, `tee_type`, `version` or `build_recipe` for the same bytes, or a `name` already given to other bytes: 409. There is no DELETE: a measurement computed against a firmware stays checkable for as long as the firmware is served.\n\nThe operator publishes the SNP host's OVMF this way, and `occam-firmware publish` (the Python SDK) any file.",
+        "description": "**Administrators only** (`occam-admin`; 403 otherwise). The body is the firmware, raw (`application/octet-stream`, 8 MiB at most - the limit of `/enclaves/mrenclaves/compute`, which the ingress admits); `{sha256}` is its SHA-256, which the body must hash to; the query describes it:\n\n```\ncurl -X PUT \"https://<domain>/api/v1/firmware/$(sha256sum OVMF.fd | cut -d' ' -f1)?name=amdsev-release-6abc1c0658-1eb00a4e&tee_type=SEV_SNP&version=...&build_recipe=...&profiles=snp-epyc-v4-2c-2g\" -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/octet-stream\" --data-binary @OVMF.fd\n```\n\nRefused with 400, before anything is written: a path that is not 64 hex, a missing or malformed field (each named), an empty body, a body that does not hash to the path, and a body that is not a firmware for `tee_type` - an OVMF carrying SEV metadata for `SEV_SNP`, TDVF metadata for `TDX`, read with the product's own parsers (`occam_shared::ovmf_table`, `occam_shared::tdx_launch`).\n\n**Audited first**: `firmware.published`, filed under the system tenant, before anything is read or written; without it, 503 `OCCAM_ERR_016` and nothing happens. The entry describes the request, so a publication that changes nothing or collides leaves one too.\n\n**A firmware is published once, under one name.** The same bytes with the same description: 200, `created: false`. The same description but for `profiles`: the list is replaced, `profiles_updated: true` - the one column the application may update. Another `name`, `tee_type`, `version` or `build_recipe` for the same bytes, or a `name` already given to other bytes: 409. A superseded firmware nothing uses is unpublished with `DELETE /firmware/{sha256}`; a measurement computed against a firmware stays checkable for as long as the firmware is served, which is why that route refuses one a whitelist row still names.\n\nThe operator publishes the SNP host's OVMF this way, and `occam-firmware publish` (the Python SDK) any file.",
         "tags": [
           "Operations"
         ],
@@ -23721,6 +24381,333 @@
           }
         }
       },
+      "delete": {
+        "operationId": "unpublishFirmware",
+        "summary": "Unpublish a superseded firmware",
+        "description": "**Administrators only** (`occam-admin`; 403 otherwise). The firmware is no longer listed or served under `/.well-known/firmware`.\n\n**Audited first**: `firmware.unpublished`, filed under the system tenant, before anything is read; without it, 503 `OCCAM_ERR_016` and nothing happens. The entry describes the request, so a refusal leaves one too.\n\n**Refused with 409, naming why**, while the firmware is in service (a launch profile names it: publish the new firmware with those profiles and this one again without them first; or it is the newest published for its TEE), while any whitelist row of any tenant names its SHA-256 in `source_ref` (let the replacements attest, withdraw those measurements, then unpublish), and while whitelist rows of its TEE naming no firmware exist (SEV-SNP rows computed by an older service), unless `acknowledge_not_recorded=true` says the administrator read them in `GET /firmware/{sha256}/usage`. The DELETE carries the first two conditions in its own `WHERE`: a row written meanwhile stops it (409).",
+        "tags": [
+          "Operations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnpublishFirmwareResponse"
+                },
+                "example": {
+                  "sha256": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a",
+                  "name": "amdsev-release-6abc1c0658-1eb00a4e",
+                  "unpublished": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A path that is not 64 hex characters. OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No firmware with this SHA-256 is published. OCCAM_ERR_015.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In service, still named by a whitelist row, rows naming no firmware not acknowledged, or something changed while it was decided. OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The audit entry could not be stored (OCCAM_ERR_016: nothing happened), or a read failed (OCCAM_ERR_012). Retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that did not verify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, and not permitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure. In a support request, give the time and the route with request_id: api-gw does not log it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "acknowledge_not_recorded",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "The rows of its TEE naming no firmware were read, and none was computed with this one."
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "sha256",
+          "in": "path",
+          "required": true,
+          "description": "The firmware's SHA-256: 64 hexadecimal characters, either case. The address of its bytes.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$"
+          },
+          "example": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a"
+        }
+      ]
+    },
+    "/api/v1/firmware/{sha256}/usage": {
+      "get": {
+        "operationId": "getFirmwareUsage",
+        "summary": "Which measurements and enclaves run on a firmware",
+        "description": "The whitelist rows computed with this published firmware (their `source_ref` names its SHA-256; a SEV-SNP row computed by an older service names none), the enclaves, not revoked, whose newest passing result names one of them, and apart the rows of its TEE that name no firmware, never attributed to it by a guess. `status` and, for an administrator reading the whole fleet, `unpublish` say whether `DELETE /firmware/{sha256}` would be accepted. An administrator reads every tenant (or `?tenant_id=`); a tenant's caller its own rows.",
+        "tags": [
+          "Operations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmwareUsage"
+                },
+                "example": {
+                  "firmware": {
+                    "sha256": "1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a",
+                    "name": "amdsev-release-6abc1c0658-1eb00a4e",
+                    "tee_type": "SEV_SNP",
+                    "size": 4194304,
+                    "version": "edk2 6abc1c0658, OvmfPkg/AmdSev/AmdSevX64.dsc, RELEASE GCC",
+                    "build_recipe": "sudo ./deployment/snp/build-amdsev-ovmf.sh on an edk2 tree at 6abc1c0658 with grub-efi-amd64-bin <version> (the GRUB modules AmdSevX64 embeds), then sha256sum Build/AmdSev/RELEASE_GCC/FV/OVMF.fd",
+                    "profiles": [
+                      "snp-epyc-v4-2c-2g"
+                    ],
+                    "published_at": "2026-09-07T09:14:02Z",
+                    "download_uri": "https://<domain>/api/.well-known/firmware/1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a"
+                  },
+                  "status": "superseded_in_use",
+                  "newest_for_tee": false,
+                  "measurements": [
+                    {
+                      "tenant_id": "9c1d7e40-2b83-4a6f-8e15-0d3c7f9a5b21",
+                      "measurement": "8a03fb0d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "build",
+                      "source_ref": "computed by api-gw: firmware 4194304 bytes, OVMF sha256 1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a, 2 x EPYC-v4, sev_features 0x1, covers OVMF, kernel, initrd, cmdline, VMSA",
+                      "approved_at": "2026-09-07T09:14:02Z",
+                      "policies": [
+                        "image-0123456789ab"
+                      ],
+                      "enclaves_using": 1
+                    }
+                  ],
+                  "enclaves": [
+                    {
+                      "enclave_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
+                      "tenant_id": "9c1d7e40-2b83-4a6f-8e15-0d3c7f9a5b21",
+                      "node_id": "N_occam-image-0123456789ab-5e7e34af_00",
+                      "status": "verified",
+                      "tee_type": "SEV_SNP",
+                      "measurement": "8a03fb0d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+                    }
+                  ],
+                  "not_recorded_measurements": [],
+                  "not_recorded_enclaves": [],
+                  "not_recorded_unattributed": 0,
+                  "unpublish": {
+                    "allowed": false,
+                    "needs_acknowledgement": false,
+                    "refusal": "still used: 1 whitelist rows of 1 tenants name it, run by 1 enclaves."
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A path that is not 64 hex characters. OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No firmware with this SHA-256 is published. OCCAM_ERR_015.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A read failed (OCCAM_ERR_012). Retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that did not verify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, and not permitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure. In a support request, give the time and the route with request_id: api-gw does not log it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "An administrator's narrowing to one tenant; ignored for a tenant's caller."
+          }
+        ]
+      },
       "parameters": [
         {
           "name": "sha256",
@@ -23753,7 +24740,7 @@
                 },
                 "example": {
                   "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
-                  "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+                  "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
                   "manifest": {
                     "schema": "occam-dp-bundle/v1",
                     "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
@@ -23898,7 +24885,7 @@
                   "data": [
                     {
                       "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
-                      "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+                      "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
                       "manifest": {
                         "schema": "occam-dp-bundle/v1",
                         "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
@@ -24017,7 +25004,7 @@
                 "example": {
                   "bundle": {
                     "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
-                    "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+                    "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
                     "manifest": {
                       "schema": "occam-dp-bundle/v1",
                       "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
@@ -24165,7 +25152,7 @@
               },
               "example": {
                 "manifest_json": "{\n  \"commit\": \"...\", ...\n}\n",
-                "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/"
+                "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/"
               }
             }
           }
@@ -24191,7 +25178,7 @@
                 "example": {
                   "bundle": {
                     "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
-                    "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+                    "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
                     "manifest": {
                       "schema": "occam-dp-bundle/v1",
                       "measurement": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
@@ -24353,7 +25340,7 @@
               },
               "example": {
                 "manifest_json": "{\n  \"commit\": \"...\", ...\n}\n",
-                "url": "https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
+                "url": "https://storage.example.net/decision-plane/3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c/",
                 "reason": "recorded under the wrong bucket"
               }
             }
@@ -24871,7 +25858,7 @@
       "put": {
         "operationId": "declarePolicyImageKind",
         "summary": "Declare what a policy's image is",
-        "description": "`occam-k8s register` calls it for a pool's image policy `image-<id>`, whatever its key mode: a pool in the customer key mode stores no secret with oCCAM, its join secret `<id>-k8s-join` included, so without it the enclave and attestation listings would derive the `role` `cvm` for its nodes. An enclave whose hostname is `occam-image-<id>-<instance>` is listed `k8s_node` when its tenant stores `<id>-k8s-join` OR its policy `image-<id>` is declared `k8s_node`. **Declared, not attested**: the tenant's tool says it, nothing is decided on it. Only a policy named `image-<12 hex>` takes one (400 otherwise). Written once: the same kind again is 200 `created: false`, another 409. A retired policy is 409 `OCCAM_ERR_017`. **Audited first**: `policy.image_kind_declared`, under the policy's tenant; without it 503 `OCCAM_ERR_016`.",
+        "description": "`occam-k8s register` calls it for a pool's image policy `image-<id>`, whatever its key mode: a pool in the customer key mode stores no secret with oCCAM, its join secret `<id>-k8s-join` included, so without it the enclave and attestation listings would derive the `role` `cvm_image` for its nodes. An enclave whose hostname is `occam-image-<id>-<instance>` is listed `k8s_node` when its tenant stores `<id>-k8s-join` OR its policy `image-<id>` is declared `k8s_node`. **Declared, not attested**: the tenant's tool says it, nothing is decided on it. Only a policy named `image-<12 hex>` takes one (400 otherwise). Written once: the same kind again is 200 `created: false`, another 409. A retired policy is 409 `OCCAM_ERR_017`. **Audited first**: `policy.image_kind_declared`, under the policy's tenant; without it 503 `OCCAM_ERR_016`.",
         "tags": [
           "Policies"
         ],

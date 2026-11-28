@@ -88,7 +88,7 @@ def test_a_stored_policy_missing_from_the_file_is_refused():
 
 
 def test_delete_policy_acknowledges_an_unsigned_set_only_when_asked():
-    # 2026-10-05: the service refuses (409) deleting a signing tenant's policy
+    # The service refuses (409) deleting a signing tenant's policy
     # unless the caller says it re-signs at once.
     from occam import OccamClient
 
@@ -176,7 +176,7 @@ class Plane:
                 "attestation_ttl_secs": body["attestation_ttl_secs"], "cert_ttl_secs": body["cert_ttl_secs"],
                 "gpu": Plane.gpu_of(body)}
 
-    # GPU-POLICY-UX (2026-10-22): the GPU part as the service reads a body,
+    # The GPU part as the service reads a body,
     # written from its rules and not from occam.policy_gpu: a part exists
     # under `gpu_required` or `gpu_constrained`
     # (`policy_rules::gpu_constraints_apply`), the models in their canonical
@@ -284,7 +284,7 @@ def cp(tmp_path):
 
             def _serve(self, method):
                 # Read the body before answering: a stub that does not is
-                # closed with a RST on Windows (test_client.py, 2026-09-24).
+                # closed with a RST on Windows.
                 n = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(n) if n else b""
                 try:
@@ -321,6 +321,7 @@ def cp(tmp_path):
         def run(*extra, script="resign_policies.py"):
             return subprocess.run(
                 [sys.executable, str(ROOT / "examples" / script), "--cp", url,
+                 "--client-id", "occam-acme",
                  "--client-secret-file", str(secret), "--key", str(pem),
                  "--policies", str(tmp_path / "policies.json"), *extra],
                 capture_output=True, text=True, timeout=60)

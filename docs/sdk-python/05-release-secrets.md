@@ -147,7 +147,7 @@ Verified on AMD SEV-SNP hardware in a whole-key cVM (`secret released`,
 then `secret written` to the path, on the serial console) and in a
 split-key one (your releaser, started without `--listen`, listened on the
 image's address and served the secret's share, which the agent
-recombined); in `occam-sdk` 0.7.0 and later. Not yet verified on Intel TDX.
+recombined). Not yet verified on Intel TDX.
 
 `client.release_secret(name, jwt)` is the **operator-token** route to the
 same handler (`POST /api/v1/secrets/{name}/release`). It returns
@@ -155,8 +155,7 @@ same handler (`POST /api/v1/secrets/{name}/release`). It returns
 test the rule, not to deliver secrets: whatever holds the bearer token then
 holds the response.
 
-**The release receipt** (the SDK's `verify_release_receipt` in occam-sdk
-0.8.0 and later). The answer
+**The release receipt** (the SDK's `verify_release_receipt`). The answer
 also carries `receipt`, the control plane's signed statement of this release
 (the enclave, the result it was released on, its measurement, a SHA-256
 commitment to the name, `share` or `whole`), signed by the key that signs
@@ -177,7 +176,8 @@ kid = json.loads(base64.urlsafe_b64decode(answer["receipt"].split(".")[0] + "=="
 key = verify_signer_evidence(fetch_signer_evidence(ISSUER, kid), trusted_measurements=TRUSTED,
                              expected_kid=kid)
 receipt = verify_release_receipt(answer["receipt"], json.dumps({"keys": [key.jwk]}).encode(), issuer=ISSUER)
-assert receipt.names("db-password") and receipt.kind == "whole"
+if not (receipt.names("db-password") and receipt.kind == "whole"):
+    raise RuntimeError("the receipt is not the one of this release")
 ```
 
 It does not attest the half of a split secret your releaser hands over:
@@ -208,24 +208,15 @@ client.put_secret("db-password", shares.held_b64, policy_id="<uuid>", is_share=T
 # write shares.kept_b64 to your releaser's store; never log it (repr() hides it)
 ```
 
-The same with the repository tool:
+Delete `held.b64` once it is stored with oCCAM: the two files together are
+the whole secret.
 
-```bash
-# your machine
-python tools/split-secret.py split --in secret.bin --held-out held.b64 --kept-out kept.b64
-```
-
-Both files are created readable by you only (0600), and the tool refuses to
-overwrite an existing one. Delete `held.b64` once it is stored with oCCAM:
-the two files together are the whole secret.
-
-`occam.secret_split` and `tools/split-secret.py` are two Python
-implementations of the scheme of `occam_shared::secret_split`. The tests
-make each recombine the other's shares. `examples/release_split_secret.py
+`occam.secret_split` implements the scheme of the service's own split,
+independently; the tests recombine shares across the two.
+`examples/release_split_secret.py
 store --cp … --name … --policy-id … --in secret.bin --kept-out kept.b64`
 does the split and the upload in one step and writes your share `0600`; pass
-your own client with `--client-id` and `--client-secret-file` (without them
-it authenticates as `occam-automation` with `OCCAM_CLIENT_SECRET`).
+your own client with `--client-id` and `--client-secret-file`.
 
 Each share alone is uniformly random: whoever holds one learns the length
 and nothing else. **Two mistakes void it:** splitting two secrets against
@@ -264,13 +255,14 @@ answer = {"wrapped": secret_wrap.wrap(unb64u(named), kept_share_bytes)}
 ```
 
 The reference releaser, `occam-share-releaser` (installed with the SDK;
-`tools/share-releaser.py` in a checkout runs the same code):
+`python -m occam.share_releaser` runs the same code):
 
 ```bash
-# your releaser host
+# your releaser host; https://<storage-host>/release-log/ stands for the address
+# the discovery document's release_log key gives
 occam-share-releaser \
     --signer-evidence "https://<domain>/api/.well-known/signer-evidence" \
-    --release-key release-key.pub.pem --release-log https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/ \
+    --release-key release-key.pub.pem --release-log https://<storage-host>/release-log/ \
     --policy-signer "$SIGNER" --min-set-epoch <the set_epoch you last signed> \
     --audience "$AUDIENCE" --tenant "$TENANT" \
     --measurement <96 hex: your build> \
@@ -287,13 +279,13 @@ occam-share-releaser \
 | `--measurement HEX` | no (recommended) | the enclave builds that get the share, whole (96 hex; repeatable). Without it the releaser warns `no --measurement given: any enclave whose attestation passed, in this tenant, gets the share` |
 | `--share NAME=FILE` | yes | a share to serve, base64url in `FILE` (repeatable) |
 | `--listen ADDR:PORT` | no | default `127.0.0.1:8099` |
-| `--ca-cert FILE` | no | 0.7.3: the control plane's CA certificate (PEM), when a private CA issued its TLS certificate: the evidence is fetched verifying the certificate against it; refused with `--insecure-jwks` |
+| `--ca-cert FILE` | no | the control plane's CA certificate (PEM), when a private CA issued its TLS certificate: the evidence is fetched verifying the certificate against it; refused with `--insecure-jwks` |
 | `--insecure-jwks` | no | skip TLS verification when fetching the evidence: labs only |
-| `--release-key FILE` with `--release-log DIR\|URL` (or `--release-statements PATH`) | recommended | 1.0.0 (statements), 1.1.0 (the log and its https address): in place of a pinned `--decision-plane-measurement`, accept every decision-plane measurement a release statement signed by that key names, with `--release-log` only once the statement is in the public release log under a signed head, so a deployment of oCCAM needs no re-pin; `--min-statement-age DAYS` with `--release-log-state FILE` waits that long. The key in service: key id `0GfOzvpPnWnPSIsGajqnbYzo-CK9ya7uY2Ja-qu33hY`, compared with one you obtained outside the control plane; the log: `https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/`. Written and tested, never run by a customer's releaser yet ([API reference](06-api-reference.md#the-occam-share-releaser-command)) |
+| `--release-key FILE` with `--release-log DIR\|URL` (or `--release-statements PATH`) | recommended | in place of a pinned `--decision-plane-measurement`, accept every decision-plane measurement a release statement signed by that key names, with `--release-log` only once the statement is in the public release log under a signed head, so a deployment of oCCAM needs no re-pin; `--min-statement-age DAYS` with `--release-log-state FILE` waits that long. The key in service: key id `0GfOzvpPnWnPSIsGajqnbYzo-CK9ya7uY2Ja-qu33hY`, compared with one you obtained outside the control plane; the log: `https://<storage-host>/release-log/`. Written and tested, never run by a customer's releaser yet ([API reference](06-api-reference.md#the-occam-share-releaser-command)) |
 | `--customer-keys` | no | 1.1.0: the files are the whole keys of a `customer` image, of which oCCAM holds nothing; requires `--tenant`, `--measurement` and `--policy-signer`, this releaser being the only gate ([Build a cVM image](10-build-a-confidential-vm-image.md)) |
 | `--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]` | recommended | 1.1.0: hold the decision plane's own SEV-SNP evidence, every measurement pinned or named by a statement, to your floor: its committed and launch levels and the level of the VCEK that signed (`occam.signer_evidence.snp_tcb_problem`, the rule of `require_snp_tcb`); refused at start when malformed; without it the releaser warns at start. The certificates' validity windows are checked in every case |
 | `--release-log-min-index N`, `--max-statement-age DAYS` | no | 1.1.0, with `--release-log`: accept no log entry below index N (needs `--release-log-state`, which keeps it so that it only moves forward), none whose first head is older than DAYS (1 to 3650). A statement the operator signs with `retires` withdraws a decision plane for good, in the log and in `--release-statements` alike; an SDK before 1.1.0 refuses a log holding one |
-| `--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]` | no | 0.8.0: answer the share only on a SEV-SNP result whose `cpu_claims.snp_tcb.committed`, and (1.1.0) `signing` when the result names it, meet your floor (check that your wheel carries `signing`: [Install](02-install-and-authenticate.md)), component by component, the FMC when both name one (`occam.verify.require_snp_tcb`); refused at start when malformed; a result without `snp_tcb` or of no type refused; a TDX result not held to it. Your floor for a split secret; a whole secret is held to the operator's floor only. Its limit: [Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md) |
+| `--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]` | no | answer the share only on a SEV-SNP result whose `cpu_claims.snp_tcb.committed`, and (1.1.0) `signing` when the result names it, meet your floor (check that your wheel carries `signing`: [Install](02-install-and-authenticate.md)), component by component, the FMC when both name one (`occam.verify.require_snp_tcb`); refused at start when malformed; a result without `snp_tcb` or of no type refused; a TDX result not held to it. Your floor for a split secret; a whole secret is held to the operator's floor only. Its limit: [Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md) |
 
 For an image built with `occam-image`, `occam-image releaser OUT
 --decision-plane-measurement HEX` builds this command line from the image's
@@ -329,7 +321,7 @@ The releaser:
   alone makes it fetch that guest's evidence, never the log;
 - answers **only** `{"wrapped": …}`, ECIES with `occam.secret_wrap` to the
   result's `enclave_encryption_key`, and only when `recipient_pubkey_b64`
-  equals it; a result naming no key is refused. Since 1.0.0: when the
+  equals it; a result naming no key is refused. When the
   result also names
   `enclave_encryption_key_xwing`, the share goes to that key with
   `secret_wrap` v2 (HPKE, X-Wing, hybrid post-quantum), never v1, and only
@@ -343,7 +335,7 @@ An agent too old to ask for a nonce is refused by this releaser, and this
 agent cannot claim through a releaser too old to serve `GET /nonce`
 (`the share releaser refused a nonce (HTTP …)`).
 
-#### A share that requires the GPUs (occam-sdk 0.8.0)
+#### A share that requires the GPUs
 
 oCCAM's share can require GPU evidence: `put_secret(...,
 require_gpu_evidence=True)`, or `examples/release_split_secret.py store
@@ -393,7 +385,8 @@ client.update_policy(policy_id, ts.create_policy_body(policy),
 state = client.get_policy_signature()
 epoch = state["set_epoch"] + 1
 client.submit_policy_signature(epoch, ts.sign_policy_set(key, state["tenant_id"], epoch, policies))
-assert client.get_policy_signature()["signature_matches_current_set"]
+if not client.get_policy_signature()["signature_matches_current_set"]:
+    raise RuntimeError("the signature does not cover the policy set the service holds")
 # the digest of "prod" changed: give your Relying Parties the new one
 print(ts.policy_digests(policies), epoch)
 ```
@@ -413,11 +406,11 @@ which is the point of pinning it: update `DIGESTS` and `MIN_EPOCH` there too
 `--min-set-epoch`.
 
 From then on, a `put_secret` naming that policy without `is_share=True` is
-refused with `400`, `OCCAM_ERR_014`: `This policy requires a split secret.
-Split it on your own machine with tools/split-secret.py, store the share
-oCCAM keeps with is_share=true, and serve the other from your own releaser. A
-secret stored whole here can be released by this service alone, which is what
-the split exists to prevent.` The check runs before any KMS call and fails
+refused with `400`, `OCCAM_ERR_014`: the message says the policy requires
+a split secret, to split it on your own machine (`occam.secret_split`), store
+the share oCCAM keeps with `is_share=true` and serve the other from your own
+releaser, since a secret stored whole can be released by the service alone,
+which is what the split exists to prevent. The check runs before any KMS call and fails
 closed (a database error answers `503`, `OCCAM_ERR_012`). A policy created without the field
 stores `true` (`occam_shared::default_require_split_secret`); an update
 without it keeps the stored value. The check **cannot verify** the

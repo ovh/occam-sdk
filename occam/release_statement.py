@@ -10,10 +10,9 @@ decision-plane measurement a valid statement names.
 
 This module is the one implementation of the format in the SDK: the canonical
 payload, the signature, the verification against pinned keys and its
-refusals, in a fixed order. ``tools/sign-release-statement.py`` signs with it;
-``occam.share_releaser`` and ``occam-image releaser`` verify with it. Its
-vectors, ``control-plane/shared/tests/fixtures/release_statement.json``, are
-written outside it by ``tools/testdata/release-statement-vectors.py``.
+refusals, in a fixed order. The release key's holder signs with it (an
+operator tool); ``occam.share_releaser`` and ``occam-image releaser`` verify
+with it. Its test vectors are written outside it.
 
 THE FORMAT
 
@@ -152,13 +151,11 @@ __all__ = [
     "canonical_json",
     "envelope_text",
     "key_id",
-    "load_private_key",
     "load_public_key",
     "pae",
     "payload_of",
     "read_statements",
     "retired_measurements",
-    "sign",
     "statement_of",
     "verify",
 ]
@@ -395,7 +392,11 @@ def load_public_key(pem: bytes | str) -> ec.EllipticCurvePublicKey:
 
 
 def load_private_key(pem: bytes, password: bytes | None) -> ec.EllipticCurvePrivateKey:
-    """The release key, from its (encrypted) PKCS#8 PEM; P-256 only."""
+    """The release key, from its (encrypted) PKCS#8 PEM; P-256 only.
+
+    An OPERATOR tool: only the holder of the release key signs statements;
+    a customer verifies them (:func:`verify`, :func:`read_statements`). Not
+    part of the customer's supported surface (absent from ``__all__``)."""
     try:
         key = serialization.load_pem_private_key(pem, password=password)
     except (ValueError, TypeError) as e:
@@ -422,7 +423,10 @@ def _unb64(text: Any, what: str) -> bytes:
 
 
 def sign(release: Release, private_key: ec.EllipticCurvePrivateKey) -> dict[str, Any]:
-    """The DSSE envelope of ``release`` signed by ``private_key`` (RFC 6979)."""
+    """The DSSE envelope of ``release`` signed by ``private_key`` (RFC 6979).
+
+    An OPERATOR tool, as :func:`load_private_key`: not part of the customer's
+    supported surface (absent from ``__all__``)."""
     _p256(private_key, "the release key")
     payload = payload_of(release)
     der = private_key.sign(pae(PAYLOAD_TYPE, payload), ec.ECDSA(hashes.SHA256(), deterministic_signing=True))

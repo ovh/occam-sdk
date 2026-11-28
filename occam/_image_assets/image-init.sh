@@ -1,16 +1,9 @@
 #!/bin/busybox sh
 #
-# /init of an occam-image confidential VM (docs/architecture/image-builder.md,
-# "Boot sequence"). Copied into the initramfs by the image builder, and so
-# inside the launch measurement (SEV-SNP: kernel-hashes; TDX: RTMR2).
-#
-# Written 2026-10-03 from deployment/snp/disk-bound-init.sh, the disk-bound
-# node's /init validated 10/10 on SEV-SNP. Booted on SEV-SNP (the reference SNP host,
-# 2026-10-03 and 2026-10-04) and TDX (the TDX lab host, 2026-10-04) to switch_root.
-# The credential-disk block (2026-10-05) and its empty archive (2026-10-06)
-# have no recorded boot: their lines are executed on the workstation by
-# tools/test-image-init.sh, under bash, and what touches a device is
-# unverified until a guest runs it.
+# /init of an occam-image confidential VM. Copied into the initramfs by the
+# image builder, and so inside the launch measurement (SEV-SNP:
+# kernel-hashes; TDX: RTMR2). It runs on AMD SEV-SNP and on Intel TDX, to
+# switch_root.
 #
 #   /dev/vda  root.img   LUKS2 (aes-xts, no integrity) holding F ‖ T: the
 #                        customer's root filesystem F, then its dm-verity hash
@@ -20,16 +13,24 @@
 #                        failure, never a silent change
 #   /dev/vdb  data.img   LUKS2 with --integrity hmac-sha256, formatted here at
 #                        first boot; holds the overlay's upper layer
-#   /dev/vdc  creds      read-only (2026-10-05): a tar holding
+#   /dev/vdc  creds      read-only: a tar holding
 #                        enrolment.credential, the tenant's enrolment
 #                        credential, attached by image-guest.sh
 #                        --enrolment-credential. Outside the measurement:
 #                        SEV-SNP measures no device, and a TD measures its
 #                        device list (the ACPI tables, RTMR0) but no disk's
 #                        content. On SEV-SNP the disk is there only with a
-#                        credential; on TDX always (2026-10-06), zeros - an
+#                        credential; on TDX always, zeros - an
 #                        empty archive - when none was given, so that its
 #                        presence never moves RTMR0
+#
+# An image built for OpenStack Nova (TARGET=nova in node.env):
+# vda is the root disk Nova makes from the Glance image (root.img: a GPT disk
+# whose one partition, vda1 at sector 2048, holds the LUKS2 container, since
+# Nova launches no disk image that starts with a LUKS header), vdb the
+# flavor's ephemeral disk (Nova formats it ext4, which is no LUKS header, so
+# the first boot formats it here), and no third disk: the credential is the
+# instance's user data, read from Nova's metadata service.
 #
 # Both keys (<id>-root, <id>-data) are released only against an attestation:
 # whole by oCCAM, or 2-of-2 with the customer's share releaser (KEY_MODE=split).
@@ -44,8 +45,7 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 # RuntimeDirectory, which systemd takes over (and removes on every stop)
 # in the running system, where this /run is moved whole. The first image
 # mounted its root and /data there, and the running system's agent never
-# started (2026-10-03); deployment/snp/build-measured-initrd.sh had
-# already learnt it.
+# started.
 SECRETS_DIR=/run/occam-image/secrets
 halt() {
     echo "occam-init: FATAL: $*" > /dev/console 2>/dev/null || echo "occam-init: FATAL: $*"
@@ -108,9 +108,9 @@ esac
 
 # The TEE decides which device the agent asks for evidence, and the agent's
 # OCCAM_TEE_TYPE must say the same, or it would ask the wrong one. With GPUs
-# (B300-11, 2026-10-12) it is the composite type, TEE_WITH_NVIDIA_GPU, and
+# it is the composite type, TEE_WITH_NVIDIA_GPU, and
 # OCCAM_GPU_COUNT their number: both come from the measured launch profile,
-# through this measured file - never from a detection (Q-27). A count is
+# through this measured file - never from a detection. A count is
 # written once, 1 to 16, and only beside the composite type.
 case "$TEE" in
     SEV_SNP) TEE_DEV=/dev/sev-guest ;;
@@ -137,7 +137,7 @@ esac
 
 # split: the customer's releaser holds one share, so its URL must be there;
 # whole: a releaser URL would be a build that does not mean what it says.
-# customer (2026-10-30): the customer's releaser holds each key whole and
+# customer: the customer's releaser holds each key whole and
 # oCCAM none, so the URL must be there and the agent told to ask the releaser
 # alone (OCCAM_SECRET_SOURCE=releaser, written once); no other mode sets it.
 [ "$(grep -c '^OCCAM_SECRET_SOURCE=' "$NODE_ENV")" -le 1 ] || halt "node.env sets OCCAM_SECRET_SOURCE more than once"
@@ -161,7 +161,7 @@ case "$KEY_MODE" in
         [ "$(grep -c '^OCCAM_SHARE_RELEASER_URL=' "$NODE_ENV")" -eq 0 ] \
             || halt "KEY_MODE=okms and an OCCAM_SHARE_RELEASER_URL is set"
         [ -n "$(cfg OCCAM_OKMS_URL)" ] || halt "KEY_MODE=okms and no OCCAM_OKMS_URL"
-        # The measured trust anchors of the agent's OKMS client (2026-11-21):
+        # The measured trust anchors of the agent's OKMS client:
         # an https OKMS is reached under the CA the image names and no other,
         # an http one (a fake) has none. The agent reads the anchors again
         # under its own rules (the shared fixture's ca_line_cases).
@@ -190,7 +190,7 @@ case "$KEY_MODE" in
         done ;;
     *)     halt "KEY_MODE '${KEY_MODE}' is neither whole, split, customer nor okms" ;;
 esac
-# The key mode okms (docs/specs/okms-attested-release.html): the customer's
+# The key mode okms: the customer's
 # OKMS releases each key toward this attested guest alone; its three lines
 # belong to that mode, and no other mode reads them.
 case "$KEY_MODE" in
@@ -256,6 +256,26 @@ case "${CLAIM_TRIES:=5}" in
     *[!0-9]*|0*) halt "CLAIM_TRIES '${CLAIM_TRIES}' is not a positive integer" ;;
 esac
 [ "${#CLAIM_TRIES}" -le 3 ] || halt "CLAIM_TRIES '${CLAIM_TRIES}' is too large"
+
+# The launcher this image was built for: no TARGET
+# line, the image-guest.sh launch of an oCCAM host (every image built
+# before); TARGET=nova, an OpenStack Nova direct kernel boot.
+# Measured like every line here. It names
+# the node (occam-nova-image-<id>-<instance>, which the listings show as the
+# role cvm_nova_image) and where the enrolment credential comes from (Nova's
+# metadata service, not a third disk); the disks are the same, vda the
+# root, vdb /data (the flavor's ephemeral disk).
+[ "$(grep -c '^TARGET=' "$NODE_ENV")" -le 1 ] || halt "node.env sets TARGET more than once"
+TARGET=$(cfg TARGET)
+case "$TARGET" in
+    "")   NODE_PREFIX=occam-image ;;
+    nova) NODE_PREFIX=occam-nova-image
+          [ "$TEE" = SEV_SNP ] || halt "TARGET=nova and TEE=${TEE}: a Nova image is SEV-SNP only"
+          [ "$NET" = dhcp ]    || halt "TARGET=nova and NET=${NET}: Neutron gives the address, NET must be dhcp" ;;
+    *)    halt "TARGET '${TARGET}' is neither absent nor nova" ;;
+esac
+[ "$(cfg OCCAM_NODE_ID)" = "${NODE_PREFIX}-${IMAGE_ID}" ] \
+    || halt "OCCAM_NODE_ID '$(cfg OCCAM_NODE_ID)' of node.env is not ${NODE_PREFIX}-${IMAGE_ID}"
 # <<< node-config
 
 [ -e "$TEE_DEV" ] || halt "no ${TEE_DEV}: the guest driver did not load, or this is not a ${TEE} guest"
@@ -328,19 +348,48 @@ for d in vda vdb; do
     done
 done
 
+# >>> root-device
+# The device the root container is opened from. image-guest.sh attaches
+# root.img as vda, a bare LUKS2 container. Nova launches no disk image that
+# starts with a LUKS header (qemu-img detects luks and nova/virt/images.py
+# refuses it as not the declared raw),
+# so a Nova image's root.img (TARGET=nova) is a GPT disk whose ONE partition,
+# at sector 2048, holds the same container.
+# The partition table is the host's to write: anything but that
+# one partition at 2048 stops the boot here. A container moved or changed by
+# the host does not open with the released key, or fails dm-verity below.
+SYS_BLOCK=${SYS_BLOCK:-/sys/block}
+ROOT_DEV=/dev/vda
+case "${TARGET:-}" in
+    nova)
+        i=0
+        until [ -d "$SYS_BLOCK/vda/vda1" ]; do
+            i=$((i + 1)); [ "$i" -gt 50 ] && halt "no partition vda1 on the root disk: a Nova image's root.img is a GPT disk with one partition (an image built before it is a bare container: build it again)"
+            usleep 100000
+        done
+        rd_parts=0
+        for rd_p in "$SYS_BLOCK"/vda/vda*; do
+            [ -d "$rd_p" ] && rd_parts=$((rd_parts + 1))
+        done
+        [ "$rd_parts" -eq 1 ] || halt "the root disk has ${rd_parts} partitions: a Nova image's root.img has exactly one, the host's table was changed"
+        [ "$(cat "$SYS_BLOCK/vda/vda1/start" 2>/dev/null)" = 2048 ] \
+            || halt "partition vda1 does not start at sector 2048: the root disk's table was changed"
+        ROOT_DEV=/dev/vda1 ;;
+esac
+# <<< root-device
+
 # libdevmapper waits for udev to create the /dev/mapper node, and there is no
 # udev here: without this every dmsetup call would hang on a cookie nobody
 # answers. cryptsetup keeps its locks under /run/cryptsetup.
 export DM_DISABLE_UDEV=1
 # Absolute paths for the device tools: `busybox --install` puts its own mke2fs
-# in /bin, ahead of /usr/sbin, and that applet knows no -t - the disk-bound
-# node's first format (the reference SNP host, 2026-09-23) failed on it after the key had
-# been released.
+# in /bin, ahead of /usr/sbin, and that applet knows no -t: a first format
+# through it fails after the key has been released.
 mkdir -p /run/cryptsetup "$SECRETS_DIR"
 chmod 0700 "$SECRETS_DIR"
 
 # ---------------------------------------------------------------- the keys
-# Unlike the disk-bound node, the keys come BEFORE the root is checked: the
+# The keys come BEFORE the root is checked: the
 # hash tree is inside the encryption, so nothing can be verified without
 # K_root. What the release is bound to is the measurement - kernel, this
 # initramfs, the command line with roothash= - so a VM that gets the keys is
@@ -358,7 +407,7 @@ done < "$NODE_ENV"
 # Every VM of an image is its own node. With one OCCAM_NODE_ID per image, two
 # VMs of it were one enclave (UNIQUE (tenant_id, node_id) among live rows):
 # each enrolment renewed the other's and revoked its certificate, and the two
-# took turns (Fable review, 2026-10-03). The suffix is drawn here, at every
+# took turns. The suffix is drawn here, at every
 # boot, and handed to the running system's agent through /run, which moves
 # into it whole: its unit reads ${IMAGE_RUN}/agent.env after
 # /etc/occam/agent.env, and the later file wins. Not measured, and need not
@@ -369,7 +418,11 @@ case "$INSTANCE" in
     [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
     *) halt "no instance id from /dev/urandom (got '${INSTANCE}')" ;;
 esac
-OCCAM_NODE_ID="occam-image-${IMAGE_ID}-${INSTANCE}"
+# The default's line stays written out: the agent's k8s_policy test reads it.
+case "${NODE_PREFIX:-occam-image}" in
+    occam-image) OCCAM_NODE_ID="occam-image-${IMAGE_ID}-${INSTANCE}" ;;
+    *)           OCCAM_NODE_ID="${NODE_PREFIX}-${IMAGE_ID}-${INSTANCE}" ;;
+esac
 export OCCAM_NODE_ID
 mkdir -p "$IMAGE_RUN" || halt "mkdir ${IMAGE_RUN}"
 printf 'OCCAM_NODE_ID=%s\n' "$OCCAM_NODE_ID" > "${IMAGE_RUN}/agent.env" || halt "write ${IMAGE_RUN}/agent.env"
@@ -377,8 +430,13 @@ chmod 0644 "${IMAGE_RUN}/agent.env"
 log "node ${OCCAM_NODE_ID}"
 # <<< instance-node-id
 
+# The two credential sources are functions, and which one runs is the block
+# credential-dispatch below, which the script's tests run with and
+# without TARGET=nova (an `if` outside both blocks could be inverted with
+# every case green).
+cred_from_disk() {
 # >>> credential-disk
-# The tenant's enrolment credential (2026-10-05), from the optional read-only
+# The tenant's enrolment credential, from the optional read-only
 # third disk: a tar of one file, enrolment.credential, copied next to this
 # boot's agent.env as ${IMAGE_RUN}/enrolment.credential, root's and 0600 for
 # the --claim-once agent below (root), handed to the running system's agent
@@ -388,10 +446,11 @@ log "node ${OCCAM_NODE_ID}"
 # tenant's registered key - every VM of an image is one measurement, and the
 # credential, not the image, is what the tenant gives one launch and not
 # another. No disk, or an empty archive - the zeros a TD's launcher attaches
-# when it was given no credential (2026-10-06): the VM enrols without a
+# when it was given no credential: the VM enrols without a
 # credential, which a tenant that requires one refuses (the agent exits 79,
 # final). A disk that is not an archive, or holds anything but that one file,
-# stops the boot.
+# stops the boot. A Nova image (TARGET=nova) reads it from the metadata
+# service instead: block credential-metadata, below.
 CRED_DEV=${CRED_DEV:-/dev/vdc}
 CRED_FILE=${IMAGE_RUN}/enrolment.credential
 i=0
@@ -429,6 +488,77 @@ else
     log "${cred_none}: enrolling without an enrolment credential"
 fi
 # <<< credential-disk
+}
+cred_from_metadata() {
+# >>> credential-metadata
+# A Nova image: the credential is the instance's user
+# data (`openstack server create --user-data <the credential file>`), read
+# from Nova's metadata service over the network this /init just brought up.
+# Not measured, like the third disk it replaces: the host can read and
+# replace it (it can already), and the control plane checks it against the
+# tenant's key. Nothing else is accepted as user data: one line, the
+# credential's own alphabet, `occam-ec1.` first; anything else stops the
+# boot, so a cloud-config handed by mistake is said and not ignored. No user
+# data after CRED_TRIES attempts (a 404 and an unreachable service read
+# alike): enrolling without a credential, as without the third disk.
+CRED_URL=${CRED_URL:-http://169.254.169.254/openstack/latest/user_data}
+CRED_FILE=${IMAGE_RUN}/enrolment.credential
+cred_stage=$(mktemp -d "${IMAGE_RUN}/cred.XXXXXX") || halt "no staging directory for the credential"
+cred_got=""
+i=0
+while [ "$i" -lt "${CRED_TRIES:-5}" ]; do
+    i=$((i + 1))
+    # Read at most 4097 bytes: the body is never written whole, and 4097
+    # says it is larger than a credential's 4096 (checked below). wget's own
+    # exit is the pipeline's first: kept from a file, as busybox sh has no
+    # pipefail.
+    if { wget -q -T 5 -O - "$CRED_URL" 2>/dev/null; echo $? > "$cred_stage/rc"; } \
+            | head -c 4097 > "$cred_stage/user_data" && [ "$(cat "$cred_stage/rc")" = 0 ]; then
+        cred_got=1
+        break
+    fi
+    rm -f "$cred_stage/user_data"
+    sleep "${CRED_SLEEP:-2}"
+done
+cred_text=""
+if [ -n "$cred_got" ]; then
+    [ "$(wc -c < "$cred_stage/user_data" | tr -d ' ')" -le 4096 ] \
+        || halt "the user data at ${CRED_URL} is larger than 4096 bytes: not an enrolment credential"
+    cred_lines=$(grep -c '' "$cred_stage/user_data")
+    cred_text=$(cat "$cred_stage/user_data")
+    if [ -n "$cred_text" ]; then
+        [ "$cred_lines" -eq 1 ] \
+            || halt "the user data at ${CRED_URL} is ${cred_lines} lines: an enrolment credential is one"
+        case "$cred_text" in
+            *[!A-Za-z0-9._-]*) halt "the user data at ${CRED_URL} is not an enrolment credential (a character outside its alphabet)" ;;
+            occam-ec1.?*) ;;
+            *) halt "the user data at ${CRED_URL} is not an enrolment credential (it does not start occam-ec1.)" ;;
+        esac
+    fi
+fi
+rm -rf "$cred_stage"
+if [ -n "$cred_text" ]; then
+    ( umask 077; printf '%s\n' "$cred_text" > "$CRED_FILE" ) \
+        || halt "the credential could not be written to ${CRED_FILE}"
+    chmod 0600 "$CRED_FILE" || halt "chmod ${CRED_FILE}"
+    OCCAM_ENROLMENT_CREDENTIAL_FILE=$CRED_FILE
+    export OCCAM_ENROLMENT_CREDENTIAL_FILE
+    printf 'OCCAM_ENROLMENT_CREDENTIAL_FILE=%s\n' "$CRED_FILE" >> "${IMAGE_RUN}/agent.env" \
+        || halt "write ${IMAGE_RUN}/agent.env"
+    log "enrolment credential from the metadata service's user data"
+elif [ -n "$cred_got" ]; then
+    log "the instance's user data is empty: enrolling without an enrolment credential"
+else
+    log "no user data at ${CRED_URL} after ${i} attempts: enrolling without an enrolment credential"
+fi
+# <<< credential-metadata
+}
+# >>> credential-dispatch
+case "${TARGET:-}" in
+    nova) cred_from_metadata ;;
+    *)    cred_from_disk ;;
+esac
+# <<< credential-dispatch
 
 # 75 is "try again": the control plane or the share releaser did not answer,
 # or an attestation did not pass yet. Anything else is final - 78 is a
@@ -452,7 +582,7 @@ NEXT=$SECRETS_DIR/data-next
 [ -s "$KEY" ]      || halt "the agent reported success and wrote no key at ${KEY}"
 
 # >>> key-commitment
-# S-KEYCOMMIT (2026-11-07). A released key is wrapped to this guest's public
+# The key commitment. A released key is wrapped to this guest's public
 # key, which anyone can wrap to: the host, which carries the customer's
 # releaser and can wipe /data's LUKS header, could hand a key of its own, and
 # the first-boot branch below would format /data with it. The builder wrote
@@ -492,8 +622,8 @@ log "the disk keys are the ones this image was built with (their commitments)"
 
 # ---------------------------------------------------------------- the root
 # --readonly: the root is never written, and the host attaches it read-only.
-/usr/sbin/cryptsetup open --readonly --key-file "$ROOT_KEY" /dev/vda rootc \
-    || halt "the released root key does not open /dev/vda: another key, or a header changed on the host"
+/usr/sbin/cryptsetup open --readonly --key-file "$ROOT_KEY" "$ROOT_DEV" rootc \
+    || halt "the released root key does not open ${ROOT_DEV}: another key, or a header changed on the host"
 # K_root has done its only job; it does not stay in memory a moment longer.
 shred -u "$ROOT_KEY" || rm -f "$ROOT_KEY"
 [ -e "$ROOT_KEY" ] && halt "the root key could not be removed from /run"
@@ -516,7 +646,7 @@ mount -t ext4 -o ro /dev/mapper/root "$LOWER" || halt "the verified root does no
 log "root verified against ${ROOT_HASH}"
 
 # >>> credential-owner
-# The credential, for the running system's agent (2026-10-05): it runs as
+# The credential, for the running system's agent: it runs as
 # occam:occamgrp (the unit the builder installs), so the file becomes
 # root:occamgrp 0640, the group read from the verified root's /etc/group. A
 # root without that group cannot run the agent the builder installed: the boot

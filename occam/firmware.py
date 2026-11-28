@@ -12,7 +12,7 @@ verifies by hashing: :func:`fetch_firmware` refuses bytes whose SHA-256 is not
 the address it asked for, and :func:`cached_firmware` hashes a cached file
 again on every use. That is integrity, not provenance - that the bytes are the
 ones the ``build_recipe`` produces is established by rebuilding them and
-comparing (``product-documentation/attestation-service/how-to/obtain-and-verify-firmware.md``).
+comparing (the guide's page *Obtain and verify the firmware*).
 
 The ``occam-firmware`` command::
 
@@ -21,12 +21,19 @@ The ``occam-firmware`` command::
     occam-firmware verify  OVMF.fd (--sha256 <hex> | --cp https://<domain> <name|sha256>)
     occam-firmware publish --cp https://<domain> --file OVMF.fd --tee-type SEV_SNP \\
         --name amdsev-release-6abc1c0658 --version '…' --build-recipe '…' \\
-        [--profiles a,b | --profiles-from deployment/profiles] \\
-        (--env-file deployment/.env | --client-secret-file F [--client-id C]
+        [--profiles a,b | --profiles-from PROFILES_DIR] \\
+        (--env-file DEPLOYMENT_ENV | --client-secret-file F [--client-id C]
          | --username U --password-file F --client-id C)
+    occam-firmware usage     --cp https://<domain> <sha256> (the same credentials) [--json]
+    occam-firmware unpublish --cp https://<domain> <sha256> --yes \\
+        [--acknowledge-not-recorded] (the same credentials)
 
-``publish`` is the operator's: ``PUT /api/v1/firmware/{sha256}``, for an
-administrator (``occam-admin``). ``--env-file`` reads
+``publish`` and ``unpublish`` are the operator's: ``PUT`` and ``DELETE
+/api/v1/firmware/{sha256}``, for an administrator (``occam-admin``).
+``unpublish`` withdraws a superseded firmware nothing uses: the service
+refuses it (409, naming why) while a launch profile names it, while it is the
+newest of its TEE, or while a whitelist row of any tenant was computed with
+it; ``usage`` says which. ``unpublish`` does nothing without ``--yes``. ``--env-file`` reads
 ``OCCAM_OPERATOR_CLI_SECRET`` from the deployment's ``.env``, parsed and never
 sourced, and asks a ``client_credentials`` token of the operator's confidential
 client ``occam-operator-cli`` (the public ``occam-dashboard`` client does
@@ -54,16 +61,22 @@ import urllib.request
 from collections.abc import Iterable, Sequence
 from typing import Any
 
+from . import _cli, _https
 from .errors import ApiError, NotFound, OccamError
 
 __all__ = [
     "ENTRY_FIELDS",
     "FIRMWARE_PATH",
     "MAX_SIZE",
+    "STATUSES",
     "TEE_TYPES",
+    "USAGE_FIELDS",
     "FirmwareError",
     "cached_firmware",
     "check_publication",
+    "check_unpublication",
+    "check_usage",
+    "checked_sha256",
     "default_cache_dir",
     "fetch_firmware",
     "fetch_to_file",
@@ -148,10 +161,11 @@ def _get(url: str, *, limit: int, timeout: float, context: ssl.SSLContext | None
     """A public GET - no ``Authorization`` header - of at most ``limit`` bytes."""
     req = urllib.request.Request(url, headers={"Accept": "*/*"})  # noqa: S310
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=context) as resp:  # noqa: S310
+        # The scheme was checked by _base (allow_http included).
+        with _https.open_request(req, timeout=timeout, context=context, allow_http=True) as resp:
             body = resp.read(limit + 1)
     except urllib.error.HTTPError as exc:
-        raw = exc.read()
+        raw = exc.read(_https.MAX_PUBLIC_BYTES)
         try:
             detail = json.loads(raw)
         except ValueError:
@@ -313,7 +327,7 @@ def profiles_using(sha256: str, profiles_dir: str | os.PathLike[str]) -> list[st
     """The names of the launch profiles in ``profiles_dir`` whose ``ovmf.sha256`` is ``sha256``.
 
     What a publication's ``profiles`` should say, derived from the profiles
-    themselves (``deployment/profiles/*.json``) rather than typed.
+    themselves (the launch profiles' JSON files) rather than typed.
     """
     want = sha256.strip().lower()
     names = []
@@ -373,6 +387,42 @@ def check_publication(resp: Any, sha256: str) -> dict[str, Any]:
     ):
         raise ApiError(0, f"the publication's answer does not name firmware {sha256}: {resp!r}"[:600],
                        method="PUT", path=f"/api/v1/firmware/{sha256}")
+    return resp
+
+
+def checked_sha256(text: str) -> str:
+    """A firmware's address, lowercase: 64 hexadecimal characters, else ``ValueError``."""
+    if not is_sha256(text):
+        raise ValueError(f"{text!r}: a firmware is addressed by its SHA-256, 64 hexadecimal characters")
+    return text.lower()
+
+
+#: The keys of ``GET /api/v1/firmware/{sha256}/usage``'s answer.
+USAGE_FIELDS = (
+    "firmware", "status", "newest_for_tee", "measurements", "enclaves", "not_recorded_measurements",
+    "not_recorded_enclaves", "not_recorded_unattributed", "unpublish",
+)
+#: Where a published firmware stands.
+STATUSES = ("in_service", "superseded_in_use", "superseded_unused")
+
+
+def check_usage(resp: Any, sha256: str) -> dict[str, Any]:
+    """The service's usage answer, held to the firmware asked about."""
+    path = f"/api/v1/firmware/{sha256}/usage"
+    if not isinstance(resp, dict) or any(k not in resp for k in USAGE_FIELDS):
+        raise ApiError(0, f"the usage answer is not the service's shape: {resp!r}"[:600], method="GET", path=path)
+    firmware = resp["firmware"]
+    if not isinstance(firmware, dict) or firmware.get("sha256") != sha256 or resp["status"] not in STATUSES:
+        raise ApiError(0, f"the usage answer does not name firmware {sha256}: {resp!r}"[:600], method="GET",
+                       path=path)
+    return resp
+
+
+def check_unpublication(resp: Any, sha256: str) -> dict[str, Any]:
+    """The service's answer to an unpublication, held to the firmware named."""
+    if not isinstance(resp, dict) or resp.get("sha256") != sha256 or resp.get("unpublished") is not True:
+        raise ApiError(0, f"the unpublication's answer does not name firmware {sha256}: {resp!r}"[:600],
+                       method="DELETE", path=f"/api/v1/firmware/{sha256}")
     return resp
 
 
@@ -445,13 +495,13 @@ def _administrator(args: argparse.Namespace) -> dict[str, str]:
         secret = env.get("OCCAM_OPERATOR_CLI_SECRET", "")
         if not secret:
             raise FirmwareError(f"no OCCAM_OPERATOR_CLI_SECRET in {args.env_file}: no administrator "
-                                "(2_DEPLOY_OCCAM.sh writes it: deploy again)")
+                                "(the deployment writes it: deploy again)")
         return {"client_id": args.client_id or OPERATOR_CLIENT, "client_secret": secret}
     if args.client_secret_file:
         return {"client_id": args.client_id or OPERATOR_CLIENT,
                 "client_secret": _first_line(args.client_secret_file, "--client-secret-file")}
     if not (args.username and args.password_file):
-        raise FirmwareError("publishing needs an administrator: --env-file deployment/.env, "
+        raise FirmwareError("publishing needs an administrator: --env-file (the deployment's .env), "
                             "--client-secret-file, or --username and --password-file")
     if not args.client_id:
         raise FirmwareError("the password grant needs --client-id: a deployment's occam-dashboard no longer "
@@ -525,6 +575,52 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _administrator_client(args: argparse.Namespace) -> Any:
+    """An authenticated :class:`~occam.client.OccamClient` as the administrator the flags name."""
+    from .client import OccamClient  # here: client imports this module
+
+    _base(args.cp, args.allow_http)
+    insecure, ca_cert = _tls_choice(args)
+    api = OccamClient(args.cp, **_administrator(args), verify_tls=not insecure, ca_cert=ca_cert)
+    api.authenticate()
+    return api
+
+
+def _cmd_usage(args: argparse.Namespace) -> int:
+    sha = checked_sha256(args.sha256)
+    usage = _administrator_client(args).firmware_usage(sha)
+    if args.json:
+        print(json.dumps(usage, indent=2))
+        return 0
+    fw_entry = usage["firmware"]
+    print(f"{fw_entry['name']}  {fw_entry['tee_type']}  sha256 {sha}: {usage['status']}")
+    print(f"    measurements computed with it: {len(usage['measurements'])}, "
+          f"enclaves running them: {len(usage['enclaves'])}")
+    for m in usage["measurements"]:
+        print(f"      tenant {m['tenant_id']}  {m['measurement']}  enclaves {m['enclaves_using']}  "
+              f"policies {', '.join(m['policies'] or []) or '-'}")
+    print(f"    firmware not recorded: {len(usage['not_recorded_measurements'])} measurements, "
+          f"{len(usage['not_recorded_enclaves'])} enclaves, {usage['not_recorded_unattributed']} unattributed")
+    verdict = usage["unpublish"]
+    if verdict is not None:
+        state = ("would be accepted" if verdict["allowed"] else
+                 "would be accepted with --acknowledge-not-recorded" if verdict["needs_acknowledgement"] else
+                 f"refused: {verdict['refusal']}")
+        print(f"    unpublish: {state}")
+    return 0
+
+
+def _cmd_unpublish(args: argparse.Namespace) -> int:
+    sha = checked_sha256(args.sha256)
+    if not args.yes:
+        raise FirmwareError(f"unpublishing {sha} stops serving it to every tenant and Relying Party: "
+                            "say so with --yes (read `occam-firmware usage` first)")
+    resp = _administrator_client(args).unpublish_firmware(sha, acknowledge_not_recorded=args.acknowledge_not_recorded)
+    print(f"[occam-firmware] unpublished: {resp['name']} (sha256 {resp['sha256']}), no longer served under "
+          "/.well-known/firmware")
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="occam-firmware", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)
@@ -550,7 +646,7 @@ def _parser() -> argparse.ArgumentParser:
     v.add_argument("--sha256", help="the SHA-256 to compare with, offline")
     reach(v, cp_required=False)
 
-    p = sub.add_parser("publish", help="the operator: PUT /api/v1/firmware/{sha256} (an administrator)")
+    p = sub.add_parser("publish", help="OPERATOR ONLY, not for customers: PUT /api/v1/firmware/{sha256} (an administrator)")
     reach(p)
     p.add_argument("--file", required=True, help="the firmware, e.g. OVMF.fd")
     p.add_argument("--tee-type", required=True, choices=TEE_TYPES, help="the TEE the firmware is launched on")
@@ -558,7 +654,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--version", required=True, help="an edk2 revision, a package version")
     p.add_argument("--build-recipe", required=True, help="how to rebuild or obtain the same bytes")
     p.add_argument("--profiles", help="the launch profiles that use it, comma-separated")
-    p.add_argument("--profiles-from", help="a directory of launch profiles (deployment/profiles): the ones "
+    p.add_argument("--profiles-from", help="a directory of launch profiles: the ones "
                                            "whose ovmf.sha256 is this file's")
     p.add_argument("--env-file", help="the deployment's .env: OCCAM_OPERATOR_CLI_SECRET, the operator's "
                                       "client occam-operator-cli (client_credentials)")
@@ -568,12 +664,36 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--password-file", help="its password, first line")
     p.add_argument("--client-id", help="the client: occam-operator-cli by default with --env-file or "
                                        "--client-secret-file; required for the password grant")
-    return ap
+
+    def administrator(q: argparse.ArgumentParser) -> None:
+        q.add_argument("--env-file", help="the deployment's .env: OCCAM_OPERATOR_CLI_SECRET")
+        q.add_argument("--client-secret-file", help="an administrator client's secret, first line")
+        q.add_argument("--username", help="an administrator (occam-admin), with --password-file and --client-id")
+        q.add_argument("--password-file", help="its password, first line")
+        q.add_argument("--client-id", help="the client: occam-operator-cli by default with --env-file or "
+                                           "--client-secret-file; required for the password grant")
+
+    u = sub.add_parser("usage", help="OPERATOR ONLY: the measurements and enclaves a firmware is used by")
+    reach(u)
+    u.add_argument("sha256", help="the firmware's SHA-256")
+    u.add_argument("--json", action="store_true", help="print the answer as JSON")
+    administrator(u)
+
+    d = sub.add_parser("unpublish", help="OPERATOR ONLY, not for customers: DELETE /api/v1/firmware/{sha256}, "
+                                         "a superseded firmware nothing uses (an administrator)")
+    reach(d)
+    d.add_argument("sha256", help="the firmware's SHA-256")
+    d.add_argument("--yes", action="store_true", help="really unpublish it")
+    d.add_argument("--acknowledge-not-recorded", action="store_true",
+                   help="the rows of its TEE naming no firmware were read, and none was computed with it")
+    administrator(d)
+    return _cli.finish(ap, "occam-firmware")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    commands = {"list": _cmd_list, "fetch": _cmd_fetch, "verify": _cmd_verify, "publish": _cmd_publish}
+    commands = {"list": _cmd_list, "fetch": _cmd_fetch, "verify": _cmd_verify, "publish": _cmd_publish,
+                "usage": _cmd_usage, "unpublish": _cmd_unpublish}
     try:
         return commands[args.command](args)
     except ApiError as e:
@@ -586,8 +706,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # `python -m occam.firmware` (5_HOST_TEE_SNP.sh firmware
-    # publish) executes this file as __main__, beside the occam.firmware the
+    # `python -m occam.firmware` (the operator's firmware publication)
+    # executes this file as __main__, beside the occam.firmware the
     # client imports: run that one, so a single copy of the module is in use.
     from occam.firmware import main as _main
 

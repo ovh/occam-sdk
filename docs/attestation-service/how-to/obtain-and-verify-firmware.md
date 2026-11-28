@@ -1,11 +1,16 @@
 ---
 title: "Obtain and verify the firmware"
 excerpt: "The OVMF a launch measurement starts with, served by the control plane by its SHA-256 - and how to rebuild it and compare"
-updated: 2026-10-10
+updated: 2026-11-28
 status: built
 ---
 
 # Obtain and verify the firmware
+
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
 
 > **Status: built - deployed and observed.** Both firmwares are published:
 > SEV-SNP (`amdsev-release-6abc1c0658-1eb00a4e`, `1eb00a4e…034d7a`) by the
@@ -41,8 +46,51 @@ the profile's:
 
 | Profile | TEE | Firmware SHA-256 | What it is |
 |---|---|---|---|
-| `snp-epyc-v4-2c-2g` | SEV_SNP | `1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a` | The AmdSev OVMF (`OvmfPkg/AmdSev/AmdSevX64.dsc`, RELEASE) the operator builds with `deployment/snp/build-amdsev-ovmf.sh` - edk2 `6abc1c0658`. The only OVMF that reserves the kernel hashes table measured direct boot needs |
+| `snp-epyc-v4-2c-2g` | SEV_SNP | `9bc9ce1f1ad3769325f6fead0d391be002708e3353e01b3b3a886925232c28e6` | The AmdSev OVMF (`OvmfPkg/AmdSev/AmdSevX64.dsc`, RELEASE) the operator builds with `build-amdsev-ovmf.sh` - edk2 `edk2-stable202611`, commit `556dcfb466`. The only OVMF that reserves the kernel hashes table measured direct boot needs |
 | `tdx-u2510-4c-8g` | TDX | `a8135e3ddf1a3217cf36fa579c3cd24baed74a7879a656a5d7097e828af0a72e` | `/usr/share/ovmf/OVMF.fd` of Ubuntu 25.10's `ovmf` package, version `2025.02-8ubuntu3` |
+
+### What these firmwares are
+
+- **edk2** ([TianoCore](https://github.com/tianocore/edk2)) is the
+  open-source UEFI firmware source code: the one source of both firmwares.
+- **OVMF** is the edk2 package that builds a firmware for virtual machines.
+- **AmdSev** is a variant of OVMF defined inside edk2
+  ([`OvmfPkg/AmdSev/AmdSevX64.dsc`](https://github.com/tianocore/edk2/tree/master/OvmfPkg/AmdSev)),
+  for AMD SEV-SNP guests under a measured direct boot: it reserves the table
+  where QEMU writes the digests of the kernel, the initrd and the command
+  line, which the AMD Secure Processor then measures. The GRUB it embeds is
+  never run under a measured direct boot.
+- **AMDESE/AMDSEV** ([github.com/AMDESE/AMDSEV](https://github.com/AMDESE/AMDSEV))
+  is not a firmware: it is AMD's build recipe, scripts that fetch and build
+  edk2, QEMU and the kernel. It names edk2's `master` branch without pinning
+  it, so the operator pins an edk2 stable tag and builds it with that
+  recipe's command. The published SEV-SNP firmware,
+  `amdsev-release-<edk2 revision>-<first 8 of its SHA-256>`, is edk2's OVMF
+  built in its AmdSev variant from that tag.
+- **For Intel TDX** the firmware is Ubuntu's OVMF, not rebuilt: Ubuntu's
+  [source package `edk2`](https://launchpad.net/ubuntu/+source/edk2) builds
+  the binary package `ovmf`, whose `/usr/share/ovmf/OVMF.fd` is published as
+  `ubuntu-<release>-ovmf-<package version>`.
+
+In short: one source, edk2; two build origins, built in the AmdSev variant
+for AMD and Ubuntu's package for Intel. A firmware stays published while
+registered measurements use it; a superseded one that nothing uses can be
+unpublished by the operator. The control plane's dashboard (Firmware tab)
+shows the same, compares each firmware with edk2's latest stable tag (for
+TDX, also with the newest `edk2` package of its Ubuntu series), and shows
+AMDSEV's latest commit beside the AmdSev one.
+
+![The firmware's chain of trust: built, published with an audit entry, fetched by its SHA-256, measured by the service and by the AMD Secure Processor, verified to AMD's root, then the customer's releaser; what oCCAM signs and with which key; and the two ways an OpenStack Nova guest is attested](../../architecture/occam-arch-firmware-chain.png)
+
+*The SEV-SNP firmware from its build to the keys of a cVM, what oCCAM signs
+and with which key, and OpenStack Nova. The firmware is **not signed by
+oCCAM**: its SHA-256 is its address, its publication is audited, and the
+AMD Secure Processor measures its bytes at every launch. An ordinary Nova
+guest (role `cvm_nova`) boots Debian's generic firmware from its disk, so its
+measurement covers the firmware and the launch, not its OS; an `occam-image`
+cVM launched by Nova (role `cvm_nova_image`, built, not yet observed on a Nova host) boots
+this firmware with measured direct boot. Each element says whether it was
+observed, built or is a target.*
 
 ## 1. See what the control plane publishes
 
@@ -143,7 +191,7 @@ compiler and the build target.
 git clone <the repository the recipe names> /opt/AMDSEV/ovmf
 git -C /opt/AMDSEV/ovmf checkout <the revision the version names>
 git -C /opt/AMDSEV/ovmf submodule update --init --recursive
-sudo OVMF_SRC=/opt/AMDSEV/ovmf ./deployment/snp/build-amdsev-ovmf.sh
+sudo OVMF_SRC=/opt/AMDSEV/ovmf ./build-amdsev-ovmf.sh
 sha256sum /opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_*/FV/OVMF.fd
 ```
 
@@ -192,9 +240,9 @@ the same SHA-256.
 ## For the operator: publishing
 
 ```bash
-# SNP host - the firmware OVMF in deployment/snp-host.env names (the AmdSev
+# SNP host - the firmware OVMF in snp-host.env names (the AmdSev
 # RELEASE build); after-deploy runs it too
-sudo ./deployment/5_HOST_TEE_SNP.sh firmware publish
+sudo ./occam-snp.sh firmware publish
 
 # any machine with the SDK, the file, and the administrator - e.g. the TDX
 # firmware, copied from the TDX host to the control plane's host
@@ -202,7 +250,7 @@ occam-firmware publish --cp https://<domain> --file OVMF.fd --tee-type TDX \
     --name ubuntu-25.10-ovmf-2025.02-8ubuntu3 \
     --version "ovmf 2025.02-8ubuntu3 (Ubuntu 25.10)" \
     --build-recipe "apt-get download ovmf=2025.02-8ubuntu3 on Ubuntu 25.10; dpkg-deb -x; usr/share/ovmf/OVMF.fd" \
-    --profiles-from deployment/profiles --env-file deployment/.env
+    --profiles-from profiles --env-file .env
 ```
 
 `PUT /api/v1/firmware/{sha256}`, for an administrator (`occam-admin`): the
@@ -212,9 +260,14 @@ metadata for `TDX`, read with the product's own parsers), and writes the
 audit entry `firmware.published` before it reads or writes the table. A firmware is
 published once under one name: the same bytes and description again change
 nothing, a new profile list replaces the old one, and anything else is `409`.
-There is no withdrawal: a measurement computed against a firmware stays
-checkable for as long as the firmware is served. A fresh install starts with
-none published.
+A measurement computed against a firmware stays checkable for as long as the
+firmware is served, so an administrator unpublishes one (`DELETE
+/api/v1/firmware/{sha256}`, audited `firmware.unpublished`) only once it is
+superseded and nothing uses it: the service refuses it while a launch profile
+names it, while it is the newest of its TEE, or while a whitelist row of any
+tenant was computed with it. `GET /api/v1/firmware/{sha256}/usage` lists
+those rows and the enclaves running them. A fresh install starts with none
+published.
 
 `firmware publish` names the firmware after the edk2 revision its build
 recorded in `OVMF.fd.provenance`, and refuses - saying why - a provenance of
@@ -237,5 +290,8 @@ private.
   reproduced from Ubuntu's package by its recipe: the same SHA-256.
 - **A signed listing, and signed launch profiles.** The listing is the
   operator's statement: the hash gives integrity, a rebuild provenance.
-- **Withdrawing a firmware.** There is no `DELETE`, deliberately.
+- **Which firmware an older SEV-SNP measurement was computed with.** A
+  SEV-SNP measurement registered before the service recorded its firmware
+  names none: the usage lists such rows apart, never attributed by a guess.
+  Registering the image again records it.
 - **A rate limit on the download**, like the rest of the public surface.

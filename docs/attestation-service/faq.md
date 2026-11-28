@@ -7,6 +7,11 @@ status: built
 
 # FAQ
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 > **Status: built.** Every answer describes the service as deployed, for AMD
 > SEV-SNP and Intel TDX. What the product does not do yet is gathered under
 > [Not yet available](#not-yet-available), and the
@@ -315,7 +320,7 @@ command to run where your key is:
 
 ```bash
 # the machine that holds your tenant key
-python clients/occam-sdk-python/examples/withdraw_measurement.py \
+python examples/withdraw_measurement.py \
     --cp https://<domain> --client-id <your client id> --client-secret-file client_secret \
     --key tenant.pem --key-password-file tenant.pass \
     --policies policies.json --measurement <hex>
@@ -327,8 +332,7 @@ its sdist or a checkout at its tag, not with the wheel. `--client-id` names the 
 client your secret belongs to, the one the operator handed over with it (by
 default `occam-` followed by your tenant's name in lower case, any other
 character a hyphen): left out, the
-tool asks for the operator's own client, `occam-automation`, and your secret
-is refused. Without gate 2 the dashboard asks for an explicit
+tool stops and names the missing option. Without gate 2 the dashboard asks for an explicit
 acknowledgement.
 
 ### What happens if oCCAM is unavailable?

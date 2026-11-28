@@ -8,10 +8,9 @@ status: built
 # Troubleshooting
 
 > **Status: built.** The messages a tenant or Relying Party meets are copied from the source of
-> `control-plane/api-gw`, `control-plane/enrollment-svc`,
-> `data-plane/occam-agent` and `clients/occam-sdk-python/occam/` (the share
-> releaser included, `occam/share_releaser.py`) - and, for the dashboard's
-> sign-in, `dashboard/src/lib/keycloak.ts` - verbatim, so that you can
+> the service's API gateway, its enrolment service, the agent and this
+> SDK (the share releaser included, `occam/share_releaser.py`) - and, for
+> the dashboard's sign-in, the dashboard - verbatim, so that you can
 > grep for them, and the ones marked *observed* were met on the live service.
 > A message spread over several source lines is quoted joined. The messages
 > are those of `occam-sdk` 1.1.0.
@@ -65,7 +64,6 @@ Both routes return `fail_reason`.
 
 ### Branch on the code, not the sentence
 
-*occam-sdk 0.6.0 or later.*
 Each refused record and history entry also carries `fail_code`, the
 refusal's stable code - one of `occam.FAIL_CODES`, `None` on a pass. The
 sentence is prose and may be reworded; the code is a contract. The whole
@@ -166,7 +164,7 @@ to you.
 | `403`, `OCCAM_ERR_004`, `Forbidden` on `create_tenant` / `delete_tenant` | a tenant-scoped identity, such as `occam-automation` | the operator creates tenants |
 | Your temporary password, at the **dashboard's** first sign-in | the dashboard's *Sign in* button sends you to Keycloak's own login page (the authorization code flow with PKCE): type your e-mail and the temporary password there, and Keycloak asks for a new one (12 characters at least, not your e-mail, none of your last three) and possibly your name, then brings you back to the dashboard, signed in | nothing to do first. A temporary password lost: the operator sets a new one in Keycloak's admin console |
 | `The sign-in could not be completed: Keycloak refused the code it had issued (expired, already used, or not this tab's). Sign in again`, `The answer Keycloak sent back does not match the sign-in this tab started: sign in again`, or `The sign-in was cancelled or refused by Keycloak` on the dashboard's sign-in screen | the one-time code Keycloak sends back was refused at its exchange (a reload of the returned address, a code older than Keycloak's minute, another tab's), the `state` did not match the one this tab drew, or Keycloak sent an `error` back | press *Sign in* again, in the same tab; a sign-in started in one tab ends in that tab |
-| `The dashboard's client may not use the authorization code flow: run 2_DEPLOY_OCCAM.sh again, which configures occam-dashboard` | Keycloak answered `unauthorized_client`: the deployment's `occam-dashboard` client is configured for an older sign-in | the operator deploys again |
+| `The dashboard's client may not use the authorization code flow: run ... again, which configures occam-dashboard` (it names the operator's deployment script) | Keycloak answered `unauthorized_client`: the deployment's `occam-dashboard` client is configured for an older sign-in | the operator deploys again |
 | `Account is temporarily disabled`, or `Invalid user credentials` with the right password, after several attempts | the realm locks a user after 10 failed sign-ins within 12 hours (Keycloak's brute-force protection, for the dashboard and for the SDK's password grant alike), 60 s more for each further failure, at most 15 minutes, never permanently | wait, or ask the operator to unlock you |
 | `Invalid password: minimum length 12` (or `must not be equal to the username` / `email`, `must not be equal to any of last 3 passwords`) when you set a password | the realm's password policy: 12 characters at least, not your user name or e-mail address, none of your last three | choose another |
 
@@ -210,7 +208,7 @@ to you.
 | `The signature does not verify over the policies as they now stand. Compare the digests GET /policies/signature lists with the ones sign-policies printed…` (403) | a stored row differs from your definition, or a policy exists that is not in your file | `policy_digests(defs)` against `get_policy_signature()["policies"]` |
 | `Policy name already exists for this tenant` (409) | `create_policy` on an existing name | `update_policy` |
 | `cert_ttl_secs must be at least 3600: below that, every re-enrolment counts as a renewal and the MRENCLAVE whitelist stops being checked` | TTL too short | ≥ 3600. The default is 14400 |
-| `This policy requires a split secret. Split it on your own machine with tools/split-secret.py…` (400, `OCCAM_ERR_014`) | a whole secret under `require_split_secret` | [Release secrets](05-release-secrets.md) |
+| `This policy requires a split secret. Split it on your own machine with ...` (400, `OCCAM_ERR_014`) | a whole secret under `require_split_secret` | [Release secrets](05-release-secrets.md) |
 | `A secret stored whole (is_share false) is sealed under your tenant's OKMS key, which this control plane's operator can open without any attestation…` (400, `OCCAM_ERR_014`) | `put_secret` of a whole secret without `acknowledge_operator_access=True` (an SDK before 1.1.0 cannot send it) | store a 2-of-2 share instead ([Release secrets](05-release-secrets.md)), or pass `acknowledge_operator_access=True` to accept that the operator can read it |
 | `acknowledge_operator_access is for a secret stored whole only…` (400, `OCCAM_ERR_014`) | the flag on a share (`is_share=True`) | leave it out |
 | `ValueError: a secret's name is at most 192 characters…`, `… starts with a letter or a digit`, `… is of A-Z a-z 0-9 . _ - only…` | `put_secret` refuses the name before sending (occam-sdk 1.1.0; the service refuses the same with `400`) | rename it; every name the SDK writes for an image or a pool already is one |
@@ -255,7 +253,7 @@ to you.
 | `policy.digest of '…' is not the one you signed` | the policy is not the one you signed | refuse |
 | `policy.set_epoch is N, below M` | an older set was replayed | refuse |
 | examples: `measurement <64 hex> is not one you accept`, on a SEV-SNP result | a v1 result (from an older service, before full-length measurements) whose measurement is the first 64 hex, checked against the 96-hex values you pinned - or a v2 result against a 64-hex pin | pin what the service you verify emits: 96 hex under EAT profile v2. A prefix is never accepted |
-| examples: `measurement None is not one you accept` | the result carries no measurement, in `cpu_claims` or at the top level. A copy of the SDK older than the 0.2.0 tag read the top level only, and says this of every genuine result | install the current release, 1.1.0 ([Install](02-install-and-authenticate.md)); `result.measurement` reads `cpu_claims` |
+| examples: `measurement None is not one you accept` | the result carries no measurement, in `cpu_claims` or at the top level. An earlier copy of the SDK read the top level only, and says this of every genuine result | install the current release ([Install](02-install-and-authenticate.md)); `result.measurement` reads `cpu_claims` |
 
 Signer evidence (`occam.signer_evidence`):
 

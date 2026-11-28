@@ -1,13 +1,13 @@
-# The inference recipe (oCCAM lot CI-1a, 2026-10-22): the CPU inference
-# server for development (Q-CI-19, Q-CI-22's CPU profile), llama.cpp's
+# The inference recipe: the CPU inference
+# server for development, llama.cpp's
 # llama-server at the release occam.inference_node pins (LLAMA_RELEASE),
-# serving the model of the owner's weights volume (CI-W) with the OpenAI API on
+# serving the model of the owner's weights volume with the OpenAI API on
 # 127.0.0.1:8000, the gateway's OCCAM_CI_UPSTREAM, and nowhere else. Installed
 # by `python -m occam.inference_node apply` before `occam-image build`:
-# measured with the image, its command line included (Q-CI-10).
+# measured with the image, its command line included.
 #
 # Started when the weights volume is open: occam-weights.service (the
-# builder's, CI-W) runs once the agent has claimed <image id>-weights, and
+# builder's) runs once the agent has claimed <image id>-weights, and
 # wants this unit (the link occam-weights.service.wants/, made by the recipe),
 # as that unit's own comment asks a model server to (After=, Requires=,
 # WantedBy=). It is a oneshot that exits once the volume is mounted, so the
@@ -28,16 +28,18 @@ Type=simple
 # recipe, in the verified root.
 EnvironmentFile=/etc/occam-ci/server.env
 ExecStartPre=/usr/bin/mountpoint -q /var/lib/occam-weights
-# Q-CI-10, no content in any log: --log-verbosity 2 keeps llama.cpp's errors
+# No content in any log: --log-verbosity 2 keeps llama.cpp's errors
 # and warnings and drops its info lines (a request's token counts and timings
 # among them); no --verbose, --log-file, --log-prompts-dir, --metrics, --props
 # or --slots (its /slots endpoint shows prompts). No web UI, no network access
-# (--offline: no model is ever fetched), one slot. Measured in WSL on
-# 2026-10-22 with b11476 and a tiny GGUF model: with these flags a canary in a
+# (--offline: no model is ever fetched), one slot. Measured
+# with b11476 and a tiny GGUF model: with these flags a canary in a
 # prompt reached neither stdout nor stderr, and the server answered
 # GET /v1/models, POST /v1/completions and POST /v1/chat/completions 200,
-# POST /v1/embeddings 501 (no --embeddings: a chat model has none).
-ExecStart=/usr/lib/occam-ci/llama/llama-server --host 127.0.0.1 --port 8000 --model ${OCCAM_CI_MODEL} --alias ${OCCAM_CI_MODEL_ALIAS} --ctx-size ${OCCAM_CI_CTX_SIZE} --parallel 1 --no-webui --no-slots --offline --log-verbosity 2 --log-colors off
+# POST /v1/embeddings 501 (no --embeddings: a chat model has none). Since
+# b12774 (llama.cpp 1.1.0) --no-ui, which deprecates --no-webui; every flag
+# read in that build's argument table, the canary not measured again.
+ExecStart=/usr/lib/occam-ci/llama/llama-server --host 127.0.0.1 --port 8000 --model ${OCCAM_CI_MODEL} --alias ${OCCAM_CI_MODEL_ALIAS} --ctx-size ${OCCAM_CI_CTX_SIZE} --parallel 1 --no-ui --no-slots --offline --log-verbosity 2 --log-colors off
 Restart=on-failure
 RestartSec=5
 # A user of its own, made at each start, in no group: it reads the model

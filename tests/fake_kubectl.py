@@ -1,4 +1,4 @@
-"""A fake ``kubectl`` for the revocation controller's tests (K8S-8).
+"""A fake ``kubectl`` for the revocation controller's tests.
 
 Run as ``[sys.executable, fake_kubectl.py, ...]``. Its cluster lives in the
 JSON file the environment variable ``FAKE_KUBECTL_STATE`` names::
@@ -16,8 +16,7 @@ controller could read them (``k8s.io/kubectl/pkg/drain/filters.go`` for the
 drain refusals; the controller reads only the exit code):
 
 - ``get node NAME [--ignore-not-found] -o json``;
-- ``get nodes -l KEY=VALUE -o json`` (2026-10-17, ``occam-k8s status``,
-  K8S-13a): a ``List`` of the nodes whose ``labels`` (the recipe's label by
+- ``get nodes -l KEY=VALUE -o json`` (``occam-k8s status``): a ``List`` of the nodes whose ``labels`` (the recipe's label by
   default) hold the selector, each with its ``Ready`` condition (``ready``,
   ``"True"`` by default) and ``kubelet_version`` (``v1.37.1+k3s1``);
 - ``cordon NAME`` (``ignore_cordon`` plays a server that answers and does
@@ -96,7 +95,7 @@ def main(argv: list[str]) -> int:
         return 0
 
     if verb == "get" and len(args) == 6 and args[1] == "nodes" and args[2] == "-l" and args[4:] == ["-o", "json"]:
-        # 2026-10-17 (K8S-13a, occam-k8s status): the nodes whose labels hold
+        # occam-k8s status: the nodes whose labels hold
         # the selector's one key=value, as a List.
         key, _, value = args[3].partition("=")
         items = []

@@ -2,7 +2,7 @@
 """Re-sign a tenant's policy set as it is stored, when it matches your file.
 
     python examples/resign_policies.py --cp https://<domain> \\
-        --client-secret-file client_secret --key tenant.pem \\
+        --client-id occam-<customer> --client-secret-file client_secret --key tenant.pem \\
         --key-password-file tenant.pass --policies policies.json \\
         [--apply NAME ... | --delete NAME] [--drop-deleted-retired] [--dry-run]
 
@@ -228,7 +228,9 @@ def main() -> int:
     ap.add_argument("--tenant-id", help="only for an administrator acting on a tenant")
     ap.add_argument("--client-secret-file", type=pathlib.Path,
                     help="your tenant OAuth client's secret (client_credentials), first line of the file")
-    ap.add_argument("--client-id", default="occam-automation", help="with --client-secret-file")
+    ap.add_argument("--client-id", required=True, metavar="CLIENT_ID",
+                    help="the OAuth client your operator gave you (occam-<customer>), the one of your "
+                         "client secret; required")
     ap.add_argument("--key", required=True, type=pathlib.Path, help="the tenant's signing key (PEM)")
     ap.add_argument("--key-password-file", type=pathlib.Path,
                     help="a file whose first line is the password of an encrypted --key")

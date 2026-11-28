@@ -1,0 +1,59 @@
+# A CI job for a confidential VM image built with occam-image: verify what was
+# built, then check, as a Relying Party, that the deployed workload attests
+# with the measurement this build produced.
+#
+# Copy to .github/workflows/occam.yml in YOUR repository and fill:
+#   vars.OCCAM_CP           the control plane your operator named, https://<domain>
+#   vars.OCCAM_DP_MEASUREMENT  the decision-plane measurement you accept (96 hex)
+#   secrets.OCCAM_RESULT    a result your workload handed you (a JWT), or fetch it in a step of yours
+#   the wheel               occam_sdk-<version>-py3-none-any.whl and its SHA-256, as your operator gave them
+#   examples/               relying_party_verify.py and verify_decision_plane.py, copied from the SDK's sdist
+#
+# The image itself is built on a machine with Docker and the firmware
+# (occam-image build); this job verifies its outputs, uploaded as an artifact.
+name: occam
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the SDK from the wheel your operator gave you
+        run: |
+          echo "<sha256 of the wheel>  occam_sdk-1.1.0-py3-none-any.whl" | sha256sum -c -
+          python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"
+          occam-image --version
+
+      - name: Download the built image
+        uses: actions/download-artifact@v4
+        with:
+          name: occam-image-out
+          path: out
+
+      - name: Verify the image (measurement recomputed, keys, manifest)
+        run: occam-image verify out/ --firmware --cp "${{ vars.OCCAM_CP }}"
+
+      - name: Relying Party check of the deployed workload's result
+        env:
+          RESULT: ${{ secrets.OCCAM_RESULT }}
+        run: |
+          MEASUREMENT=$(python -c "import json; print(json.load(open('out/manifest.json'))['expected_measurement'])")
+          printf %s "$RESULT" > result.jwt
+          python examples/verify_decision_plane.py --issuer "${{ vars.OCCAM_CP }}/api" \
+              --measurement "${{ vars.OCCAM_DP_MEASUREMENT }}" \
+              --token-file result.jwt --no-nonce
+          python examples/relying_party_verify.py --issuer "${{ vars.OCCAM_CP }}/api" \
+              --token-file result.jwt --no-nonce --measurement "$MEASUREMENT" --check-revocation

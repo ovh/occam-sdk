@@ -7,6 +7,11 @@ status: built
 
 # Enroll a TEE node
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 > **Status: built.** On **AMD SEV-SNP** every step below was run end to end
 > on an AMD EPYC (Turin): a guest launched by measured direct boot enrolled against a
 > measurement the service had computed from the image (`source = build`),
@@ -98,27 +103,33 @@ Three things in that picture are the whole design:
 | **An SNP host** with SEV-SNP enabled in firmware, able to launch a guest by **measured direct boot** (`-kernel`/`-initrd`/`-append`, `kernel-hashes=on`) - or a **TDX host**, see [Intel TDX](#intel-tdx) | The report must come from real hardware, and its measurement must cover the agent |
 | **The image the guest will boot** - OVMF, kernel, initrd carrying the agent, command line | Built as in [Put the agent inside the measurement](measure-the-agent.md), or with [`occam-image`](build-a-confidential-vm-image.md) |
 | **An oCCAM endpoint**, `$OCCAM` below, e.g. `https://<domain>` | - |
-| **A tenant** (`$TENANT`, a UUID) and **a credential** for it, `$TOKEN` below | Your tenant's confidential OAuth client (client credentials), whose service account carries your `tenant_id` - `occam-automation` is the one the deployment binds to its first tenant; one the operator made with `tools/onboard-customer.py` is `occam-<your tenant>` (put its id in `$CLIENT_ID`: the commands below pass it as `--client-id`, whose default in the tools is `occam-automation`). An administrator token works too, and must then pass `tenant_id` in every write |
+| **A tenant** (`$TENANT`, a UUID) and **a credential** for it, `$TOKEN` below | Your tenant's confidential OAuth client (client credentials), whose service account carries your `tenant_id` - `occam-automation` is the one the deployment binds to its first tenant; one the operator made with `onboard-customer.py` is `occam-<your tenant>` (put its id in `$CLIENT_ID`: the commands below pass it as `--client-id`, which the tools require). An administrator token works too, and must then pass `tenant_id` in every write |
 | **The agent signing-key fingerprint** your operator gave you (`OCCAM_SIGNING_KEY_SHA256`) | Pins the agent package's signing key; [step 4](#4-install-the-agent-in-the-guest) |
 
 ```bash
 # your machine: a client-credentials token for your tenant's client
 TOKEN=$(curl -s -X POST "$OCCAM/auth/realms/occam/protocol/openid-connect/token" \
-  -d grant_type=client_credentials -d client_id="${CLIENT_ID:-occam-automation}" \
+  -d grant_type=client_credentials -d client_id="$CLIENT_ID" \
   -d client_secret="$(head -1 client_secret)" | jq -r .access_token)
 ```
 
 The Python SDK does the same with `OccamClient(OCCAM, client_id=…,
 client_secret=…)`; see the [SDK kit](../../sdk-python/02-install-and-authenticate.md).
-The example scripts below (`clients/occam-sdk-python/examples/`) come with a
+The example scripts below (`examples/`) come with a
 checkout of the repository or the SDK's sdist; the wheel does not carry them.
 
 ## 1. Check the platform
 
 ```bash
-# SNP host
-sudo ./deployment/0_AUDIT_PLATFORM.sh
+# SNP host, as root, with the SDK installed there
+sudo occam-host audit
+# or, from a checkout of the repository
+sudo ./host-audit.sh
 ```
+
+`occam-host configure` then does what the audit says is left on the
+operating system's side (kernel, command line, swap, and on Intel the quote
+service): [Check and prepare a TEE server](check-and-prepare-a-server.md).
 
 It runs on the host, as root: on a host someone else operates, it is
 theirs to run. It reads `/proc/cpuinfo`, `/sys/module/kvm_*/parameters/*`,
@@ -130,7 +141,7 @@ reads `/sys/bus/pci/devices`, `/proc/modules` and the module configuration,
 never `nvidia-smi`: a host prepared for confidential GPUs runs no NVIDIA
 driver (following NVIDIA's deployment guide; verified on an HGX B300 host,
 every GPU check PASS with `--gpu-cc-query`). Its checks FAIL only on a host that
-declares itself a confidential GPU host (`deployment/gpu-host.env`) and WARN
+declares itself a confidential GPU host (`gpu-host.env`) and WARN
 on any other, and in a confidential guest (a GPU cVM, where the driver is
 required) it lists the GPUs and judges nothing. A host is ready when it prints
 `oCCAM READY - TEE type: SEV_SNP`; SEV-SNP needs SME, SEV-ES with a non-zero
@@ -153,8 +164,8 @@ is not, and produces evidence that proves nothing.
 | SEV firmware | API 1.58 build 6 (SEV and SEV-SNP) |
 | SNP guests | 1006 SEV-SNP ASIDs (the BIOS limit above) |
 | Guest stack | QEMU 10.0.0; OVMF AmdSev **RELEASE**, edk2 `6abc1c0658` |
-| Control plane | K3s v1.36.4 (a fresh install pins v1.37.1), Helm 3.22, CloudNativePG 1.30 / PostgreSQL 16.2 |
-| Toolchain | Rust 1.98.1 |
+| Control plane | K3s v1.36.4 (a fresh install pins v1.37.2), Helm 3.22 (a fresh install pins 4.3.2), CloudNativePG 1.30 / PostgreSQL 16.15 (16.16 pinned, not deployed) |
+| Toolchain | Rust 1.98.1 (1.100.0 pinned, not yet deployed) |
 
 Other hardware may work; none has been tried.
 
@@ -171,8 +182,8 @@ path measures, records, adds the value to a policy of your file and re-signs:
 
 ```bash
 # your machine, from a checkout of the repository
-python clients/occam-sdk-python/examples/onboard_tenant.py \
-    --cp "$OCCAM" --client-secret-file client_secret --client-id "${CLIENT_ID:-occam-automation}" \
+python examples/onboard_tenant.py \
+    --cp "$OCCAM" --client-secret-file client_secret --client-id "$CLIENT_ID" \
     --key tenant.pem --key-password-file tenant.pass \
     --policies policies.json --policy prod \
     --ovmf OVMF.fd --kernel vmlinuz-measured --initrd initrd-measured.img \
@@ -206,7 +217,7 @@ bytes the silicon reported for that guest. The full request and response are
 in [Put the agent inside the measurement](measure-the-agent.md#5-register-the-value-the-service-computes).
 
 An operator acting for a tenant makes the same call with
-`tools/register-image.sh` (`--cp`, `--tenant-id`, `--ovmf`, `--kernel`,
+`register-image.sh` (`--cp`, `--tenant-id`, `--ovmf`, `--kernel`,
 `--initrd`, `--cmdline`, `--vcpus`, `--vcpu-type`, `--sev-features`), which
 authenticates as the deployment's administrator.
 
@@ -284,7 +295,7 @@ older tenant does once it turns the requirement on, and every tenant does from
 ```bash
 # your machine (the SDK, 1.1.0): draws the key here, registers its public half
 occam-credential issue --cp "$OCCAM" --client-secret-file client_secret \
-    --client-id "${CLIENT_ID:-occam-automation}" \
+    --client-id "$CLIENT_ID" \
     --tenant "$TENANT" --expires 30d --max-nodes 1 \
     --measurement "<the same 96 hex>" --label "node-17" \
     --key tenant.pem --key-password-file tenant.pass \
@@ -320,18 +331,18 @@ occam-credential issue --cp "$OCCAM" --client-secret-file client_secret \
   `credential_file` and never to the state, re-signed in place when your
   signing key rotates, revoked at destroy - and the data source
   `occam_enrolment_policy` reads the requirement
-  (`clients/terraform-provider-occam/README.md`). Its acceptance test
+  (`terraform-provider-occam/README.md`). Its acceptance test
   registers, reads back and revokes one credential against a live control
   plane.
 
 How the guest receives it, by case. The first row is the one you run inside
-your VM; the others are the reference launchers of `deployment/`, run as
+your VM; the others are the reference launchers of the service's repository, run as
 root by whoever operates the SNP or TDX host:
 
 | Guest | Channel |
 |---|---|
 | A VM the installer sets up (below) | `--enrolment-credential-file node-17.credential` |
-| The SEV-SNP reference guest of `snp-lab.sh` (measured boot) | `snp-lab.sh` puts `/opt/AMDSEV/lab-enrolment.credential` in the cloud-init seed; `5_HOST_TEE_SNP.sh lab --rebuild` issues it, and copies the packaged agent unit (exit 79 not restarted) into the guest, since the installer does not run on a measured boot |
+| The SEV-SNP reference guest of `snp-lab.sh` (measured boot) | `snp-lab.sh` puts `/opt/AMDSEV/lab-enrolment.credential` in the cloud-init seed; `occam-snp.sh lab --rebuild` issues it, and copies the packaged agent unit (exit 79 not restarted) into the guest, since the installer does not run on a measured boot |
 | The disk-bound node | a read-only credentials disk built by `disk-bound-guest.sh` from `/opt/AMDSEV/disk-bound-enrolment.credential`; `provision-disk-bound-node.py --issue-credential` issues it |
 | An `occam-image` VM, SEV-SNP | `occam-image register … --credential-out FILE`, then `image-guest.sh OUT --enrolment-credential FILE` (a third, read-only disk) |
 | An `occam-image` VM, TDX | the same: `image-guest.sh` attaches the credential's drive at every TDX launch (zeros without one), so the TD's measurement does not depend on it - under a profile whose ACPI digests were regenerated for those devices (`tdx-acpi-tables.sh --layout image`), as the published one is |
@@ -378,7 +389,7 @@ expired, outside its measurements, exhausted - is answered 403
 its unit does not restart it. Put a valid credential in place, then
 `systemctl restart occam-agent`. To know the cause, read the cause in your tenant's own audit: `client.list_audit(action="enrollment.rejected")` (or `GET /api/v1/audit?action=enrollment.rejected`); each entry's `details` is base64url text without padding, which decodes to `enrolment_credential: <cause> credential=<id>`, the cause one of `credential_required`, `credential_unknown`, `revoked`, `expired`, `signature`, `possession`, `scope`, `max_nodes`, `tenant_mismatch`. `occam-credential list` gives each credential's `status` (`active`, `exhausted`, `expired`, `revoked`) and `nodes_admitted`. A credential id the service does not know is filed under the system tenant, so you see no entry for it: ask the operator.
 
-`/agent/install.sh` serves `deployment/3_INSTALL_AGENT.sh`. The installer
+`/agent/install.sh` serves `install.sh`. The installer
 detects the TEE (`/dev/tdx_guest` or `/dev/tdx-guest`, then `/dev/sev-guest`;
 `--tee-type SEV_SNP|TDX` to state it), creates a system user,
 installs a hardened systemd unit and starts the agent, which enrols at once.
@@ -469,7 +480,7 @@ not how you install a hundred nodes. The same check by hand:
 # one Linux machine, once, to check a release
 curl -fsSLO "$OCCAM/agent/1.0.0/occam-agent_1.0.0_amd64.deb"
 curl -fsSLO "$OCCAM/agent/1.0.0/occam-agent_1.0.0_amd64.buildinfo"
-./tools/verify-deb-reproducible.sh occam-agent_1.0.0_amd64.deb occam-agent_1.0.0_amd64.buildinfo
+./verify-deb-reproducible.sh occam-agent_1.0.0_amd64.deb occam-agent_1.0.0_amd64.buildinfo
 ```
 
 The `.buildinfo` is not covered by the signed `CHECKSUMS.txt`; it needs no
@@ -518,7 +529,7 @@ result is issued. Verified: `fail` once a policy naming a previous image was
 attached, `pass` once it named the running image.
 
 An operator can do steps 2, 3 and this attachment in one idempotent command,
-`tools/provision-tenant.sh` (`--cp`, `--tenant`, `--region`, `--node-id`,
+`provision-tenant.sh` (`--cp`, `--tenant`, `--region`, `--node-id`,
 `--mrenclave`, `--source`, `--source-ref`, `--tcb-policy`, `--wait`), as the
 deployment's administrator.
 
@@ -620,9 +631,9 @@ plane.
 ```bash
 # TDX host, as root: Intel DCAP (QGS, QPL, registration agent), the platform
 # registered with Intel, the QCNL pointed at Intel PCS (or --pccs URL), QGS
-sudo ./deployment/6_HOST_TEE_TDX.sh status          # read-only
-sudo ./deployment/6_HOST_TEE_TDX.sh --dry-run all   # the plan
-sudo ./deployment/6_HOST_TEE_TDX.sh all
+sudo ./occam-tdx.sh status          # read-only
+sudo ./occam-tdx.sh --dry-run all   # the plan
+sudo ./occam-tdx.sh all
 # the suite of Intel's repository follows the host's VERSION_CODENAME (resolute on
 # 26.04, noble on 24.04 and on an interim release); --suite NAME overrides it
 ```
@@ -630,7 +641,7 @@ sudo ./deployment/6_HOST_TEE_TDX.sh all
 Expected: registration `PLATFORM_ESTABLISHMENT … passed`, `qgsd` active, and
 `status` saying, per TD, whether QGS serves it. QGS listens on a Unix socket
 by default; a TD's `quote-generation-socket` must name the transport
-`qgs.conf` names (`deployment/tdx/tdx-lab.sh` reads it from there).
+`qgs.conf` names (`tdx-lab.sh` reads it from there).
 
 `install` refuses only a package it would remove or replace. `all` has run
 end to end on a two-socket Xeon 6 host on Ubuntu 26.04.1 (Intel publishes
@@ -649,7 +660,7 @@ QGS stops producing quotes seven days after it starts: when its cached PCK
 certificate expires it asks Intel PCS again with a zero PPID, which is
 refused, and every TD's quote is then empty until `qgsd` restarts. `all`
 does not guard against it;
-`sudo ./deployment/6_HOST_TEE_TDX.sh qgs-watchdog install` adds a
+`sudo ./occam-tdx.sh qgs-watchdog install` adds a
 timer that restarts `qgsd` when, and only when, that refusal happens, and
 `status` flags it.
 
@@ -664,8 +675,8 @@ an empty variable store - the reference procedure is
 ```bash
 # your machine, with OVMF.fd, the kernel, the initrd and the ACPI directory
 # copied from the TDX host
-python clients/occam-sdk-python/examples/onboard_tenant.py --cp "$OCCAM" \
-    --client-secret-file client_secret --client-id "${CLIENT_ID:-occam-automation}" \
+python examples/onboard_tenant.py --cp "$OCCAM" \
+    --client-secret-file client_secret --client-id "$CLIENT_ID" \
     --key tenant.pem --key-password-file tenant.pass \
     --policies policies.json --policy tdx-prod --tee-type TDX \
     --ovmf OVMF.fd --memory 8G --acpi-dir acpi \
@@ -740,7 +751,7 @@ with `occam-image` is described in
 | `400`, `OCCAM_ERR_001`, `Quote verification failed`, with a credential or a tenant named | the report did not verify: bad chain or signature, binding mismatch, a report version outside 2 to 5, an `encryption_pubkey` that is empty or not a P-256 point; or the request names a refused TEE type (`AMD_MI300X`, `NVIDIA_B300_CC`), answered with a sentence that says so. A refusal of the platform's TCB is `OCCAM_ERR_008` and a verifier that cannot decide is `503`, not this code. A CSR that is not PKCS#10, or whose self-signature fails, is this code, with a message that starts `CSR refused:` and names the cause, answered before the enrolment nonce is spent, nothing audited and no node counted on the credential, at enrolment and renewal alike; an older service answers it `503 OCCAM_ERR_012` after the nonce is spent (the quote binds the CSR, so only a broken agent sends one) | Give the operator the time and the `request_id`; enrollment-svc's log line `Enrollment request failed` carries verifier-svc's answer |
 | `400`, `OCCAM_ERR_008`, "The platform's TCB was refused: on Intel TDX, Intel's TCB status for this platform or its TDX module is neither UpToDate nor SwHardeningNeeded, or none could be obtained; on AMD SEV-SNP, the platform's TCB is below the operator's floor (OCCAM_SNP_MIN_TCB), or AMD revoked its VCEK. Update the platform's firmware, or ask the operator" | The platform's TCB, not its quote (an older service answered `OCCAM_ERR_001`) | Update the platform's firmware (BIOS, microcode, TDX module), or ask the operator; the unit restarts the agent every 5 s and each attempt is refused the same way until the firmware changes; under `--claim-once` it exits 1 and the measured boot stops |
 | `503`, `OCCAM_ERR_012` at enrolment | verifier-svc could not decide: unreachable, collateral or a cache unreadable, an internal fault (an older service answered `400 OCCAM_ERR_001`) | Nothing in the guest: the agent retries (systemd restarts it; `--claim-once` exits 75) |
-| `403`, `OCCAM_ERR_003`, "Tenant authorization failed" | The `--tenant-id` names no tenant (the same answer is given to a renewal whose quote derives another enclave than its certificate's) | Create the tenant first (administrator, or `tools/provision-tenant.sh`), or correct `--tenant-id` |
+| `403`, `OCCAM_ERR_003`, "Tenant authorization failed" | The `--tenant-id` names no tenant (the same answer is given to a renewal whose quote derives another enclave than its certificate's) | Create the tenant first (administrator, or `provision-tenant.sh`), or correct `--tenant-id` |
 | `400`, `OCCAM_ERR_014`, "The request names another tenant than its enrolment credential" | `--tenant-id` names one tenant and the enrolment credential belongs to another | Install with the `--tenant-id` the credential was issued for, or the credential issued for that tenant |
 | `409`, `OCCAM_ERR_006`, `Node already enrolled` | Two first enrolments of the same node raced, and the database's unique constraint caught the second | Retry: a re-enrolment of an enrolled node is re-issued a certificate |
 | Enrolled, then every **attestation** fails | Signed mode: no signed policy covers the measurement, or the set no longer verifies. Unsigned: the attached policy does not name this image | `GET /api/v1/enclaves/{id}/history` shows `passed: false` and `fail_reason`; an unsigned tenant's enclave with no policy attached reads "no policy applies to this enclave: attach one, or sign a policy set". See [Sign your policies](sign-your-policies.md#if-it-goes-wrong) |

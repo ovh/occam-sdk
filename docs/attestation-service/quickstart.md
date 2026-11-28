@@ -21,6 +21,15 @@ status: built
 > yet is under
 > [Not yet available](#not-yet-available).
 
+**Why:** on an ordinary cloud machine, whoever runs the host can see what
+you send it: your data, your keys, your prompts. You would take the
+operator's word, ours included, that nobody looks. A cVM's memory is
+encrypted by the processor, and its chip signs a measurement, a fingerprint,
+of what booted. That fingerprint matters only once it is compared with a
+value you chose: this page makes oCCAM compare it with the measurement you
+signed, and lets anyone check the signed answer without trusting oCCAM's
+operator.
+
 **Objective:** register a cVM with oCCAM, have its attestations
 judged by a policy **you** signed, obtain a signed attestation result, and
 validate it the way a Relying Party would. About thirty minutes once you have
@@ -52,9 +61,8 @@ whole VM image whose disks open only after it attests is
   whose service account carries that `tenant_id` - one the operator made
   with its onboarding tool is named
   `occam-<your tenant>`. Pass your client id as `client_id=` below and as
-  `--client-id` to the tools, which default to the deployment's own
-  `occam-automation`;
-- the **agent signing-key fingerprint** that `2_DEPLOY_OCCAM.sh` printed, to
+  `--client-id` to the tools: the SDK requires it and assumes no client;
+- the **agent signing-key fingerprint** the operator's deployment printed, to
   pin the agent package (`$OCCAM_SIGNING_KEY_SHA256` below);
 - the region name, `eu-west-gra`, lower case.
 
@@ -62,7 +70,9 @@ whole VM image whose disks open only after it attests is
 
 - **your own machine** - not one oCCAM runs on - with Python 3.10 or later,
   `curl` and `jq`. The tenant key is created and kept there;
-- an **SNP host** where `sudo ./deployment/0_AUDIT_PLATFORM.sh` prints
+- an **SNP host** where `sudo occam-host audit` (the SDK's, see
+  [Check and prepare a TEE server](how-to/check-and-prepare-a-server.md))
+  prints
   `oCCAM READY - TEE type: SEV_SNP`;
 - a guest image launched by **measured direct boot** (AmdSev OVMF, QEMU
   `-kernel`/`-initrd`/`-append` with `kernel-hashes=on`), with the agent
@@ -115,16 +125,18 @@ refused ones (`tee_types_refused`).
 
 ## 2. Install the SDK, authenticate, create your tenant key
 
-`occam-sdk` 1.1.0 is private: install it from a checkout of the repository
-or from a wheel the operator hands you with its sha256 - never with a bare
-`pip install occam-sdk`, which finds nothing or someone else's package. Its
+`occam-sdk` 1.1.0 is not published on PyPI yet: install it from the public
+repository, `https://github.com/ovh/occam-sdk`, as the release's wheel
+checked against the `SHA256SUMS` file published beside it, or with
+`pip install .` in a checkout. Its
 one dependency is `cryptography>=50.0.1`; Python 3.10 or later. Details in
 [Install and authenticate](../sdk-python/02-install-and-authenticate.md).
 
 ```bash
 # your machine
 python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
-python -m pip install ./clients/occam-sdk-python    # or: python -m pip install occam_sdk-1.1.0-py3-none-any.whl
+sha256sum -c SHA256SUMS --ignore-missing                  # occam_sdk-1.1.0-py3-none-any.whl: OK
+python -m pip install occam_sdk-1.1.0-py3-none-any.whl    # or: python -m pip install . from a checkout of occam-sdk
 python -c "import occam; print(occam.__version__)"  # 1.1.0
 ```
 
@@ -137,7 +149,7 @@ from occam import OccamClient
 from occam import tenant_signing as ts
 
 client = OccamClient(os.environ["OCCAM"],                          # the endpoint you were given
-                     client_id="<your client id>",                  # default: occam-automation
+                     client_id="<your client id>",                  # required: your OAuth client
                      client_secret=open("client_secret").read().strip())  # a 0600 file
 client.authenticate()                                               # AuthError now, on a wrong secret
 print(client.list_tenants())                                        # your tenant, and only yours
@@ -220,7 +232,9 @@ print(out.signer, out.set_epoch, out.digests)   # what your Relying Parties pin
 # gate 2: sign exactly the measurements you approve, then require the signature
 approved = {h.lower() for p in policies for h in p["mrenclave_whitelist"]}
 held = {r["mrenclave"].lower() for r in client.list_measurements()}
-assert held == approved, (sorted(held - approved), sorted(approved - held))
+if held != approved:      # never sign a set you did not approve
+    raise SystemExit(f"the service holds {sorted(held - approved)} beyond what you approve, "
+                     f"and lacks {sorted(approved - held)}")
 epoch = client.get_whitelist_signature()["set_epoch"] + 1
 client.submit_whitelist_signature(epoch, ts.sign_whitelist(key, out.tenant_id, epoch, sorted(approved)))
 client.require_signed_whitelist(True)
@@ -236,13 +250,13 @@ refused, a policy row changed behind your back is refused, and a measurement
 added behind your back refuses every enrolment (`403 OCCAM_ERR_007`) until
 you re-sign.
 
-`clients/occam-sdk-python/examples/onboard_tenant.py` does steps 3 and 4 in
+`examples/onboard_tenant.py` (in the occam-sdk sdist) does steps 3 and 4 in
 one command (`--cp`, `--client-secret-file`, `--client-id`, `--key`,
 `--key-password-file`, `--policies`, `--policy`, `--ovmf`, `--kernel`,
 `--initrd`, `--cmdline`, `--vcpus`, `--vcpu-type`,
 `--require-signed-whitelist`); it comes with the checkout or the sdist
 `occam_sdk-1.1.0.tar.gz`, not with the wheel. The same order with `curl` and
-`tools/sign-whitelist.py` is in
+`occam.tenant_signing` is in
 [Sign your policies - doing it by hand](how-to/sign-your-policies.md#doing-it-by-hand).
 
 > **The unsigned alternative** - `POST /api/v1/policies`, then
@@ -348,25 +362,31 @@ credential is needed:
 # the Relying Party
 import json, time, urllib.request
 from occam import (VerificationError, VerifyOptions, audience_from_discovery, fetch_jwks,
-                   check_revocation, require_signed_policy, verify)
+                   check_revocation, require_signed_policy, verify_result)
 
 get = lambda url: json.load(urllib.request.urlopen(url, timeout=10))
 disco = get(f"{OCCAM}/.well-known/attestation-service")
 ISSUER, AUDIENCE = disco["issuer"], audience_from_discovery(disco)   # None if several: choose yours
 
-result = verify(token, fetch_jwks(ISSUER),
-                VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=None))
-assert result.policy_result == "pass"
-assert result.other.get("tenant_id") == MY_TENANT
-assert (result.measurement or "").lower() in MY_BUILDS              # read from cpu_claims
-assert result.tcb_status in ("NotPublished", "UpToDate")            # Unknown is a fault
-assert time.time() - result.iat <= MAX_AGE                          # no RP nonce yet: bound the age
+result = verify_result(token, fetch_jwks(ISSUER),                  # refuses a result that is not a pass
+                       VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=None))
+if result.other.get("tenant_id") != MY_TENANT:
+    raise VerificationError("a result for another tenant")
+if (result.measurement or "").lower() not in MY_BUILDS:             # read from cpu_claims
+    raise VerificationError(f"measurement {result.measurement} is not one of my builds")
+if result.tcb_status not in ("NotPublished", "UpToDate"):           # Unknown is a fault
+    raise VerificationError(f"tcb_status {result.tcb_status}")
+if time.time() - result.iat > MAX_AGE:                              # no RP nonce yet: bound the age
+    raise VerificationError("result older than I accept")
 require_signed_policy(result, signer=SIGNER, digests=DIGESTS, min_set_epoch=MIN_EPOCH)
-assert not check_revocation(result).revoked                          # no answer raises RevocationCheckFailed
+if check_revocation(result).revoked:                                # no answer raises RevocationCheckFailed
+    raise VerificationError("revoked")
 ```
 
-`verify()` accepts ES256 only, looks the key up by `kid`, and refuses an `iss`
-you did not pin, an `aud` that does not name you and an expired result.
+`verify_result()` (the module's `occam.verify.verify`) accepts ES256 only,
+looks the key up by `kid`, and refuses an `iss` you did not pin, an `aud`
+that does not name you, an expired result and a result whose
+`policy_result` is not `pass`.
 `require_signed_policy` refuses a result without the `policy` claim, or signed
 by a key other than yours, or for a digest or epoch you do not accept.
 `result.measurement` and `result.tcb_status` read `cpu_claims`, where the
@@ -404,8 +424,8 @@ kid = json.loads(base64.urlsafe_b64decode(token.split(".")[0] + "=="))["kid"]
 key = verify_signer_evidence(fetch_signer_evidence(ISSUER, kid),      # GET …/signer-evidence?kid=
                              trusted_measurements=[TRUSTED_DECISION_PLANE_MEASUREMENT],
                              expected_kid=kid)                        # UnknownSignerKid on a 404
-result = verify(token, json.dumps({"keys": [key.jwk]}).encode(),     # that key ONLY
-                VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=None))
+result = verify_result(token, json.dumps({"keys": [key.jwk]}).encode(),   # that key ONLY
+                       VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=None))
 ```
 
 It checks the AMD chain, the report signature, a guest policy without
@@ -490,8 +510,8 @@ whose disks open only after it attests.
 
 ## Not yet available
 
-- **The SDK on a package index.** `occam-sdk` is private: a checkout or a
-  wheel handed over with its sha256.
+- **The SDK on PyPI.** The name `occam-sdk` is not published there yet:
+  the release's wheel or a checkout of the public repository.
 
 ---
 

@@ -1,4 +1,4 @@
-# The k8s-node recipe (oCCAM lot K8S-2, K8S-JOIN-02, 2026-10-20): the CA
+# The k8s-node recipe: the CA
 # bundle k3s writes at each start, held to the cluster CA the join secret
 # pins. k3s fetches /v1-k3s/server-ca.crt from the server and writes the body
 # as sent to /var/lib/rancher/k3s/agent/server-ca.crt, the root of the
@@ -15,7 +15,7 @@
 # before it, so the watch is in place before k3s writes. Bound to the agent.
 # The window between k3s's write and the check (an inotify event, then a
 # Python start) is not measured; no container runs without the NRI plugin's
-# allowlist meanwhile (K8S-UNT-02). Written 2026-10-20; never run on a node.
+# allowlist meanwhile.
 [Unit]
 Description=oCCAM k8s-node: the server-ca.crt k3s writes, watched (held to the pinned cluster CA)
 BindsTo=occam-agent.service

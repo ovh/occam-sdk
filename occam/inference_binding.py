@@ -32,10 +32,8 @@ nothing of the clock: whether ``not_after`` is ahead and the result's ``iat``
 recent is the caller's to check.
 
 This module was written from that description, not ported from the Rust: two
-readings of one binding that must agree, held to the same vectors
-(``control-plane/shared/tests/fixtures/inference_binding.json``), computed
-outside both by ``tools/testdata/inference-binding-vectors.py``. Standard
-library only.
+readings of one binding that must agree, held to the same test vectors,
+computed outside both. Standard library only.
 
     from occam import inference_binding as ib
     from occam import relying_party_nonce

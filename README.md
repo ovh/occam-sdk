@@ -1,56 +1,164 @@
-# occam-sdk
+<p align="center">
+  <img src="assets/occam-logo.png" alt="oCCAM" width="132">
+</p>
 
-The Python SDK for [oCCAM](https://github.com/ovh/occam-sdk/blob/main/docs/attestation-service/overview.md), OVHcloud's
-attestation service for confidential computing (AMD SEV-SNP, Intel TDX, and
-NVIDIA GPUs in confidential computing mode).
+<h1 align="center">occam-sdk</h1>
 
-It is everything a tenant and a Relying Party need on **their own** side:
+<p align="center">
+  <b>Prove what runs before you trust it with a secret.</b><br>
+  The Python SDK for oCCAM, the OVHcloud Confidential Computing Attestation Manager.
+</p>
 
-- **verify** an attestation result: its signature, issuer, audience, nonce,
-  lifetime, and that the key which signed it was born in an attested
-  decision-plane guest;
-- **sign what the tenant approves** (its policies, its whitelist, its
-  enrolment credentials) with a key that never leaves the tenant's machine;
-- **build, verify and register a confidential VM image** (cVM) from a QCOW2,
-  and recompute its launch measurement locally;
-- **release secrets** through the service, or keep them entirely on your side
-  with your own share releaser;
-- **drive the control plane** (tenants, policies, enclaves, secrets, audit)
-  from Python or from the command line.
+[![Status: alpha](https://img.shields.io/badge/status-alpha-orange)]()
+[![TEE: AMD SEV-SNP](https://img.shields.io/badge/TEE-AMD%20SEV--SNP-green)]()
+[![TEE: Intel TDX](https://img.shields.io/badge/TEE-Intel%20TDX-0071C5)]()
+[![GPU: NVIDIA confidential computing](https://img.shields.io/badge/GPU-NVIDIA%20CC-76B900)]()
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)]()
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
+[![RATS: RFC 9334](https://img.shields.io/badge/RATS-RFC%209334-orange)]()
+
+> oCCAM's motto: the simplest and most direct service for attestation.
+
+**The problem.** An ordinary cloud sees everything you send it: your data, your keys, your prompts.
+You take the operator's word that nobody looks, and that includes us, who run oCCAM.
+
+**What oCCAM changes.** Your workload runs in a confidential VM whose memory the processor encrypts,
+and no secret reaches it until the chip's signed measurement of what booted matches the value you
+approved. You do not have to take the verifier's word either: anyone can recompute its measurement
+from the published launch bundle, and every release of it is written in a signed, append-only log,
+so the operator cannot quietly serve you a build the log does not hold.
+
+**What you still trust.** The AMD, Intel and NVIDIA silicon and their keys. Side channels,
+availability and keys you choose to let the service store whole are outside what this proves
+([limitations](https://github.com/ovh/occam-sdk/blob/main/docs/attestation-service/reference/limitations.md)). You can see the whole chain checked in your browser on a
+region's demo page, `https://<domain>/demo`.
+
+## What oCCAM is
+
+oCCAM is OVHcloud's sovereign **attestation service** for Confidential Computing.
+
+A confidential workload runs in a TEE (an AMD SEV-SNP virtual machine or an Intel TDX trust domain)
+whose memory the host cannot read. That protection is worth something only if it can be checked: a
+genuine TEE, current firmware, exactly the image you approved. oCCAM checks, and acts on the answer.
+
+The workload sends a hardware quote. oCCAM verifies it against the CPU manufacturer's root of trust,
+the measurements you approved and your policy, and returns an **Attestation Result**: a signed token
+(EAT, ES256 JWT) that anyone can verify with a public key and no oCCAM account. Then it issues the
+workload's identity and releases the secrets your policy allows. On a confidential VM holding NVIDIA
+GPUs, the GPUs' evidence is verified with the CPU quote.
+
+## What this SDK gives you
+
+Everything a tenant and a Relying Party need on **their own** side, in one `pip install`:
+
+- **Verify** an attestation result offline: its signature, issuer, audience, nonce and lifetime, and
+  that the key which signed it was born in an attested decision-plane guest. No oCCAM account needed.
+- **Sign what you approve** (your policies, your whitelist, your enrolment credentials) with a key
+  that never leaves your machine.
+- **Build a confidential VM** from an ordinary QCOW2 with `occam-image`, and recompute its launch
+  measurement yourself before you register it.
+- **Keep your secrets yours**: release them through the service after attestation, split them so
+  that the service never holds a whole key, or serve them entirely from your side with your own
+  releaser.
+- **Check and prepare a server** for AMD SEV-SNP or Intel TDX with `occam-host`.
+- **Drive the service** (tenants, policies, enclaves, secrets, audit) from Python or the command line.
+- **Try it offline in five minutes**: the package ships a genuine AMD attestation report and a stub
+  control plane (`occam.testing`), so the first track of the
+  [getting started](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/00-getting-started.md) page runs without an account.
+
+> **Alpha.** occam-sdk is in alpha, as the oCCAM service is: interfaces can still change between
+> releases. The [SDK guide](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/README.md) says what is observed on real hardware
+> and what is not yet.
+
+## Getting started
+
+Start with [Getting started](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/00-getting-started.md):
+verify a genuine AMD report and a signed result offline in five minutes,
+with the sample vectors the package ships (`occam.testing`), then call your
+tenant's API, then build a confidential VM.
 
 ## Install
 
+`occam-sdk` is not published on PyPI yet. Install it from the public
+repository, [github.com/ovh/occam-sdk](https://github.com/ovh/occam-sdk), one
+of two ways.
+
+**From a release**: download the wheel and the `SHA256SUMS` file published
+beside it, check the wheel against that file, then install it:
+
 ```bash
-pip install occam-sdk               # verification, signing, the admin client
-pip install 'occam-sdk[image]'      # adds sev-snp-measure, to recompute SEV-SNP measurements
+sha256sum -c SHA256SUMS --ignore-missing                             # occam_sdk-1.1.0-py3-none-any.whl: OK
+python3 -m venv .venv && . .venv/bin/activate
+python -m pip install occam_sdk-1.1.0-py3-none-any.whl              # verification, signing, the API client
+python -m pip install 'occam_sdk-1.1.0-py3-none-any.whl[image]'     # adds sev-snp-measure, to recompute SEV-SNP measurements
 ```
 
-Python 3.10 or later. One required dependency, `cryptography>=50.0.1`
+**From a checkout** of the public repository, at its root:
+`python -m pip install '.[image]'`.
+
+Python 3.10 or later (tested on 3.12, on Linux and Windows). One required dependency, `cryptography>=50.0.1`
 (ES256, the AMD certificate chain, the tenant's signatures, ML-KEM-768). The
-admin client uses the standard library only, so the SDK imposes no HTTP
-client on your project.
+API client uses the standard library only, so the SDK imposes no HTTP
+client on your project. Verification, signing and the API client run on any
+operating system; `occam-image` (which runs the image builder in Docker) and
+`occam-host` (which checks and prepares a TEE server) run on Linux.
 
 ## Verify a result
 
+Verify a result with the key the decision plane proved, in its SEV-SNP
+evidence, it was born with, never with the key set the operator publishes:
+an operator who holds the service's own signing credentials could sign with
+those. Draw a nonce for each request, so that a captured result cannot be
+replayed to you.
+
 ```python
-from occam import VerifyOptions, audience_from_discovery, check_revocation, discover, fetch_jwks, verify
+import base64
+import json
+
+from occam import VerificationError, VerifyOptions, check_revocation, discover, verify_result
+from occam import relying_party_nonce
+from occam.signer_evidence import fetch_signer_evidence, verify_signer_evidence
 
 ISSUER = "https://<your oCCAM endpoint>/api"
-doc = discover(ISSUER)                       # refused unless doc["issuer"] == ISSUER
-audience = audience_from_discovery(doc)
+AUDIENCE = "<the audience the discovery document lists>"
+DECISION_PLANE = ["<96 hex: a decision-plane measurement you recomputed or obtained out of band>"]
+MY_BUILDS = {"<96 hex: your image's measurement>"}
 
-result = verify(token, fetch_jwks(ISSUER),
-                VerifyOptions(issuer=ISSUER, audience=audience, expected_nonce=None))
-assert result.policy_result == "pass"
-assert result.measurement in MY_TRUSTED_MEASUREMENTS   # compare the whole digest
-assert not check_revocation(result).revoked
+doc = discover(ISSUER)                    # refused unless doc["issuer"] == ISSUER
+nonce = relying_party_nonce.new()         # hand it to the workload; its result must carry it
+
+# ... the workload returns `token`, a result carrying your nonce ...
+
+kid = json.loads(base64.urlsafe_b64decode(token.split(".")[0] + "=="))["kid"]
+signer = verify_signer_evidence(fetch_signer_evidence(ISSUER, kid),
+                                trusted_measurements=DECISION_PLANE, expected_kid=kid)
+result = verify_result(token, json.dumps({"keys": [signer.jwk]}).encode(),
+                       VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=nonce))
+if (result.measurement or "").lower() not in MY_BUILDS:    # compare the whole digest
+    raise VerificationError(f"measurement {result.measurement} is not one of my builds")
+if check_revocation(result).revoked:
+    raise VerificationError("the result was revoked")
 ```
 
-`verify` checks ES256 only, your issuer, your audience, the expiry and, when
-you pass one, your nonce, and raises `VerificationError` naming the rule that
-failed. To check **who** signed the result (a key born inside an attested
-decision-plane guest, not one the operator holds), see
-`occam.signer_evidence.verify_signer_evidence` and the guide below.
+`verify_result` (the function `occam.verify.verify`; `occam.verify` is the
+module, with `VerifyOptions`, `require_gpu`, `require_snp_tcb` and the other
+checks) accepts ES256 only, checks your issuer, your audience, the expiry and
+your nonce, and refuses a result whose `policy_result` is not `pass`
+(`occam.verify.PolicyNotPassed`; `VerifyOptions(..., allow_failed=True)`
+returns it, to inspect a refusal). Every refusal is a `VerificationError`
+naming the rule that failed. `verify_signer_evidence` checks the AMD
+certificate chain to its pinned root, the report's signature and policy, that
+the measurement is one you trust and that the report binds the key.
+
+Every request the SDK makes is https: no redirect to `http` or carrying your
+token to another host is followed, and answers are read up to a bound. A
+plain `http` URL is refused, with two exceptions for a local test server.
+The Relying Party helpers (`occam.discover`, `occam.fetch_jwks`,
+`occam.check_revocation`, `occam.check_certificate_revocation`) refuse every
+`http` URL unless you pass `allow_http=True`, a loopback address included.
+`OccamClient` and the commands admit `http` to a loopback address only
+(`127.0.0.0/8`, `::1`, `localhost`), where the request never leaves the
+machine.
 
 ## What is in the package
 
@@ -71,6 +179,8 @@ decision-plane guest, not one the operator holds), see
 | `occam.ci_proxy`, `occam.ohttp`, `occam.hpke_xwing`, `occam.inference_node` | confidential inference: an OpenAI-compatible local proxy over HPKE (X-Wing) |
 | `occam.tdx_measurement`, `occam.tdx_image` | Intel TDX: the TD measurement oCCAM approves (one SHA-384 over MRTD and RTMR0 to RTMR2) and the image digests it is computed from (kernel, initrd, ACPI tables). SEV-SNP needs no module of its own: its measurement is computed by `sev-snp-measure`, the `[image]` extra |
 | `occam.firmware` | fetch and verify, by SHA-256, the published firmware (OVMF) a SEV-SNP or TDX launch measurement starts from |
+| `occam.testing` | offline vectors (a genuine AMD SEV-SNP report, results signed by a published sample key) and an in-process stub control plane, for your own tests |
+| `occam.host` | check a TEE server (AMD SEV-SNP or Intel TDX) and, on request, prepare its operating system |
 
 ## Command-line tools
 
@@ -85,8 +195,13 @@ decision-plane guest, not one the operator holds), see
 | `occam-k8s` | build, register and run a pool of confidential Kubernetes nodes |
 | `occam-k8s-controller` | cordon and drain the node of a revoked enclave |
 | `occam-ci-proxy` | a local OpenAI-compatible endpoint for confidential inference |
+| `occam-host` | on your TEE server, as root: `audit` (read-only, ends `oCCAM READY` or `oCCAM NOT READY`), `configure` (prints its plan, applies it only with `--yes`; never reboots, never touches the BIOS), `scripts`, `version` |
+| `occam-agent` | `fetch`: download the agent package the control plane serves, verify its signature against the signing-key fingerprint your operator gave you, write the agent binary |
+| `occam-secret` | `split` a secret 2-of-2 on your machine (a share for oCCAM, a share you keep), `combine` two shares |
+| `occam-keys` | `genkey`: create your tenant signing key; `show`: print its public key and thumbprint |
 
-Each takes `--help`.
+Each takes `--help`, which ends with examples, and `--version`. Every
+command that calls the API requires `--client-id`, your OAuth client.
 
 ## Documentation
 
@@ -98,9 +213,9 @@ What changed in each version: [CHANGELOG.md](https://github.com/ovh/occam-sdk/bl
 ## Security and contributing
 
 Report a vulnerability privately, never in an issue:
-[SECURITY.md](https://github.com/ovh/occam-sdk/blob/main/SECURITY.md).
-How issues and pull requests are handled:
-[CONTRIBUTING.md](https://github.com/ovh/occam-sdk/blob/main/CONTRIBUTING.md).
+[SECURITY.md](SECURITY.md).
+How issues and pull requests are handled: [CONTRIBUTING.md](CONTRIBUTING.md).
+How we behave with each other: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Licence
 

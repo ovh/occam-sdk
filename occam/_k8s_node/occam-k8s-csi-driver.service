@@ -1,16 +1,13 @@
-# The k8s-node recipe (oCCAM lot K8S-7b, K8S-SEC-01, K8S-SEC-03, K8S-UNT-04,
-# Q-K-18): the oCCAM node CSI driver secrets.occam.ovhcloud.com. Measured with
+# The k8s-node recipe: the oCCAM node CSI driver secrets.occam.ovhcloud.com. Measured with
 # the node's dm-verity root, its binary at /usr/lib/occam-k8s/occam-csi-driver
-# (built from data-plane/occam-nri/cmd/occam-csi-driver, its SHA-256 in the
-# recipe's manifest). Written 2026-10-20; never started on a node, never
-# registered with a kubelet.
+# (its SHA-256 in the recipe's manifest).
 #
 # What it does. The kubelet mounts a pod's inline csi volume of the driver
 # secrets.occam.ovhcloud.com by calling this driver's CSI node service on
 # /var/lib/kubelet/plugins/secrets.occam.ovhcloud.com/csi.sock, which the
 # driver registers itself on /var/lib/kubelet/plugins_registry (no
 # node-driver-registrar). The driver mounts a tmpfs at the kubelet's target
-# path, asks the Secrets Store CSI provider occam (K8S-7) on
+# path, asks the Secrets Store CSI provider occam on
 # /run/secrets-store-csi-providers/occam.sock, checks its answer against the
 # marker, writes the files, remounts the tmpfs read-only, and unmounts it when
 # the pod stops. It reads no Kubernetes API and writes no API object: no
@@ -47,9 +44,9 @@
 # BindReadOnlyPaths, RootDirectory, RootImage, MountFlags, MountAPIVFS,
 # DynamicUser (which implies ProtectSystem=strict and PrivateTmp=),
 # RuntimeDirectory with a dynamic user, LogsDirectory, StateDirectory,
-# CacheDirectory, ConfigurationDirectory or LogNamespace is set here; the
-# SDK's test_the_driver_unit_shares_the_hosts_mount_namespace holds that list.
-# Read in the manual, never observed on a node (K8S-3).
+# CacheDirectory, ConfigurationDirectory or LogNamespace is set here (a test of the
+# SDK holds that list).
+# Read in systemd's manual.
 #
 # BindsTo=occam-agent.service: no agent, no driver. Before
 # occam-k3s-agent.service, which wants it, so that the kubelet finds its

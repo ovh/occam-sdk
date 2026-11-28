@@ -402,7 +402,7 @@ on the Tenants page, which ask for a confirmation before turning it on;
 Terraform (written and tested against a stub, never run against
 a control plane): `occam_tenant`'s `auto_revoke_stale_after_secs`, unset
 being off, and `force_stale_revocation` for the `409` below
-(`clients/terraform-provider-occam/README.md`).
+(`terraform-provider-occam/README.md`).
 
 - **Off by default.** Every tenant starts at `null`, and a tenant that never
   sets it is never touched - not listed, not revoked.
@@ -466,7 +466,7 @@ Revocation alone is not containment. In order:
 
    ```bash
    # your own machine - the one holding the tenant key
-   python clients/occam-sdk-python/examples/withdraw_measurement.py --cp "$OCCAM" --client-id <your client id> \
+   python examples/withdraw_measurement.py --cp "$OCCAM" --client-id <your client id> \
        --client-secret-file client_secret --key tenant.pem --key-password-file tenant.pass \
        --policies policies.json --measurement <96 hex> [--revoke-stale]
    ```

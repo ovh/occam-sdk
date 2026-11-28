@@ -7,6 +7,11 @@ status: built
 
 # Define an attestation policy
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 > **Status: built.** Policies are created, stored and **applied on every
 > attestation**: `api-gw` asks `policy-engine` before it issues a result, a
 > verdict of `fail` fails the attestation, and a policy engine that cannot
@@ -31,8 +36,8 @@ the service enforces on every attestation of your enclaves.
   (client credentials), or an administrator's token, which must then pass
   `tenant_id` in every write. See
   [Enroll a TEE node](enroll-a-tee-node.md#before-you-start). With the SDK:
-  `OccamClient(OCCAM, client_secret=…, client_id=…)` - your client's id; the
-  default, `occam-automation`, is the deployment's own client.
+  `OccamClient(OCCAM, client_secret=…, client_id=…)` - your client's id,
+  which the SDK requires: it assumes none.
 - **The measurements you approve**, computed from your images - see
   [Put the agent inside the measurement](measure-the-agent.md). A
   measurement is 96 hex characters on SEV-SNP and TDX.
@@ -208,7 +213,7 @@ of the tenant until it is signed again.
   for production. On AMD the operator's `OCCAM_SNP_MIN_TCB` floor on the
   committed TCB is what constrains firmware (verified refusing on real
   hardware). For your split secrets, your own share releaser adds your
-  floor (`--min-snp-tcb`, `occam.verify.require_snp_tcb`; occam-sdk 0.8.0);
+  floor (`--min-snp-tcb`, `occam.verify.require_snp_tcb`);
   a whole secret, released by oCCAM alone, is held to the
   operator's floor only. See
   [Trusting the verifier](../reference/trusting-the-verifier.md), which also
@@ -311,14 +316,14 @@ the policies file's shape, and the `examples/resign_policies.py --apply`
 command to run where the tenant key is; paste the definition into your
 `policies.json` in place of the old one, then run the command.
 
-**From the SDK** (since occam-sdk 1.0.0), where the tenant key
+**From the SDK**, where the tenant key
 is. For a policy that exists, `examples/set_policy_gpu.py` changes its GPU
 part in your `policies.json`, writes the policy and signs the set in one run
 (the code of `resign_policies.py --apply`):
 
 ```bash
 python examples/set_policy_gpu.py --cp "$OCCAM" \
-  --client-secret-file client_secret --key tenant.pem --key-password-file tenant.pass \
+  --client-id occam-<customer> --client-secret-file client_secret --key tenant.pem --key-password-file tenant.pass \
   --policies policies.json --policy tdx-b300-gpu \
   --gpu-required --gpu-min-count 8 --gpu-isolation multi_gpu \
   --gpu-min-driver 595.58.03 --gpu-vbios 97.10.86.00.0B
@@ -436,7 +441,7 @@ after a retirement - until you sign again; the dialog prints the command
 that does it with your key instead (`withdraw_measurement.py --unused --apply`,
 `retire_policy.py`). The operator narrows your trusted set this way, never
 widens it, and each entry says `forced_by_operator:true`. On the
-control-plane host, `tools/clean-unused.py` does the same for every tenant,
+control-plane host, `clean-unused.py` does the same for every tenant,
 signing again with a tenant's key when its kit is there.
 
 The whitelist check runs **before** a certificate is re-issued, so removing a
@@ -461,7 +466,7 @@ be withdrawn - a policy that names nothing is refused. To end such a policy,
 
 ```bash
 # A tenant that signs its policies: retire, mark it in YOUR file, sign again
-python clients/occam-sdk-python/examples/retire_policy.py --cp "$OCCAM" \
+python examples/retire_policy.py --cp "$OCCAM" \
     --client-secret-file client_secret --client-id <your client id> \
     --key tenant.pem --key-password-file tenant.pass \
     --policies policies.json --policy prod
@@ -517,7 +522,7 @@ every attestation of the tenant until it is signed again. Make the change
 in your policies file, then:
 
 ```bash
-python clients/occam-sdk-python/examples/resign_policies.py --cp "$OCCAM" \
+python examples/resign_policies.py --cp "$OCCAM" \
     --client-secret-file client_secret --client-id <your client id> \
     --key tenant.pem --key-password-file tenant.pass \
     --policies policies.json --apply <name>     # or --delete <name>
@@ -675,9 +680,9 @@ enclaves left stale takes only enclaves no longer heard). Revocation is an admin
   and `NVIDIA_B200_CC` as unknown types, so a policy still naming one is
   answered `400` when saved.
 - **Signer whitelists on TDX, or on a cVM.** Verified on SEV-SNP with a
-  guest launched by `deployment/snp/snp-lab.sh --id-block` (the line
+  guest launched by `snp-lab.sh --id-block` (the line
   sev-snp-measure's `snp-create-id-block` prints). No TD with a non-zero
-  `MROWNER` has been attested yet, and `deployment/image/image-guest.sh
+  `MROWNER` has been attested yet, and `image-guest.sh
   --id-block`, which launches an `occam-image` cVM with an ID block, has not
   yet been run.
 - **Every refusal under a retired policy, verified live.** Retiring is

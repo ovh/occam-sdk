@@ -84,6 +84,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import _cli
 from . import revocation_stream as rs
 from .client import OccamClient
 from .errors import ApiError, AuthError, NotFound, OccamError, StreamEnded
@@ -145,8 +146,8 @@ class KubernetesError(OccamError):
 def agent_node_id(enclave_node_id: str) -> str:
     """The agent's node id (the hostname part) of enrollment-svc's ``N_<hostname>_<32 hex>``.
 
-    The format is ``derive_node_id``'s (``control-plane/enrollment-svc``),
-    held on both sides to ``control-plane/shared/tests/fixtures/enclave_node_id.json``.
+    The format is the enrolment service's node id, held on both sides to
+    one set of test vectors.
     Raises :class:`ValueError` on anything else.
     """
     m = _ENCLAVE_NODE_ID.fullmatch(enclave_node_id or "")
@@ -888,7 +889,7 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--once", action="store_true",
                     help="read the durable list once, act, and exit (1 when a drain is incomplete or a read failed)")
     ap.add_argument("--dry-run", action="store_true", help="print the kubectl commands, run none")
-    return ap
+    return _cli.finish(ap, PROG)
 
 
 def main(argv: Sequence[str] | None = None, *, kubectl_argv: Sequence[str] | None = None) -> int:

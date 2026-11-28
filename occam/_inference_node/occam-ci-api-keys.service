@@ -1,4 +1,4 @@
-# The inference recipe (oCCAM lot CI-2c, 2026-10-27): the list of API key
+# The inference recipe: the list of API key
 # fingerprints the agent claimed (an application secret, 0400, the agent's)
 # copied for the gateway's group by occam-ci-api-keys.sh, as root, since the
 # gateway runs as a dynamic user that cannot read the agent's file. Started

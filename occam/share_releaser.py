@@ -10,8 +10,7 @@
         --listen 0.0.0.0:8099
 
 The same program runs as ``occam-share-releaser`` (the console script of an
-installed SDK), ``python -m occam.share_releaser``, or, from a checkout,
-``python tools/share-releaser.py`` - a shim that runs this module. It is in
+installed SDK) or ``python -m occam.share_releaser``. It is in
 the SDK so that a customer with ``pip install occam-sdk`` and no checkout has
 it; ``occam-image releaser OUT`` starts it for a registered image.
 
@@ -29,26 +28,19 @@ enclave is what it claims - and it says so in a signed EAT whose public key is
 published. You check the signature and the claims; the decision to release
 stays yours.
 
-WHY THE CRYPTOGRAPHY IS IN THIS FILE
+HOW THE TOKEN IS VERIFIED
 
-The token's ECDSA P-256 check is standard library only. Importing oCCAM's verifier, or
-trusting a library oCCAM recommended, would put the thing being checked in
-charge of the check. The point arithmetic below is unremarkable - RFC 6090 and
-SEC1, written out - and unremarkable is what it should be: you can read all of
-it in a few minutes, which is the property that matters when it is the last
-thing standing between a host and your secret.
-
-`clients/occam-verify` is an independent Rust implementation of the same
-verification, and the repository cross-checks the two. This one is here so that
-"independent" includes "does not need oCCAM's toolchain". Shipping it in the
-Python SDK does not change that: the SDK is the customer-side
-half, written apart from the service, and this file still imports nothing for
-the token's signature.
+The token goes through the same checks as :func:`occam.verify.verify`, a
+Relying Party's: ES256 only, verified with the ``cryptography`` package
+against the keys the decision plane's evidence proved and no other; a
+release receipt refused by its ``typ``; ``aud``; ``exp`` and ``nbf``/``iat``
+as integers; ``policy_result`` ``pass``; ``iss`` when you pin one with
+--issuer. Then the checks below, which are this releaser's own.
 
 WHAT IT CHECKS, AND WHAT IT DOES NOT
 
 Checked: the ES256 signature against the key a measured decision plane proved
-it holds (below); `exp`; `aud`; the tenant; that `policy_result` is `pass`;
+it holds (below); `exp`; `aud`; `iss` with --issuer; the tenant; that `policy_result` is `pass`;
 with --measurement, that the enclave's measurement is one you named, whole
 (96 hex for SEV-SNP and TDX; 64 for a 32-byte value;
 any other length refused at start; --measurement and --tenant required with
@@ -78,8 +70,7 @@ policy without DEBUG or MIGRATE_MA, a MEASUREMENT that is one of YOURS, and a
 REPORT_DATA that binds the key - and accepts tokens signed by THAT key and no
 other. That is not trusting oCCAM's library: the SDK is the customer-side half,
 written apart from the service, and verifying an AMD RSA-PSS chain is not code
-to hand-write in a file meant to be read in minutes. The token's own ES256 check
-stays the arithmetic below.
+to hand-write in a file meant to be read in minutes.
 
 The guest's key is born at every boot, so a token under an unknown kid makes
 the releaser fetch the evidence again and re-verify it. Re-fetching is safe
@@ -245,10 +236,8 @@ process memory in the clear. It is the shortest complete thing that shows the
 protocol works, and it is meant to be read and then replaced.
 """
 import argparse
-import base64
 import datetime
 import errno
-import hashlib
 import json
 import os
 import re
@@ -259,11 +248,13 @@ import tempfile
 import threading
 import time
 import urllib.parse
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # The SDK's customer-side halves: the ECIES wrap to the enclave's key, the
 # AMD check of the decision plane's evidence, and its refusal type.
+from ._b64 import b64url_decode
+from . import _cli
+from ._https import MAX_PUBLIC_BYTES, fetch as https_fetch
 from .errors import OccamError, VerificationError
 from .release_log import STATE_VERSION as rl_state_version
 from .release_log import (ReleaseLogError, accepted_statements, check_max_age_days, check_min_index,
@@ -274,88 +265,16 @@ from .release_statement import load_public_key, read_statements, retired_measure
 from .relying_party_nonce import new as new_nonce
 from .secret_wrap import wrap_for
 from .signer_evidence import UntrustedMeasurement, verify_signer_evidence
-from .verify import TDX_TEE_TYPES, AttestationResult, parse_snp_tcb_floor, require_gpu, require_snp_tcb
+from .verify import (TDX_TEE_TYPES, AttestationResult, _decode_jws, _verify_token, parse_snp_tcb_floor,
+                     require_gpu, require_snp_tcb)
 
-# ── P-256, from SEC 2 §2.4.2 ──────────────────────────────────────────
+__all__ = ["main"]
 
-P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
-A = P - 3
-N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
-GX = 0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296
-GY = 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5
-B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
-
-
-def inv(x, m=P):
-    return pow(x, m - 2, m)
-
-
-def point_add(p, q):
-    """Jacobian would be faster; affine is shorter and this runs once."""
-    if p is None:
-        return q
-    if q is None:
-        return p
-    (x1, y1), (x2, y2) = p, q
-    if x1 == x2 and (y1 + y2) % P == 0:
-        return None
-    if p == q:
-        lam = (3 * x1 * x1 + A) * inv(2 * y1) % P
-    else:
-        lam = (y2 - y1) * inv(x2 - x1) % P
-    x3 = (lam * lam - x1 - x2) % P
-    return (x3, (lam * (x1 - x3) - y1) % P)
-
-
-def point_mul(k, p):
-    r = None
-    while k:
-        if k & 1:
-            r = point_add(r, p)
-        p = point_add(p, p)
-        k >>= 1
-    return r
-
-
-def on_curve(point):
-    """y^2 == x^3 + ax + b, mod p. A public key off the curve is not a key."""
-    x, y = point
-    return (y * y - (x * x * x + A * x + B)) % P == 0
-
-
-def ecdsa_verify(pub, digest, r, s):
-    """SEC1 §4.1.4. Returns True only for a signature that verifies."""
-    if not (1 <= r < N and 1 <= s < N):
-        return False
-    e = int.from_bytes(digest, "big")
-    w = inv(s, N)
-    p1 = point_mul(e * w % N, (GX, GY))
-    p2 = point_mul(r * w % N, pub)
-    pt = point_add(p1, p2)
-    if pt is None:
-        return False
-    return pt[0] % N == r
-
-
-# ── JOSE ──────────────────────────────────────────────────────────────
-
-
-def unb64u(text):
-    if isinstance(text, str):
-        text = text.encode()
-    return base64.urlsafe_b64decode(text + b"=" * (-len(text) % 4))
-
-
-def key_for(jwks, kid):
-    for k in jwks.get("keys", []):
-        if kid is None or k.get("kid") == kid:
-            if k.get("kty") != "EC" or k.get("crv") != "P-256":
-                continue
-            return (
-                int.from_bytes(unb64u(k["x"]), "big"),
-                int.from_bytes(unb64u(k["y"]), "big"),
-            )
-    return None
+def _has_key(jwks, kid):
+    """Whether ``jwks`` (``{"keys": [...]}``) holds a key under ``kid``
+    (any key when ``kid`` is None)."""
+    keys = jwks.get("keys") if isinstance(jwks, dict) else None
+    return any(isinstance(k, dict) and (kid is None or k.get("kid") == kid) for k in keys or [])
 
 
 def measurement_arg(value):
@@ -414,14 +333,14 @@ def wrap_for_enclave(claims, requested_key_b64, share_b64, requested_xwing_b64=N
         return None, ("--require-wrap-v2: the verdict names no X-Wing key (an older agent "
                       "that registers none), and this releaser answers in v2 only")
     try:
-        return wrap_for(unb64u(named), unb64u(named_xwing) if named_xwing else None,
-                        unb64u(share_b64)), None
+        return wrap_for(b64url_decode(named), b64url_decode(named_xwing) if named_xwing else None,
+                        b64url_decode(share_b64)), None
     except Exception as e:  # noqa: BLE001 - refused either way; say why
         return None, "could not wrap to the enclave's key: %s" % e
 
 
 # The most GPUs one attestation carries: the service's
-# `occam_shared::gpu_evidence::MAX_EVIDENCES` (D12), and the bound of a GPU
+# `occam_shared::gpu_evidence::MAX_EVIDENCES`, and the bound of a GPU
 # image's `OCCAM_GPU_COUNT`.
 MAX_GPUS = 16
 
@@ -437,7 +356,7 @@ def gpu_count_arg(value):
         raise argparse.ArgumentTypeError("%r is not a number of GPUs" % value) from None
     if not 1 <= n <= MAX_GPUS:
         raise argparse.ArgumentTypeError(
-            "%r: a result carries 1 to %d GPUs (the service's bound, D12)" % (value, MAX_GPUS))
+            "%r: a result carries 1 to %d GPUs (the service's bound)" % (value, MAX_GPUS))
     return n
 
 
@@ -520,45 +439,26 @@ def check_policy_claim(claims, signer, min_epoch):
     return None
 
 
-def verify_eat(token, jwks, audience, tenant, measurements):
-    """-> (claims, None) or (None, reason). Never raises on bad input."""
+def verify_eat(token, jwks, audience, tenant, measurements, issuer=None, now=None):
+    """-> (claims, None) or (None, reason). Never raises on bad input.
+
+    The signature and the claims a Relying Party checks are
+    :func:`occam.verify.verify`'s own (``cryptography``, ES256, the keys of
+    ``jwks`` and no other, no release receipt, ``iss`` when ``issuer`` is
+    given, ``aud``, ``exp`` without leeway, ``nbf``/``iat``, ``policy_result``
+    ``pass``); the tenant and the measurement are this releaser's.
+    """
+    keys = jwks.get("keys") if isinstance(jwks, dict) else None
+    if not isinstance(keys, list) or not all(isinstance(k, dict) for k in keys):
+        return None, "no verified key to check the token with"
     try:
-        head_b64, body_b64, sig_b64 = token.split(".")
-        header = json.loads(unb64u(head_b64))
-        claims = json.loads(unb64u(body_b64))
-        sig = unb64u(sig_b64)
-    except Exception:
-        return None, "the token is not a well-formed JWS"
-
-    if header.get("alg") != "ES256":
-        return None, "alg is %r, not ES256" % header.get("alg")
-    if len(sig) != 64:
-        return None, "the signature is %d bytes, not the 64 of raw r||s" % len(sig)
-
-    pub = key_for(jwks, header.get("kid"))
-    if pub is None:
-        return None, "no P-256 key in the JWKS matches kid %r" % header.get("kid")
-    if not on_curve(pub):
-        return None, "the JWKS key is not a point on P-256"
-
-    digest = hashlib.sha256(("%s.%s" % (head_b64, body_b64)).encode()).digest()
-    r = int.from_bytes(sig[:32], "big")
-    s = int.from_bytes(sig[32:], "big")
-    if not ecdsa_verify(pub, digest, r, s):
-        return None, "the signature does not verify against the published key"
-
-    # Signature first, claims second: an unverified claim is not a claim.
-    now = int(time.time())
-    if claims.get("exp", 0) <= now:
-        return None, "the token expired %ds ago" % (now - claims.get("exp", 0))
-    aud = claims.get("aud")
-    aud = aud if isinstance(aud, list) else [aud]
-    if audience not in aud:
-        return None, "aud is %r and does not contain %r" % (aud, audience)
+        claims = _verify_token(token, keys, issuer=issuer, audience=audience, expected_nonce=None,
+                               leeway_seconds=0, allow_failed=False,
+                               now=int(time.time()) if now is None else now)
+    except VerificationError as e:
+        return None, str(e)
     if tenant and str(claims.get("tenant_id")) != tenant:
         return None, "the token is for tenant %r" % claims.get("tenant_id")
-    if claims.get("policy_result") != "pass":
-        return None, "policy_result is %r" % claims.get("policy_result")
     if measurements:
         got = measurement_of(claims)
         if got.lower() not in measurements:
@@ -723,7 +623,11 @@ def tls_context(insecure, cafile):
     if insecure and cafile:
         raise SystemExit(TLS_ONE_OR_THE_OTHER)
     if insecure:
-        return ssl._create_unverified_context()  # noqa: S323 - testing only, said by the option's name
+        # Testing only, said by the option's name: no certificate verified.
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
     if cafile:
         try:
             return ssl.create_default_context(cafile=cafile)
@@ -1167,15 +1071,21 @@ class TeeSigner:
         self.tried = {}
         self.last = float("-inf")
         self._refresh_trusted = None
+        # One refresh at a time: every request runs in its own thread, and
+        # the keys, the fetch times and the trusted set are this object's.
+        self._lock = threading.RLock()
         self.refresh(force=True)
 
     @property
     def jwks(self):
-        return {"keys": list(self.keys.values())}
+        with self._lock:
+            return {"keys": list(self.keys.values())}
 
     def _fetch(self, url):
-        with urllib.request.urlopen(url, timeout=10, context=self.context) as r:
-            return r.read()
+        status, body = https_fetch(url, timeout=10, limit=MAX_PUBLIC_BYTES, context=self.context)
+        if status != 200:
+            raise OSError("%s answered %d" % (url, status))  # a refusal of the fetch, as a network one
+        return body
 
     def trusted_measurements(self):
         """The measurements a decision plane's evidence may prove: those
@@ -1254,16 +1164,18 @@ class TeeSigner:
         if not force:
             if kid is not None and not (isinstance(kid, str) and KID_SHAPE.match(kid)):
                 return False
-            if not self._may_fetch(kid):
-                return False
+            with self._lock:
+                if not self._may_fetch(kid):
+                    return False
         refused = self._refusal_types()
-        # Once per refresh, whatever the URLs asked. With a
-        # release log this reads the poll's cached set, never the log.
-        self._refresh_trusted = self.trusted_measurements()
-        try:
-            return self._refresh(kid, force, refused)
-        finally:
-            self._refresh_trusted = None
+        with self._lock:
+            # Once per refresh, whatever the URLs asked. With a
+            # release log this reads the poll's cached set, never the log.
+            self._refresh_trusted = self.trusted_measurements()
+            try:
+                return self._refresh(kid, force, refused)
+            finally:
+                self._refresh_trusted = None
 
     def _refresh(self, kid, force, refused):
         self.forget_unstated()
@@ -1297,10 +1209,12 @@ class TeeSigner:
 
 
 def kid_of(token):
+    """The ``kid`` of a token's header, or None when it has none or does not decode."""
     try:
-        return json.loads(unb64u(token.split(".")[0])).get("kid")
-    except Exception:
+        kid = _decode_jws(token)[2].get("kid")
+    except VerificationError:
         return None
+    return kid if isinstance(kid, str) else None
 
 
 def make_handler(shares, args, tee, nonces):
@@ -1356,22 +1270,27 @@ def make_handler(shares, args, tee, nonces):
                 req = json.loads(self.rfile.read(n))
             except Exception:
                 return self._json(400, {"error": "body is not JSON"})
+            if not isinstance(req, dict):
+                return self._json(400, {"error": "body is not a JSON object"})
 
             name = req.get("name")
-            if name not in shares:
+            if not isinstance(name, str) or name not in shares:
                 # Same refusal as a failed verification, deliberately: telling
                 # a caller which names exist turns this into a directory.
                 sys.stderr.write("refused: no share named %r\n" % name)
                 return self._json(403, {"error": "refused"})
 
-            token = req.get("attestation_jwt") or ""
+            token = req.get("attestation_jwt")
+            if not isinstance(token, str):
+                token = ""
             # A kid the verified key does not carry: the guest may have
             # rebooted. Re-verify its evidence, then decide on that key.
             kid = kid_of(token)
-            if key_for(tee.jwks, kid) is None:
+            if not _has_key(tee.jwks, kid):
                 tee.refresh(kid)
             claims, why = verify_eat(
                 token, tee.jwks, args.audience, args.tenant, args.measurement,
+                issuer=getattr(args, "issuer", None),
             )
             if claims is not None and args.policy_signer:
                 why = check_policy_claim(claims, args.policy_signer, args.min_set_epoch)
@@ -1543,6 +1462,8 @@ def main(argv=None):
     ap.add_argument("--min-set-epoch", type=int, default=1,
                     help="with --policy-signer: the oldest policy-set epoch accepted (default 1)")
     ap.add_argument("--audience", required=True, help="the aud your tokens carry")
+    ap.add_argument("--issuer", default=None,
+                    help="the iss your tokens carry (https://<domain>/api); checked when given")
     ap.add_argument("--tenant", help="refuse tokens for any other tenant")
     ap.add_argument("--measurement", action="append", default=[], type=measurement_arg,
                     help="accept only these measurements, whole: 96 hex for SEV-SNP and TDX, "
@@ -1582,7 +1503,7 @@ def main(argv=None):
     ap.add_argument("--gpu-share", action="append", default=[], metavar="NAME",
                     help="with --require-gpu: the shares that require the GPUs (repeatable); "
                          "without it, every share")
-    args = ap.parse_args(argv)
+    args = _cli.finish(ap, "occam-share-releaser").parse_args(argv)
     if args.insecure_jwks and args.ca_cert:
         raise SystemExit(TLS_ONE_OR_THE_OTHER)  # before a share is read
     check_release_options(args)

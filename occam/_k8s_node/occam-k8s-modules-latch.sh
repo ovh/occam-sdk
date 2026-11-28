@@ -1,19 +1,20 @@
 #!/bin/sh
-# The k8s-node recipe's module latch (oCCAM lot K8S-9, K8S-HARD-03), run once
+# The k8s-node recipe's module latch, run once
 # per boot by occam-k8s-modules-latch.service before k3s starts: it loads
 # the modules a node needs (modules.conf, measured with the root), then sets
 # kernel.modules_disabled=1, which no write can undo until the next boot, and
 # reads it back. A module the kernel loads later is one nobody measured; none
 # can be loaded once the latch holds. POSIX sh; measured with the node's
-# dm-verity root. Written 2026-10-17; never run on a node.
+# dm-verity root.
 #
 # Why the list: this runs before k3s starts (never after it: k3s's READY
 # waits on the untrusted Kubernetes server), so every module k3s loads at
 # start (pkg/agent/syssetup/setup.go:33-43 at v1.37.1+k3s1), and every one
 # the CNI, kube-proxy's rules and the network policy controller load when
 # they first need one (a VXLAN interface, a Service's NAT rules, an ipset),
-# is loaded here first; k3s's own modprobe then finds its modules loaded. The list is composed from those sources, not captured on a
-# node: K8S-3 compares it with the "modules at the latch" line this prints
+# is loaded here first; k3s's own modprobe then finds its modules loaded.
+# The list is composed from those sources, not captured on a
+# node: compare it with the "modules at the latch" line this prints
 # and with lsmod after a Service with two endpoints and a NetworkPolicy. A
 # module that fails to load is a WARN and the latch is set anyway: the node
 # then lacks that module, which fails closed (the feature it serves does not

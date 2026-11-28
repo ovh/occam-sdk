@@ -1,0 +1,10 @@
+{
+  "about": "The SDK's offline vectors. amd-turin-*: a genuine SEV-SNP report of an AMD EPYC 9135 (Turin) and the AMD collateral that verifies it to AMD's root; sample.json: results signed by a published sample key; release-log.json: release log test vectors.",
+  "sha256": {
+    "amd-turin-cert-chain.pem": "cc9a52fbed3fbc6e4a0a50149a541a75938f975658909c2a6084767829b36e85",
+    "amd-turin-report.bin": "95ecdeda9277ac6e23f23f8ffed63462bc28a58f28a1b402eabc726418130c28",
+    "amd-turin-vcek.der": "f0613ffe53c6b1a73a8eab776bcfa73f9fceb9a4722fcd53f33f52b0668ad1bc",
+    "release-log.json": "3c6696ae3fbdcd017e81994d3f63686e8c096b0587141755963ef43e5770fd55",
+    "sample.json": "45eb7eddaa0abe198e7a4552fb120a4ba6e2ef525d7ad5daf7851e6f02767e3a"
+  }
+}

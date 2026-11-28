@@ -16,6 +16,18 @@ Two families, and the distinction is the one an integrator has to make:
 from __future__ import annotations
 
 
+__all__ = [
+    "ApiError",
+    "AuthError",
+    "NotFound",
+    "OccamConnectionError",
+    "OccamError",
+    "RevocationCheckFailed",
+    "StreamEnded",
+    "VerificationError",
+]
+
+
 class OccamError(Exception):
     """Common root, so that a caller can catch everything at once."""
 
@@ -64,6 +76,17 @@ class AuthError(OccamError):
 
     Distinct from an API 401: here the fault lies in the credentials or in the
     authorization server's URL, and not in what was requested.
+    """
+
+
+class OccamConnectionError(ApiError, AuthError):
+    """The control plane, or its authorization server, could not be reached:
+    no answer at all (refused, reset, timed out, a name that does not resolve).
+
+    ``status`` is 0. A subclass of :class:`ApiError` and of :class:`AuthError`,
+    the two classes an unreachable server raised before it existed, so that a
+    caller catching either still catches it; catch this one to tell "not
+    reached" from "refused".
     """
 
 

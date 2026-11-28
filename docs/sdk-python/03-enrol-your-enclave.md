@@ -73,13 +73,12 @@ which performs steps 1 to 4 for you.
 - Your tenant has **no key registered yet**. If it has one,
   `enable_signed_policies` refuses. Go to
   [Changing things later](#changing-things-later).
-- On an SEV-SNP host: `sudo ./deployment/0_AUDIT_PLATFORM.sh` must print
+- On an SEV-SNP host: `sudo occam-host audit` must print
   `oCCAM READY - TEE type: SEV_SNP`. SEV-SNP needs SME, SEV-ES with a
   non-zero ASID split and SNP enabled in the BIOS, and a kernel recent
   enough to host SNP guests; the audit says which is missing.
-- On an Intel TDX host: `sudo ./deployment/6_HOST_TEE_TDX.sh
-  status` must show the Quote Generation Service running and say, for each
-  TD, whether it is served
+- On an Intel TDX host: `sudo occam-host audit` must show the Quote
+  Generation Service running and say, for each TD, whether it is served
   ([Enroll a TEE node](../attestation-service/how-to/enroll-a-tee-node.md#intel-tdx)).
 
 ## 1. Build an image whose measurement covers the agent
@@ -96,8 +95,9 @@ firmware **only**. Any kernel and any agent would match it. You need
 `kernel-hashes=on`, and an OVMF that reserves the kernel-hashes table.
 
 ```bash
-# SNP host: is this OVMF usable? (no launch needed)
-python tools/ovmf-hash-table.py OVMF.fd
+# your machine: the firmware the control plane publishes, verified by its SHA-256
+occam-firmware list --cp https://<domain>
+occam-firmware fetch --cp https://<domain> <name|sha256> --out OVMF.fd
 ```
 
 Only an OVMF built from `OvmfPkg/AmdSev/AmdSevX64.dsc` reserves the table.
@@ -106,21 +106,25 @@ hashes table area is invalid (base=0x0 size=0x0)`.
 
 The agent must be **inside the initrd**, with a hook that installs it over
 the root filesystem's copy before `init` runs. Otherwise the process that
-runs is an unmeasured binary. The repository's reference procedure:
+runs is an unmeasured binary. **For your own image, `occam-image build` does
+all of this** ([Build a cVM (Confidential VM) image](10-build-a-confidential-vm-image.md)):
+it is the route this kit recommends. The rest of this step describes the
+operator's reference procedure for a hand-built guest, run with the
+deployment's scripts on the host (ask your operator for them):
 
 ```bash
-# SNP host, from the repository root
-sudo ./deployment/snp/build-amdsev-ovmf.sh                  # an OVMF with the table (RELEASE by default)
+# SNP host, the operator's deployment scripts
+sudo ./build-amdsev-ovmf.sh                  # an OVMF with the table (RELEASE by default)
 sudo GUEST_IP=<guest address> GUEST_PORT=22 SSH_KEY=<key> \
-     ./deployment/snp/build-measured-initrd.sh              # guest must be up once; copies its kernel,
-                                                            # appends the agent + hook to its initrd
-sudo OVMF=<the .fd step 1 printed> ./deployment/snp/snp-lab.sh --measured-boot --redeploy --keep
+     ./build-measured-initrd.sh              # guest must be up once; copies its kernel,
+                                             # appends the agent + hook to its initrd
+sudo OVMF=<the .fd step 1 printed> ./snp-lab.sh --measured-boot --redeploy --keep
 ```
 
 `build-measured-initrd.sh` reaches the running guest over SSH
 (`GUEST_IP`, `GUEST_PORT`, `SSH_KEY`) and writes into `WORK` (default
 `/opt/AMDSEV`); `--agent <path>` takes the agent binary from a file instead
-of the guest. `snp-lab.sh` is the repository's own launcher; any launcher
+of the guest. `snp-lab.sh` is the deployment's own launcher; any launcher
 that keeps the three properties below will do.
 
 **The ordinary boot is only a way to get a running guest.** It needs the
@@ -172,7 +176,7 @@ State them byte for byte as the guest will be launched.
 If `covers` says `OVMF and VMSA only - no kernel, no initrd, no agent`, you
 omitted `kernel`, and the value constrains nothing you care about.
 `transcript` lists every intermediate digest, to diff against
-`tools/snp-digest-steps.py` (`sev-snp-measure`) if you disagree.
+`sev-snp-measure`'s own steps if you disagree.
 
 **Optional: a measured root filesystem** (verified on real hardware: a
 disk-bound node registered this way runs under a policy requiring it, and a
@@ -239,8 +243,8 @@ with open("policies.json", "w", encoding="utf-8") as fh:
     json.dump({"policies": policies}, fh, indent=2)
 ```
 
-`examples/onboard_tenant.py` and `tools/provision-disk-bound-node.py`
-([step 9](09-bind-a-node-disk.md)) read `policies.json` in this form or as a
+`examples/onboard_tenant.py` and the operator's disk-bound node tool
+([chapter 9](09-bind-a-node-disk.md)) read `policies.json` in this form or as a
 bare list, and write it back in the form they read.
 
 `enable_signed_policies`:
@@ -276,7 +280,8 @@ state = client.get_whitelist_signature()
 epoch = state["set_epoch"] + 1
 client.submit_whitelist_signature(epoch, ts.sign_whitelist(key, tenant, epoch, sorted(approved)))
 client.require_signed_whitelist(True)           # 409 until a signature covers the current set
-assert client.get_whitelist_signature()["signature_matches_current_set"]
+if not client.get_whitelist_signature()["signature_matches_current_set"]:
+    raise RuntimeError("the signature does not cover the whitelist the service holds")
 ```
 
 A measurement you did not put there makes `held != approved`. That is gate 2
@@ -289,7 +294,7 @@ is already there) → whitelist signature → optionally require it:
 
 ```bash
 # your machine
-python clients/occam-sdk-python/examples/onboard_tenant.py \
+python examples/onboard_tenant.py \
     --cp https://<domain> \
     --client-secret-file client_secret --client-id <your client id> \
     --key tenant.pem --key-password-file tenant.pass \
@@ -329,8 +334,9 @@ A TD's measurement is the TD measurement over MRTD and RTMR0-2
 For a TD booted by measured direct boot, `compute_measurement(...,
 tee_type="TDX")` has the service compute MRTD and RTMR0-2 from the OVMF (the
 body), the memory, the kernel's Authenticode SHA-384, the initrd's SHA-384,
-the command line and the three ACPI blobs that
-`deployment/tdx/tdx-acpi-tables.sh` writes on the TDX host. The SDK computes
+the command line and the three ACPI blobs the TDX host's operator generates
+for its QEMU (your operator gives you them, or uses a launch profile that
+records their digests). The SDK computes
 those digests locally (`occam.tdx_image`) and never sends the kernel or the
 initrd. Verified on real hardware: the service computed a running TD's
 measurement from its image, stored it `source = build`, and the TD attests
@@ -364,12 +370,11 @@ change one and regenerate them.
 
 **Read from a running TD (`source = observed`).** Pass the TD measurement
 read from the TD's own quote - `occam.tdx_measurement.td_measurement_from_quote`
-computes it from a quote, and `deployment/tdx/tdx-lab.sh` saves it to
-`td-measurement.hex`:
+computes it from a quote; save it to `td-measurement.hex`:
 
 ```bash
 # your machine
-python clients/occam-sdk-python/examples/onboard_tenant.py \
+python examples/onboard_tenant.py \
     --cp https://<domain> \
     --client-secret-file client_secret --client-id <your client id> \
     --key tenant.pem --key-password-file tenant.pass \
@@ -458,7 +463,7 @@ sudo bash /tmp/occam-install.sh \
 
 Download, then run: `curl -sf … | sudo bash` hides a failed download, since
 `-s` silences the error, `-f` sends nothing, and bash runs the empty script
-without a word. `install.sh` is `deployment/3_INSTALL_AGENT.sh` as the control plane serves
+without a word. `install.sh` is the agent's installer as the control plane serves
 it. It detects the TEE, installs the signed `.deb`, writes
 `/etc/occam/agent.env` and a hardened systemd unit, and starts the agent.
 **Pin the signing key.** Without `--signing-key-sha256` the key is fetched
@@ -591,7 +596,7 @@ operator with the `request_id` from the error body.
 
   ```bash
   # your machine
-  python clients/occam-sdk-python/examples/withdraw_measurement.py \
+  python examples/withdraw_measurement.py \
       --cp https://<domain> --client-secret-file client_secret --client-id <your client id> \
       --key tenant.pem --key-password-file tenant.pass \
       --policies policies.json --measurement <96 hex, or 64 for a pre-cutover row> [--revoke-stale]
@@ -623,7 +628,7 @@ operator with the `request_id` from the error body.
 
   ```bash
   # your machine: the plan first, nothing changed
-  python clients/occam-sdk-python/examples/withdraw_measurement.py \
+  python examples/withdraw_measurement.py \
       --cp https://<domain> --client-secret-file client_secret --client-id <your client id> \
       --key tenant.pem --key-password-file tenant.pass \
       --policies policies.json --unused [--keep <hex> ...] [--retire-emptied [--abandon-secret NAME ...]]
@@ -690,7 +695,7 @@ policies has **every attestation refused**, and under gate 2 every enrolment
 and renewal too. A 32-byte prefix cannot be lengthened: an image you no
 longer have is registered again from a fresh build.
 
-**The steps**, from your machine, with SDK 0.3.0 or later
+**The steps**, from your machine
 ([Install](02-install-and-authenticate.md)):
 
 1. **Register each image again** with `compute_measurement` (step 2): the

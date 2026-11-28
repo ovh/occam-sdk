@@ -7,6 +7,11 @@ status: built
 
 # The attested decision plane
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 The decision plane is the code that decides an attestation and the key that
 signs the result. This page describes how oCCAM runs both inside measured
 SEV-SNP guests, what a Relying Party checks, and every input the guests still
@@ -34,7 +39,7 @@ plane and the guests:
   verifier) and your own list of decision-plane measurements you trust. The
   procedure is [Verify the decision plane](../how-to/verify-the-decision-plane.md).
 - **Operator:** an SNP host with a measured AmdSev OVMF
-  (`deployment/snp/build-amdsev-ovmf.sh`); the commands are in [High availability, section 3](high-availability.md#3-the-decision-plane-as-several-guests).
+  (`build-amdsev-ovmf.sh`); the commands are in [High availability, section 3](high-availability.md#3-the-decision-plane-as-several-guests).
 - Results are signed in a guest only when the deployment routes the
   `occam-api-gw` Service to the guests: check `result_signer` in
   `GET /.well-known/attestation-service`, then prove it with the evidence.
@@ -65,7 +70,7 @@ code can use. That means three services in one measured guest, `api-gw`,
                         |   headers from no other peer
                         v
             EndpointSlice occam-api-gw-guests   (written by decision-plane-route.sh --to-guest,
-                        |                         kept by 2_DEPLOY_OCCAM.sh via decisionPlane.guestEndpoints)
+                        |                         kept by 06-deploy.sh via decisionPlane.guestEndpoints)
           +-------------+--------------+
           v                            v
  +-- guest 0, 192.168.100.3 ----+  +-- guest 1, 192.168.100.4 ----+   SNP host bridge
@@ -116,7 +121,7 @@ endorsement: check every key you accept against its own evidence.
 all six steps without any of the service's code. `fetch_signer_evidence(issuer, kid)`
 sends `?kid=`, and `expected_kid=` refuses evidence under a different
 thumbprint, which catches a server that ignores the parameter.
-`clients/occam-verify` does none of these checks.
+`occam-verify` does none of these checks.
 
 ## Phase 1 - the key and its evidence
 
@@ -128,7 +133,7 @@ thumbprint, which catches a server that ignores the parameter.
 | The JWKS lists result keys only | `api-gw/src/jwks.rs` |
 | `/.well-known/signer-evidence`, 404 in `okms` mode | `api-gw/src/rest/well_known.rs` |
 | Collateral for the guest's own report, verified first | `verifier-svc`: `POST /collateral/snp` |
-| The Relying Party check, independent of the service | `clients/occam-sdk-python/occam/signer_evidence.py` |
+| The Relying Party check, independent of the service | `occam/signer_evidence.py` |
 
 In both modes, the discovery document (`/.well-known/attestation-service`)
 publishes `result_signer`, `signer_evidence_uri` and
@@ -145,11 +150,11 @@ result is never an API credential.
 
 | Piece | Where |
 |---|---|
-| The initramfs, which is the whole root filesystem | `deployment/snp/build-decision-plane-initrd.sh` - takes the guest kernel and its modules from the Ubuntu packages pinned in `deployment/snp/dp-kernel.pin.json` (each `.deb` held to its SHA-256 and size, the kernel image to its own SHA-256, `deployment/snp/dp-kernel.py`), never from a network peer, or `--kernel` and `--modules` given by hand |
-| Its `/init`: modules, network, credentials, the three services, no restart | `deployment/snp/decision-plane-init.sh` |
-| Measured firmware, RELEASE by default (`--debug` for DEBUG) | `deployment/snp/build-amdsev-ovmf.sh` |
-| Launch, then check the guest the way a Relying Party would | `deployment/snp/decision-plane-guest.sh [--instance N] --creds-from-cluster` |
-| Route the `occam-api-gw` Service to the guests, and back | `deployment/snp/decision-plane-route.sh --to-guest \| --to-pods \| --status \| --verify-latest` |
+| The initramfs, which is the whole root filesystem | `build-decision-plane-initrd.sh` - takes the guest kernel and its modules from the Ubuntu packages pinned in `dp-kernel.pin.json` (each `.deb` held to its SHA-256 and size, the kernel image to its own SHA-256, `dp-kernel.py`), never from a network peer, or `--kernel` and `--modules` given by hand |
+| Its `/init`: modules, network, credentials, the three services, no restart | `decision-plane-init.sh` |
+| Measured firmware, RELEASE by default (`--debug` for DEBUG) | `build-amdsev-ovmf.sh` |
+| Launch, then check the guest the way a Relying Party would | `decision-plane-guest.sh [--instance N] --creds-from-cluster` |
+| Route the `occam-api-gw` Service to the guests, and back | `decision-plane-route.sh --to-guest \| --to-pods \| --status \| --verify-latest` |
 
 **There is no root filesystem.** An unmeasured root filesystem could carry
 an SSH key, a systemd unit or a replaced libc, and any of them could read the
@@ -166,7 +171,7 @@ the guest needs, and no sshd, no getty and no login.
 - a measured `nsswitch.conf` with `hosts: files dns`, because without one
   glibc asks DNS first, and DNS is the operator's;
 - the issuer, the audience, the trusted proxies, the region (read from
-  `deployment/.env`, never defaulted), the SNP TCB floor, the single-socket
+  `.env`, never defaulted), the SNP TCB floor, the single-socket
   rule and the guests' network and gateway (`--guest-net`, default
   `192.168.100.0/24`). The guest's own address is not measured: it is
   injected, below, and checked against the measured network, which is what
@@ -202,8 +207,8 @@ the operator holds anyway - not a different measurement.
 
 The guest reaches PostgreSQL only when the chart's `decisionPlane.guestCidr`
 admits its address (`networkpolicy-decision-plane.yaml`), rendered from
-`2_DEPLOY_OCCAM.sh --decision-plane-guests <list>`, a comma-separated list of
-/32 addresses kept in `deployment/.env` as `OCCAM_DECISION_PLANE_GUEST_CIDR`.
+`06-deploy.sh --decision-plane-guests <list>`, a comma-separated list of
+/32 addresses kept in `.env` as `OCCAM_DECISION_PLANE_GUEST_CIDR`.
 
 `decision-plane-guest.sh` then does, on the SNP host, what no test can. It
 fetches `/.well-known/signer-evidence` from the running guest, recomputes
@@ -218,8 +223,8 @@ EndpointSlice `occam-api-gw-guests` itself. That slice lists every guest
 that `decision-plane-guest.sh` verified and that answers `/healthz`, at
 `192.168.100.(3+N):8446`. It deletes the slices the Kubernetes controllers
 would otherwise keep pointing at the pod. The script records the guests in
-`OCCAM_DECISION_PLANE_GUEST_ENDPOINTS` in `deployment/.env`, and
-`2_DEPLOY_OCCAM.sh` renders them as `decisionPlane.guestEndpoints`, so a
+`OCCAM_DECISION_PLANE_GUEST_ENDPOINTS` in `.env`, and
+`06-deploy.sh` renders them as `decisionPlane.guestEndpoints`, so a
 deploy keeps the routing. `--to-pods` restores the selector. The api-gw pods
 keep running throughout, so going back costs one command and no deploy.
 Before it routes, `--to-guest` waits until every running guest has been up
@@ -310,7 +315,7 @@ a v1 signature is refused.
 Each policy covers the TEE types, the MRENCLAVE and MRSIGNER lists,
 `min_isvsvn`, `tcb_policy`, `require_split_secret`, `attestation_ttl_secs`,
 `cert_ttl_secs` and the GPU block. The tenant signs with
-`tools/sign-whitelist.py sign-policies`, which is an independent
+`sign-whitelist.py sign-policies`, which is an independent
 implementation, held to the same test vectors as the service's. The service verifies over its stored rows through one loader,
 `occam_shared::policy_set_store`, which `api-gw` and `policy-engine` share.
 `policy-engine`'s `POST /api/v1/policies/signed-evaluate` makes the
@@ -375,7 +380,7 @@ use a measurement (`enclaves_using` on `GET /api/v1/enclaves/mrenclaves`,
 observed on the live service). For such a tenant it does not withdraw: it
 cannot re-sign, the tenant key not being on the server, and it gives the
 command to run where the key is, the SDK's
-`clients/occam-sdk-python/examples/withdraw_measurement.py`, which
+`examples/withdraw_measurement.py`, which
 removes the value from the tenant's policies, re-signs the policy set,
 withdraws it and re-signs the whitelist. The route
 `DELETE /api/v1/enclaves/mrenclaves/{hex}` withdraws without re-signing.
@@ -526,7 +531,7 @@ a manifest of every input beside it, and the repository has the tools to
 rebuild the three binaries from a commit and to hold a published archive to
 them. These tools are not part of this documentation set: the steps need a
 clone of the oCCAM repository at the published commit (Python 3 and, for
-the binaries, Rust 1.98.1 by rustup; for the archive, GNU cpio 2.13 or
+the binaries, by rustup the Rust the commit's tools pin, 1.100.0; for the archive, GNU cpio 2.13 or
 later). The deploy builds the three binaries from the commit, and a nightly
 check on the operator's host rebuilds the archive equal to the one in
 service (observed). No second machine has rebuilt it

@@ -7,6 +7,11 @@ status: built
 
 # Known gaps
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 Ordered by **dependency**, not by severity: each step makes the next one
 verifiable. Every entry states the current state first. What is closed is not
 listed here - it is in [what works today](what-works-today.md) with the
@@ -53,31 +58,6 @@ customer before it puts a workload on the service.
 | Doc and code contradictions: the pages are corrected; what remains in code comments, the SDK and tools | 22 |
 | `occam-image`: `/data` re-keying exists in the guest init only; a policy revoked refusing the keys at boot not observed, nor on TDX two TDs of one image at once | 21, 22 |
 | Audit entries in the first details format (`details_format = 1`) still cost one OKMS call each to read and are not re-sealed, by design; the CSV export lists them unopened | 20 |
-
-## 01 - Make the state of the code verifiable
-
-**Current state.** A Rust change is unbuilt until it is built and tested on
-Linux, and the capability matrix's *Build state of the tree* lists the latest
-passes. There is no CI, by design.
-
-**Still open in this step:**
-
-- GitHub raises no alert for `rsa` (RUSTSEC-2023-0071, not compiled): its
-  advisory range stops at 0.9.6 and the lock has 0.9.10, which RustSec
-  still lists unfixed. Its one alert, `braces` (build-time only, no fixed
-  version), is dismissed; `.cargo/audit.toml` governs cargo-audit, not
-  Dependabot.
-
-Run on the server after any Rust change:
-
-```bash
-# control-plane server, from the repository root
-cargo test -p occam-shared --lib
-cargo test -p occam-verify --lib
-cargo test -p <other crate> --bins
-cargo clippy --workspace --all-targets
-python3 tools/watch-new-tests-fail.py
-```
 
 ## 02 - Close the open doors
 
@@ -185,7 +165,7 @@ are fed. Open:
   through the ingress and to a live agent. Its arrival in the
   **dashboard** has not been watched.
 - **High availability.** Everything runs with one replica
-  (`2_DEPLOY_OCCAM.sh` overrides `values.eu-west-gra.yaml` with `--set`), no
+  (`06-deploy.sh` overrides `values.eu-west-gra.yaml` with `--set`), no
   HPA, one CNPG instance on `local-path` storage (the chart's default of
   three, on the same storage, is overridden by `--set database.instances=1`),
   Keycloak one replica without a PDB, and `k3s ctr images import` forbids
@@ -194,7 +174,7 @@ are fed. Open:
   rotation has been carried through (agents renewed under the new root, the
   old one untrusted at its horizon, observed); `retire` answering `200`
   during an overlap is held by tests only.
-- **Terraform.** `deployment/terraform/modules/okms` builds the product's key
+- **Terraform.** `okms` builds the product's key
   names; the configuration and its three modules pass `terraform validate`
   (Terraform 1.16.5) and have never been planned or applied, and the scripted
   deployment does not use them. The Terraform provider's acceptance test
@@ -213,7 +193,7 @@ are fed. Open:
 
 ## 07 - Realign the prose with the code
 
-- **OpenAPI from the handlers.** `tools/gen-openapi.py` generates the document
+- **OpenAPI from the handlers.** `gen-openapi.py` generates the document
   from a Python mirror of the structs (78 paths, 93 operations at the last
   count); the
   conformance suite compares paths, enums, defaults and the absence of secrets,
@@ -266,13 +246,13 @@ result signer. Open:
 
 - **The signing-key fingerprint has no channel.** `--signing-key-sha256` makes
   the `okms` package check real; the fingerprint is printed by
-  `2_DEPLOY_OCCAM.sh` and kept in `deployment/.env`, which works for an
+  `06-deploy.sh` and kept in `.env`, which works for an
   operator and not for a customer, and the pin is optional. Closing it:
   publish the fingerprint away from the download origin, then make the pin
   mandatory.
 - **Nobody else has rebuilt the package.** The `.deb` rebuilt byte-identical on
   one machine (measured): repeatable, not reproduced.
-  `tools/verify-deb-reproducible.sh` and `.buildinfo` are what a second builder
+  `verify-deb-reproducible.sh` and `.buildinfo` are what a second builder
   needs.
 - **The installer's `reproducible` check is not yet observed against the
   control plane**: api-gw serves `occam-agent_<version>_<arch>.buildinfo`
@@ -284,13 +264,13 @@ result signer. Open:
 ## 10 - dpkg and measured boot both place the agent binary
 
 `build-measured-initrd.sh` puts the agent in the initrd and a `local-bottom`
-hook copies it over `/usr/bin/occam-agent`; `3_INSTALL_AGENT.sh` installs a
+hook copies it over `/usr/bin/occam-agent`; `install.sh` installs a
 `.deb` that writes the same path, so a package install on a measured-boot
 guest would run the package's binary until the next reboot.
 
 **Current state**: the hook copies the initrd's record to
 `/run/occam-measured-boot`, a marker of **this boot**, and
-`3_INSTALL_AGENT.sh` and the package's `preinst` refuse when it exists.
+`install.sh` and the package's `preinst` refuse when it exists.
 Observed on a measured-boot guest: the served installer refused before
 `check_os`, the `preinst` run alone refused, nothing changed. To install or
 reconfigure the agent on such a guest: boot the disk without the measured
@@ -457,7 +437,7 @@ code, tools or files that pass did not edit:
 
 | Where | Says | Does |
 |---|---|---|
-| `deployment/image/image-init.sh` | re-keys `/data` from an optional `<id>-data-next` secret "when the builder enables rotation" | `deployment/image/builder/build.py` never provisions it and `occam-image` has no rotate command: the capability exists in the guest init only |
+| `image-init.sh` | re-keys `/data` from an optional `<id>-data-next` secret "when the builder enables rotation" | `build.py` never provisions it and `occam-image` has no rotate command: the capability exists in the guest init only |
 | api-gw, the revocation reason | (earlier pages: an unknown reason refused `400` like `superseded`) | only `superseded` gets the explicit `400` `OCCAM_ERR_014`; a value outside the enum fails JSON deserialisation with axum's default `422` - api-gw has no custom JSON rejection, so it is not a structured oCCAM error |
 
 ## Closed since, see CHANGELOG

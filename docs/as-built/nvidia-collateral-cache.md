@@ -7,6 +7,11 @@ status: built
 
 # How long NVIDIA's collateral is cached
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 **State: built and tested, deployed; route B has verified the eight GPUs of
 an NVIDIA HGX B300 host with this cache (observed), but it is not the route
 in force by default.** This page describes what route B does once a
@@ -66,14 +71,14 @@ once they lapse.
 > attestation services: <https://docs.nvidia.com/nvtrust/>.
 >
 > The answers committed to this repository as test vectors
-> (`control-plane/nvidia-evidence/tests/fixtures/nvidia/collateral-20261015/`,
+> (`collateral-20261015/`,
 > each verified before it was written, with its manifest naming its source,
 > its time and its SHA-256) are outputs of those services; they are
 > vectors, never served as collateral.
 
 ## Where it lives
 
-- The table and its grant: `control-plane/database/occam_database.sql`
+- The table and its grant: `occam_database.sql`
   (`nvidia_collateral_cache`, `SELECT, INSERT, UPDATE, DELETE` for `occam`).
 - The fetch, the audit entry before use, the cache: verifier-svc's
   `nvidia_collateral.rs`; the route: `local_route.rs`.

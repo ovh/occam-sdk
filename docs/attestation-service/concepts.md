@@ -7,6 +7,11 @@ status: built
 
 # Concepts
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 > **Status: built.** Every mechanism on this page runs on the deployed
 > service, for **AMD SEV-SNP** (observed on an EPYC 9135 Turin) and **Intel
 > TDX** (observed on a Xeon Gold 6542Y). GPU attestation and CPU+GPU
@@ -222,9 +227,9 @@ by an explicit `WHERE tenant_id = $n` - Row Level Security is absent by
 decision.
 
 A tenant is **created explicitly**: the deployment creates the first one
-(`2_DEPLOY_OCCAM.sh --tenant <NAME>`), an administrator creates others with
-`POST /api/v1/tenants`, `tools/provision-tenant.sh` or
-`tools/onboard-customer.py` (which also makes the tenant its own OAuth
+(`06-deploy.sh --tenant <NAME>`), an administrator creates others with
+`POST /api/v1/tenants`, `provision-tenant.sh` or
+`onboard-customer.py` (which also makes the tenant its own OAuth
 client), and a node enrols into
 one by naming it (`--tenant-id` at install) and presenting an **enrolment
 credential** that tenant issued, which a new tenant

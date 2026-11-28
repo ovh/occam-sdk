@@ -1,0 +1,25 @@
+occam-sdk
+Copyright 2024-2026 OVHcloud
+
+This product includes software developed at OVHcloud (https://www.ovhcloud.com/).
+Licensed under the Apache License, Version 2.0; see the LICENSE file.
+
+Bundled third-party material
+----------------------------
+
+The test kit's offline vectors (occam/testing/vectors/amd-turin-*) are not
+OVHcloud's work and are redistributed unchanged, for verification only:
+
+- amd-turin-cert-chain.pem and amd-turin-vcek.der: AMD's ARK and ASK
+  certificate chain for the Turin processor generation and one VCEK
+  certificate, as AMD's Key Distribution Service (kdsintf.amd.com) serves
+  them. They are Advanced Micro Devices, Inc.'s certificates.
+- amd-turin-report.bin: a genuine AMD SEV-SNP attestation report, produced
+  by the AMD Secure Processor of an AMD EPYC 9135 in an oCCAM lab and
+  signed with that processor's VCEK. It carries that processor's chip
+  identifier, as every SEV-SNP report does.
+
+The SDK pins AMD's root keys by the SHA-256 of their public key
+(occam.signer_evidence) and ships no Intel certificate.
+
+AMD, AMD EPYC and AMD SEV-SNP are trademarks of Advanced Micro Devices, Inc.

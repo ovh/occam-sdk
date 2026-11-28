@@ -7,6 +7,11 @@ status: built
 
 # Verify the decision plane
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 **Purpose:** decide whether to trust the key that signs your Attestation
 Results, from evidence you check yourself against AMD's root - and then
 trust **only** that key.
@@ -107,7 +112,7 @@ that table either: it verifies the evidence itself.
 
 ```bash
 # any machine with the checkout (examples/ is in the SDK's sdist, not in the wheel)
-python clients/occam-sdk-python/examples/verify_decision_plane.py \
+python examples/verify_decision_plane.py \
     --issuer "$ISSUER" \
     --measurement <96 hex: the decision-plane build you trust> \
     --token-file result.jwt --nonce "$NONCE_YOU_ISSUED"
@@ -166,13 +171,13 @@ sev-snp-measure --mode snp --vcpus 2 --vcpu-type EPYC-v4 \
 **The recommended source: the release log.** Rather than recomputing each
 new build by hand, pin the operator's release key once and take the
 measurements its signed statements publish in the release log
-(`https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/`, under Object Lock, append-only, every head signed;
+(`https://<storage-host>/release-log/`, the address the discovery document's `release_log` key gives, under Object Lock, append-only, every head signed;
 a base address for tools, not a page: the bucket cannot be listed, so that address opened in a browser answers
 `AccessDenied`, while each file under it, `release-key.pub.pem`, `heads/NNNNNN.dsse.json`, `entries/NNNNNN.dsse.json`, answers):
 `occam.release_log.trusted_measurements(LOG, keys)` in code, `--release-key`
 with `--release-log` on a share releaser. Take the release key's public half once, from the bucket
-(`https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/release-log/release-key.pub.pem`) or the oCCAM repository
-(`docs/release-statements/release-key.pub.pem`), and **compare its key id
+(`https://<storage-host>/release-log/release-key.pub.pem`) or the oCCAM repository
+(`release-key.pub.pem`), and **compare its key id
 with one you obtained outside the control plane** (the operator's
 announcement, your contract): `python -c "from occam import release_statement as r;
 print(r.key_id(r.load_public_key(open('release-key.pub.pem','rb').read())))"` must print
@@ -195,7 +200,7 @@ measurement (below) before you accept it.
   to pin). That is **trust on first use**: it tells you which build runs
   now, not that it is a build you accept.
 - **From this repository:** the command line, `console=ttyS0 rdinit=/init
-  panic=-1`, as `deployment/snp/build-decision-plane-initrd.sh` writes it,
+  panic=-1`, as `build-decision-plane-initrd.sh` writes it,
   and the launch shape below.
 - **From the operator's launch bundle** (published by every deploy;
   recomputed independently from it, observed): for each
@@ -203,7 +208,7 @@ measurement (below) before you accept it.
   kernel, initramfs and command line the guests were launched with, in an
   Object Storage bucket under Object Lock, named by the measurement.
   `pip install 'occam-sdk[image]'`, then `occam-dp-bundle fetch --base-url
-  https://occam-storage-eu-west-gra.s3.gra.io.cloud.ovh.net/decision-plane
+  https://<storage-host>/decision-plane
   --measurement <hex> --out DIR` holds each file to the bundle's manifest
   and recomputes the measurement with virtee's `sev-snp-measure`;
   `occam-dp-bundle command DIR` prints the command to run yourself
@@ -259,7 +264,8 @@ from occam.signer_evidence import fetch_signer_evidence, verify_signer_evidence
 
 meta = json.load(urllib.request.urlopen(f"{OCCAM}/.well-known/attestation-service"))
 ISSUER = meta["issuer"]
-assert meta["result_signer"] == "tee"
+if meta["result_signer"] != "tee":
+    raise SystemExit("this service does not sign its results in an attested guest")
 
 header = json.loads(base64.urlsafe_b64decode(token.split(".")[0] + "=="))
 kid = header["kid"]
@@ -282,10 +288,10 @@ service's; it does not call `verifier-svc`.
 ## 4. Verify results against that key, and that key only
 
 ```python
-from occam import VerifyOptions, verify
+from occam import VerifyOptions, verify_result
 
 jwks = json.dumps({"keys": [key.jwk]}).encode()      # NOT the published JWKS
-result = verify(token, jwks, VerifyOptions(
+result = verify_result(token, jwks, VerifyOptions(
     issuer=ISSUER, audience=MY_AUDIENCE, expected_nonce=my_nonce))
 ```
 
@@ -322,7 +328,7 @@ guests - is one command:
 
 ```bash
 # SNP host
-sudo ./deployment/5_HOST_TEE_SNP.sh dp rebuild     # or: after-deploy, which also rebuilds the other guests
+sudo ./occam-snp.sh dp rebuild     # or: after-deploy, which also rebuilds the other guests
 ```
 
 The steps it runs, for doing them by hand, are below.
@@ -330,27 +336,27 @@ The steps it runs, for doing them by hand, are below.
 **The kernel and its modules come from pinned packages**:
 `build-decision-plane-initrd.sh` downloads `linux-image-<release>`,
 `linux-modules-<release>` and `linux-modules-extra-<release>` as
-`deployment/snp/dp-kernel.pin.json` names them, refuses any byte whose SHA-256
+`dp-kernel.pin.json` names them, refuses any byte whose SHA-256
 is not the pin's, and extracts them with `dpkg-deb -x`. A Relying Party
 rebuilding the archive fetches the same packages with
-`python3 deployment/snp/dp-kernel.py fetch` at the published commit.
+`python3 dp-kernel.py fetch` at the published commit.
 
 ```bash
-# SNP host - build the guest archive (region and issuer from deployment/.env)
-sudo ./deployment/snp/build-amdsev-ovmf.sh        # RELEASE by default; ends "publishable: yes (RELEASE)"
-sudo ./deployment/snp/build-decision-plane-initrd.sh --trusted-proxies 192.168.100.1/32 --dns <resolver>
+# SNP host - build the guest archive (region and issuer from .env)
+sudo ./build-amdsev-ovmf.sh        # RELEASE by default; ends "publishable: yes (RELEASE)"
+sudo ./build-decision-plane-initrd.sh --trusted-proxies 192.168.100.1/32 --dns <resolver>
 # once, for every instance: the network (--guest-net, default 192.168.100.0/24)
 # is measured; each instance's address goes on its credentials disk
 
 # SNP host - launch each from that archive, recompute its measurement, verify it as a Relying Party
-sudo ./deployment/snp/decision-plane-guest.sh --creds-from-cluster
-sudo ./deployment/snp/decision-plane-guest.sh --instance 1 --creds-from-cluster
+sudo ./decision-plane-guest.sh --creds-from-cluster
+sudo ./decision-plane-guest.sh --instance 1 --creds-from-cluster
 
 # SNP host - send the API to the guests, check the first result each signs, or go back
-sudo ./deployment/snp/decision-plane-route.sh --to-guest
-sudo ./deployment/snp/decision-plane-route.sh --status
-sudo ./deployment/snp/decision-plane-route.sh --verify-latest
-sudo ./deployment/snp/decision-plane-route.sh --to-pods
+sudo ./decision-plane-route.sh --to-guest
+sudo ./decision-plane-route.sh --status
+sudo ./decision-plane-route.sh --verify-latest
+sudo ./decision-plane-route.sh --to-pods
 ```
 
 `decision-plane-guest.sh` looks for `/opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd`
@@ -361,8 +367,8 @@ with enough SEV-SNP ASIDs and memory.
 `--to-guest` removes the `occam-api-gw` Service's selector and writes an
 EndpointSlice, `occam-api-gw-guests`, listing every guest that
 `decision-plane-guest.sh` verified and that answers `/healthz`, on port 8446.
-It records them in `deployment/.env` as `OCCAM_DECISION_PLANE_GUEST_ENDPOINTS`,
-which `2_DEPLOY_OCCAM.sh` renders, so a deploy keeps the routing.
+It records them in `.env` as `OCCAM_DECISION_PLANE_GUEST_ENDPOINTS`,
+which `06-deploy.sh` renders, so a deploy keeps the routing.
 Before it routes, `--to-guest` waits until every running guest has been up
 for the ingress's idle-connection timeout (60 s by default) and 5 s, the pods
 serving meanwhile: the ingress may still hold a connection to the guest that
@@ -374,9 +380,9 @@ Result signed by that key, against that key alone; right after a relaunch
 there is none yet, and it says so and exits 1.
 
 The guests reach PostgreSQL only if the chart admits their addresses:
-`./deployment/2_DEPLOY_OCCAM.sh --deploy --decision-plane-guests
+`./06-deploy.sh --deploy --decision-plane-guests
 192.168.100.3/32,192.168.100.4/32`, a comma-separated list of `/32`s rendered
-as `decisionPlane.guestCidr` and kept in `deployment/.env`
+as `decisionPlane.guestCidr` and kept in `.env`
 (`OCCAM_DECISION_PLANE_GUEST_CIDR`) for later deploys.
 
 ## Refusals and what they mean
@@ -441,7 +447,7 @@ fails, with these messages:
   reproducibly, and the operator's nightly gate rebuilds it equal to
   the one in service (observed), but nobody outside the
   operator has rebuilt it, so the measurement you pin is the operator's
-  publication. `tools/check-dp-reproducible.py rebuild-from` in the oCCAM
+  publication. `check-dp-reproducible.py rebuild-from` in the oCCAM
   repository rebuilds it from a commit on another machine; no second
   machine has run it yet.
 - **A releaser observed requiring the release log.** The launch bundle
@@ -458,7 +464,7 @@ fails, with these messages:
 - **Automatic failover.** A stopped guest stays in the routing until the
   operator runs `decision-plane-route.sh --to-guest` again; nothing restarts
   a guest. Tracked in [High availability](../reference/high-availability.md).
-- **The checks in Rust.** `clients/occam-verify` does none of them; the
+- **The checks in Rust.** `occam-verify` does none of them; the
   Python SDK is the only implementation.
 - **An append-only log of what the service said to others** - not
   built. Tracked in

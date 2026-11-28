@@ -15,13 +15,13 @@ its bytes, mode and owner, then the unchanged ``occam-image build``
 the owner's weights volume (``--weights-image``, ``--weights-root-hash``)
 and, for the CPU profile of development, ``--weights-cpu-dev``.
 
-What it writes (``deployment/inference-node/``, packaged in this SDK as
-``occam/_inference_node/`` by ``tools/sync-sdk-inference-node.py``):
+What it writes (the recipe's files, packaged in this SDK as
+``occam/_inference_node/``):
 
 - ``/usr/lib/occam-ci/occam-ci-gateway``, the gateway
-  (``data-plane/occam-ci-gateway``), given with ``--gateway`` and held to
-  :data:`OCCAM_CI_GATEWAY`, the binary ``tools/build-ci-gateway.py`` builds
-  reproducibly from the commit the pin names (no download);
+  (``occam-ci-gateway``), given with ``--gateway`` and held to
+  :data:`OCCAM_CI_GATEWAY`, the binary built reproducibly from the source
+  commit the pin names (no download);
 - ``/usr/lib/occam-ci/llama/``: llama.cpp's ``llama-server`` for development
   on a CPU (the CPU profile), from the release
   :data:`LLAMA_RELEASE`'s Ubuntu x64 archive pinned by SHA-256
@@ -30,7 +30,8 @@ What it writes (``deployment/inference-node/``, packaged in this SDK as
   backends it chooses from at start, the licence), every shared object found
   by the ``$ORIGIN`` run path the release builds with; and
   ``libgomp.so.1``, which those libraries need and the reference base lacks
-  (its manifest of release-20260926 lists no ``libgomp1``), taken out of
+  (its manifest of release-20261017, like release-20260926's, lists no
+  ``libgomp1``), taken out of
   Ubuntu noble's own ``libgomp1`` package pinned by SHA-256
   (:data:`LIBGOMP_DEB`, the value noble-updates' signed index gives);
 - ``occam-ci-server.service`` (the server on ``127.0.0.1:8000`` only, after
@@ -117,38 +118,48 @@ PROG = "python -m occam.inference_node"
 RECIPE = "occam-inference-node/1"
 
 
+__all__ = [
+    "InferenceNodeError",
+    "apply",
+    "apply_gpu",
+    "main",
+]
+
+
 class InferenceNodeError(OccamError):
     """The recipe refused, or a step of it failed; the output is not left."""
 
 
-# The gateway, built from the commit below by tools/build-ci-gateway.py
-# (Rust 1.98.1, cargo build --release --locked -p occam-ci-gateway, the source,
+# The gateway, built reproducibly from the source commit below
+# (Rust 1.100.0, cargo build --release --locked -p occam-ci-gateway, the source,
 # target and cargo directories remapped, sources from `git archive` of the
 # commit) and given on the command line, held to its pin here. No URL: nothing
 # serves it. CI_GATEWAY_SOURCES digests the git trees of the build's inputs at
-# that commit (Cargo.toml, Cargo.lock, data-plane/occam-ci-gateway,
-# control-plane/shared); `tools/build-ci-gateway.py --check-sources` says
-# whether the tree's are still the pin's.
-# BEGIN ci gateway (written by tools/build-ci-gateway.py --write; never by hand)
-CI_GATEWAY_COMMIT = "216f6c2a2ea9ee5cbd0c256dadf9636a02965808"
-CI_GATEWAY_SOURCES = "4782c56d84d86eb9baf58e6c91181b130393a9bb5d11f8d19859949d589eca0a"
-CI_GATEWAY_RUSTC = "rustc 1.98.1 (48a229cea 2026-09-01)"
+# that commit (Cargo.toml, Cargo.lock, the gateway's crate and the shared
+# crate); the source repository's build tool says whether the tree's are
+# still the pin's.
+# BEGIN ci gateway (written by build-ci-gateway.py --write, the source repository's build tool; never by hand)
+CI_GATEWAY_COMMIT = "885f91fa74f1f1c19f69f629e0ab1113c17c202e"
+CI_GATEWAY_SOURCES = "a7554074de586c094663fdbd59bdd192d0ea88b91894a300d0b357ff5c225665"
+CI_GATEWAY_RUSTC = "rustc 1.100.0 (0ef1bc386 2026-11-09)"
 OCCAM_CI_GATEWAY = Pin("occam-ci-gateway", "",
-                       "b51992b091c271b68911631151b4fbbfd7242be8a32f70228794b49c7919c314", 12778488)
+                       "4fdd56739c58a90549e31a484b7241377e11953b7b83a9990914aa08204e6006", 12228008)
 # END ci gateway
 
-#: llama.cpp's release, the build its llama-server names (``--version``:
-#: ``0.6.0-dev (build 11476, commit 988190680)``).
-LLAMA_RELEASE = "b11476"
-LLAMA_COMMIT = "988190680d5a89fce97de3c20df2c2813731fd61"
+#: llama.cpp's release build: b12774, the build llama.cpp's release v1.1.0
+#: (its ``nightly-tag.txt``) names, the newest release that is not
+#: a pre-release (every ``b<N>`` build is one). Its commit is the tag's on
+#: GitHub (``git ls-remote``) and the one its libraries carry.
+LLAMA_RELEASE = "b12774"
+LLAMA_COMMIT = "171527522610996f5f0acf12334e185156ca8f44"
 # The release's asset digest on GitHub, which the downloaded bytes hash to.
 # llama.cpp publishes no
 # signature: TLS to github.com is the only authentication of this value, which
 # is why it is pinned here and a file given with --llama-tarball is held to it.
-LLAMA_TARBALL = Pin("llama-b11476-bin-ubuntu-x64.tar.gz",
-                    "https://github.com/ggml-org/llama.cpp/releases/download/b11476/llama-b11476-bin-ubuntu-x64.tar.gz",
-                    "2cda5ff9363967f1aba5b5b096032e1b7d9eb568b011769282bf34e4f1cf4b5e", 17737286)
-LLAMA_PREFIX = "llama-b11476/"
+LLAMA_TARBALL = Pin("llama-b12774-bin-ubuntu-x64.tar.gz",
+                    "https://github.com/ggml-org/llama.cpp/releases/download/b12774/llama-b12774-bin-ubuntu-x64.tar.gz",
+                    "ab5837cca2317cfb7ecb5f85b550934e7355cd9df74cdde6e106581457034dbb", 23454685)
+LLAMA_PREFIX = "llama-b12774/"
 
 
 @dataclass(frozen=True)
@@ -165,37 +176,38 @@ class LlamaFile:
 
 
 # Each read from the pinned archive. The server needs
-# libllama-server-impl.so, which needs the four others by SONAME (readelf -d);
-# every one carries RUNPATH $ORIGIN, so they are found beside it. ggml chooses
-# at start among the CPU backends beside the executable (libggml-cpu-*.so),
-# the best its processor runs: all are kept. libggml-rpc.so and the other
-# programs of the archive are left out.
+# libllama-server-impl.so, which needs the four others by SONAME (readelf -d;
+# since llama.cpp 1.1.0 every SONAME ends .so.1, each a link in the archive to
+# its .so.1.1.x file); every one carries RUNPATH $ORIGIN, so they are found
+# beside it. ggml chooses at start among the CPU backends beside the
+# executable (libggml-cpu-*.so), the best its processor runs: all are kept.
+# libggml-rpc.so and the other programs of the archive are left out.
 LLAMA_FILES: tuple[LlamaFile, ...] = (
-    LlamaFile("llama-server", "llama-server", "843b82f274118c7793ce0052db85821bbc4e96580ef2e6f3ca90715e1d292412", 0o755),
+    LlamaFile("llama-server", "llama-server", "2e383eede72501203426da5e447e11eedce0b405dce47a9a9bd9ba2e820645d1", 0o755),
     LlamaFile("libllama-server-impl.so", "libllama-server-impl.so",
-              "019d7126c999245acc7513f3fd0f91debf36c39354a62b543ef9e34410ae28da", 0o644),
-    LlamaFile("libllama-common.so.0", "libllama-common.so.0",
-              "3666b044a264517a64725a96c001cd7951e2eafb12dee96f40f8815137708506", 0o644),
-    LlamaFile("libmtmd.so.0", "libmtmd.so.0", "a2e57361321dfdb1e44748dc050bbb20e45daf09c5fd2a4e44b6ca9a26512589", 0o644),
-    LlamaFile("libllama.so.0", "libllama.so.0", "e0835525d09edb64cf4892e609f68db803d6fdc62c76a95fe68880599e9e24f1", 0o644),
-    LlamaFile("libggml.so.0", "libggml.so.0", "354c630e37df7982af7b2d032aafdb0548f8e2f3a255ff0778027e531a357b82", 0o644),
-    LlamaFile("libggml-base.so.0", "libggml-base.so.0",
-              "f9d1d721f68927cce110f6842303113f655529ab704849a1f4e90b8748e8a3b7", 0o644),
+              "f7cdfa1d3b27e910380cd1be4955aa4418ce3abfeab689563b8ca007a0e94d91", 0o644),
+    LlamaFile("libllama-common.so.1", "libllama-common.so.1",
+              "7c8ce0aec6c2e220ea7e9f40022e161f29858bf39ad9ef2bfaf81e05de42db86", 0o644),
+    LlamaFile("libmtmd.so.1", "libmtmd.so.1", "3a536b3c07803784dce43d863a5de15e96bd25bbcd3a5ba3d3062516947fd3f2", 0o644),
+    LlamaFile("libllama.so.1", "libllama.so.1", "c42270c52e5bf22757d57fccdab25a48b0c5af794daf459bc40420505a4a5586", 0o644),
+    LlamaFile("libggml.so.1", "libggml.so.1", "405441c70127eb7fbf000ee9681a8ef9e4a540f151bed57d1475b8115b6b46d4", 0o644),
+    LlamaFile("libggml-base.so.1", "libggml-base.so.1",
+              "a2aecea90402312f8b5e591956aa6bbbebc6c43890e87e6fd52970e9876e018b", 0o644),
     *(LlamaFile(f"libggml-cpu-{v}.so", f"libggml-cpu-{v}.so", sha, 0o644) for v, sha in (
-        ("alderlake", "4fc8d2e35e67680d7b465fd075cb5e11be35659f1293bf58becd4535fd3c7eb8"),
-        ("cannonlake", "dfc0ac8f968d34a919e7009d9a59b2c661be50af23ac4555a602b01516fb2c50"),
-        ("cascadelake", "f45cb0338b7e60bb7dfb53aa9e5e1c77c992d249843698d80b17f5c869760fc6"),
-        ("cooperlake", "9cdf33a1bf0d837ec932ffed37f873e1370ed753139c63b50a7fd31fd84034ac"),
-        ("haswell", "bbca6e1788620735294a78bf6d7ce4dc5ca67db0d57912b0969f00f8aa0d8cc0"),
-        ("icelake", "115cd202c3039175c49cc2eb803b4b30d17396620ce1c8f5001077198d3ab24b"),
-        ("ivybridge", "dd07d8b303c14913ac60aa0f3f0d02d13248fdba43fa05f2dd8ceed1afeed3ba"),
-        ("piledriver", "99bffd05ed4bc444f63ffb82245cf0d6f1645ee05f1ad03584ab3ef06a191874"),
-        ("sandybridge", "37165f8e4607c7afeb6e84c3bfb964892d1a087fde073729d0c35776bf8c057c"),
-        ("sapphirerapids", "3ccbc63dccd3514cca3112a89ed16b6e006a6c340d9fd57d666097b5a8c4c62a"),
-        ("skylakex", "c812042f334492b5651cbc4ad153ea595392f47fa3b311426986690719bac9f1"),
-        ("sse42", "fe96db3cbd2867ff5d7ab398b09de0b96da9cf39a38bee83ad28aeabc852aa34"),
-        ("x64", "f78d138740d0385c4105aea2f8e145f7e9f595e74185e3ea9e2ecd45f6de5cca"),
-        ("zen4", "44e26057ba3bc4a9f5c51b2aa5de4c756156af20a87d350295b1925604610a94"),
+        ("alderlake", "94b78c44f27dc1378841f3a4deebc60205d9a3e0d7055e07442af7a3c2dfe7bc"),
+        ("cannonlake", "422886d71f730337b226ace6056e9d41ab29d667ed69af35c01c1e47ee2aac15"),
+        ("cascadelake", "bbad782c3661daac7be06e4ffeef86ed5d384cd9d9eca5f1f277cdb1ffdc5810"),
+        ("cooperlake", "f80ff0453cb0dc80a77d383cc19ce0ba557c3886c93a0d41138159f6ed5a50f9"),
+        ("haswell", "fea77dc6046a9483564676be2f0622c9e58be432a8dc180d371ba3fda030fdec"),
+        ("icelake", "a714acc5a81fa7f396a6c35fd0fdecdc11e28012a773752299bebff4c4d93fa5"),
+        ("ivybridge", "a3b2e2990d18d9e532a807ececf4ccc9cffa761c623583f091828a474f9c91f7"),
+        ("piledriver", "776ed2a11eba03af8708711560b8712aee1ac670f2f1b8952682d696f2da1a14"),
+        ("sandybridge", "ca05e67b6c72d5abcd162d5f79dd5bbe9067cdb1f198f264086ee7d040071f57"),
+        ("sapphirerapids", "34e69226c148cd271593979cf8a08485ab7b01b8cd5b5b1baaefec852e1c2749"),
+        ("skylakex", "6f842f0163648e85d2ea5bcbe4177a50149e7811b233570e942a88a40f328681"),
+        ("sse42", "7771bb528a94f55f47083bf142eb4a5699bc3f2b581c288e9eaac62d13af55ae"),
+        ("x64", "fdfd058929d6719bf21a1e8c111feda5ac4ff5596527e63645d6cd5dc8564599"),
+        ("zen4", "02b022155d1c38aeeddca5ffa02b710c7f03b1a15ac886b499970352f781d3c3"),
     )),
     LlamaFile("LICENSE", "LICENSE", "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d", 0o644),
 )
@@ -222,7 +234,7 @@ UNIT_DIR = "/etc/systemd/system"
 DROPIN_DIR = UNIT_DIR + "/occam-agent.service.d"
 SERVER_UNIT = "occam-ci-server.service"
 GATEWAY_UNIT = "occam-ci-gateway.service"
-#: The weights volume's units and mount (``deployment/image/builder/build.py``,
+#: The weights volume's units and mount (the image builder's
 #: ``WEIGHTS_UNIT_PATH``, ``WEIGHTS_MOUNT``; a test reads both).
 WEIGHTS_UNIT = "occam-weights.service"
 WEIGHTS_MOUNT = "/var/lib/occam-weights"
@@ -279,7 +291,8 @@ _LIB = "/usr/lib/x86_64-linux-gnu"
 #: ``(op, path, want, why[, optargs])``, as :data:`occam.k8s_node.PREFLIGHT`.
 #: The libraries are those the pinned llama-server needs from the system
 #: (``ldd``), each in the reference base's manifest of
-#: release-20260926 (libssl3t64, libstdc++6, libgcc-s1); cryptsetup and
+#: release-20261017, as of release-20260926 (libssl3t64, libstdc++6,
+#: libgcc-s1); cryptsetup and
 #: veritysetup are the weights opener's (cryptsetup-bin there too).
 PREFLIGHT = (
     ("is-file", "/usr/bin/mountpoint", True, "no /usr/bin/mountpoint: the server's unit checks the weights mount",
@@ -351,7 +364,7 @@ def check_ctx(ctx: int) -> int:
 
 def check_trusted_proxies(values: list[str]) -> list[str]:
     """Each an address or a CIDR block, written back in its network form
-    (``192.168.100.1/32``), the gateway's ``Cidr::parse`` reads; at most
+    (``192.0.2.1/32``), the gateway's ``Cidr::parse`` reads; at most
     :data:`MAX_TRUSTED_PROXIES`, none twice."""
     out: list[str] = []
     if len(values) > MAX_TRUSTED_PROXIES:
@@ -469,8 +482,8 @@ def check_gateway(path: Path) -> str:
         head = f.read(20)
     if len(head) < 20 or head[:4] != b"\x7fELF" or head[4] != 2 or head[5] != 1 \
             or int.from_bytes(head[18:20], "little") != 0x3E:
-        raise InferenceNodeError(f"--gateway {path}: not a 64-bit little-endian x86-64 ELF (build it with "
-                                 "tools/build-ci-gateway.py on Linux)")
+        raise InferenceNodeError(f"--gateway {path}: not a 64-bit little-endian x86-64 ELF (the gateway is "
+                                 "a Linux binary, built reproducibly from the pinned commit)")
     return check_pinned(path, OCCAM_CI_GATEWAY, "--gateway")
 
 
@@ -771,7 +784,7 @@ def apply(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.run,
         log("(dry run: nothing fetched, copied or changed)")
         return {"dry_run": True}
     if not a.gateway:
-        raise InferenceNodeError("--gateway FILE is required: the gateway tools/build-ci-gateway.py builds from the "
+        raise InferenceNodeError("--gateway FILE is required: the gateway built reproducibly from the source "
                                  f"commit {CI_GATEWAY_COMMIT[:12]}, held to the pin {OCCAM_CI_GATEWAY.sha256}")
     missing = [t for t in ("virt-customize", "guestfish", "dpkg-deb") if which(t) is None]
     if missing:
@@ -1260,7 +1273,7 @@ def apply_gpu(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.run
         log(f"(dry run: nothing copied or changed; profile {profile}, {count} GPU, tensor parallel {count})")
         return {"dry_run": True}
     if not a.gateway:
-        raise InferenceNodeError("--gateway FILE is required: the gateway tools/build-ci-gateway.py builds from the "
+        raise InferenceNodeError("--gateway FILE is required: the gateway built reproducibly from the source "
                                  f"commit {CI_GATEWAY_COMMIT[:12]}, held to the pin {OCCAM_CI_GATEWAY.sha256}")
     if not a.vllm_tree or not a.vllm_tree_sha256:
         raise InferenceNodeError("--gpu needs --vllm-tree FILE and --vllm-tree-sha256 HEX: the vLLM tree, held to "
@@ -1371,7 +1384,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
     ap = sub.add_parser("apply", help="apply the recipe to a copy of the base")
     ap.add_argument("--out", required=True, help="the QCOW2 to write (must not exist)")
-    ap.add_argument("--gateway", help="occam-ci-gateway as tools/build-ci-gateway.py builds it, held to the pin "
+    ap.add_argument("--gateway", help="occam-ci-gateway built reproducibly from the pinned commit, held to the pin "
                                       "(required but with --dry-run)")
     ap.add_argument("--model", required=True, help="the GGUF file's path inside the weights volume, e.g. "
                                                    "qwen2.5-0.5b-instruct-q4_k_m.gguf")
@@ -1412,7 +1425,7 @@ def main(argv: list[str] | None = None) -> int:
         return int(e.code or 0) if isinstance(e.code, int) else 2
     if a.cmd == "pins":
         for pin in (OCCAM_CI_GATEWAY, LLAMA_TARBALL, LIBGOMP_DEB, BASE):
-            url = pin.url or f"(built from {CI_GATEWAY_COMMIT[:12]}: tools/build-ci-gateway.py)"
+            url = pin.url or f"(built reproducibly from commit {CI_GATEWAY_COMMIT[:12]}; no download)"
             print(f"{pin.sha256}  {pin.name}  {pin.size if pin.size is not None else '-'}  {url}")
         for f in LLAMA_FILES:
             print(f"{f.sha256}  {LLAMA_DIR}/{f.name}  (in {LLAMA_TARBALL.name})")

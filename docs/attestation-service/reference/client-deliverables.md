@@ -7,6 +7,11 @@ status: built
 
 # Client deliverables
 
+> **Operator files.** A script, a tool or a source file this page names by its
+> file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
+> operator: it is in the service's own repository, not in the public
+> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+
 > **Status: built.** Every deliverable on this page exists and is described
 > as it is today, with the source of each maturity claim. Two of them have
 > parts that have never met the live service: they are named in their
@@ -20,10 +25,11 @@ to get it, and how far it has been tested. Start with the
 
 ## Before you start
 
-- **None of these deliverables is on a public index yet.** The SDK is not
+- **None of these deliverables is on a package index yet.** The SDK is not
   on PyPI, `occam-verify` is not on crates.io, the Terraform provider is not
-  on the Terraform Registry. Each is handed to you by the operator, or taken
-  from the repository at a signed tag.
+  on the Terraform Registry. The SDK is published in its public repository,
+  `https://github.com/ovh/occam-sdk`; the others are handed to you by the
+  operator.
 - "Observed against the live service" below means run against a deployed
   control plane on real hardware (AMD SEV-SNP, EPYC 9135 Turin; Intel TDX).
   "Tested" alone means tested against fixtures or a stub of the service.
@@ -51,14 +57,15 @@ to get it, and how far it has been tested. Start with the
 | Check whether a result was revoked | `occam.verify.check_revocation` (SDK), or `occam_verify::RevocationCheck::for_result` for the URL (Rust) | Relying Party |
 | Open a secret released to an enclave, outside the agent | `occam.secret_wrap` (SDK) or `occam_verify::unwrap_secret` (Rust) | whoever holds the enclave's key |
 | Register an image's measurement, computed by the service from the image | `OccamClient.compute_measurement` (SDK), or `examples/onboard_tenant.py` | tenant operator |
-| Sign my whitelist and my policy set with a key oCCAM never sees | `occam.tenant_signing` (SDK), or `tools/sign-whitelist.py` (`sign-set`, `sign-policies`, `sign-rotation`) | tenant operator |
+| Sign my whitelist and my policy set with a key oCCAM never sees | `occam.tenant_signing` (SDK), or `sign-whitelist.py` (`sign-set`, `sign-policies`, `sign-rotation`) | tenant operator |
 | Turn on signed policies for a tenant without refusing an attestation on the way | `occam.enable_signed_policies` (SDK) | tenant operator |
 | Issue, renew, revoke an enrolment credential, or require one | `occam-credential` (SDK), or the `occam_enrolment_credential` resource (Terraform) | tenant operator, DevOps |
-| Split a secret 2-of-2 so oCCAM never holds it whole | `occam.secret_split` (SDK), or `tools/split-secret.py` | tenant operator |
+| Split a secret 2-of-2 so oCCAM never holds it whole | `occam.secret_split` (SDK), or `split-secret.py` | tenant operator |
 | Serve my half of a split secret only to an attested enclave | `occam-share-releaser` (SDK), or `occam-image releaser` for a registered image | tenant operator |
 | Turn my Ubuntu cloud QCOW2 into a cVM whose disks open only after it attests | `occam-image build`, `verify`, `register`, `releaser` (SDK, `[image]` extra) | image author |
 | Fetch and check the firmware a measurement starts with | `occam-firmware list`, `fetch`, `verify` (SDK) | image author, tenant operator |
-| Bind a node's `/data` to its attestation (reference procedure) | `tools/provision-disk-bound-node.py`, on your own SEV-SNP host | tenant operator |
+| Check my TEE server, and prepare its operating system | `occam-host audit`, `configure` (SDK), on the server as root | server operator |
+| Bind a node's `/data` to its attestation (reference procedure) | `provision-disk-bound-node.py`, on your own SEV-SNP host | tenant operator |
 | Keep my tenants, whitelist entries and enrolment credentials in version control | the Terraform provider | DevOps |
 | Look at my enclaves, policies, measurements and audit log | the dashboard | tenant users, operator |
 | Get the agent into my guest | build it into the image: `occam-image build --agent` (cVM), or `build-measured-initrd.sh --agent` (measured direct boot) | image author |
@@ -78,7 +85,7 @@ the image author. It is the main deliverable: every journey of the
 | Tenant, on its own machine | `occam.tenant_signing`, `occam.secret_split`, `occam.secret_wrap`, `occam.enrolment_credential`, `occam.measurement`, `occam.tdx_measurement`, `occam.tdx_image` | the tenant's P-256 key, which oCCAM never sees |
 | Tenant, against the API | `occam.client.OccamClient`, `occam.enable_signed_policies` | an OAuth client bound to the tenant |
 
-And four commands, installed with the package:
+And these commands, installed with the package:
 
 | Command | What it does |
 |---|---|
@@ -86,6 +93,7 @@ And four commands, installed with the package:
 | `occam-credential` | `issue`, `renew`, `resign`, `list`, `revoke`, `require`, `policy`: enrolment credentials drawn on your machine and signed with your key |
 | `occam-firmware` | `list`, `fetch`, `verify` (and `publish`, the operator's): the OVMF a launch measurement starts with, checked by SHA-256 ([Obtain and verify the firmware](../how-to/obtain-and-verify-firmware.md)) |
 | `occam-share-releaser` | serves your share of a split secret, wrapped to the quote-bound key of an enclave whose result it verified, after checking the decision plane's evidence |
+| `occam-host` | `audit` (read-only), `configure` (the plan, then with `--yes` the kernel, command line, swap and on Intel the quote service; never a reboot, never the BIOS), `scripts`, `version`, on your TEE server as root ([Check and prepare a TEE server](../how-to/check-and-prepare-a-server.md)) |
 
 The sdist and the repository also carry example scripts
 (`examples/onboard_tenant.py`, `relying_party_verify.py`,
@@ -102,25 +110,22 @@ installs its own opener.
 `cryptography>=50.0.1`; the `[image]` extra adds `sev-snp-measure==0.0.13`
 for `occam-image verify`'s SEV-SNP recomputation.
 
-**How you get it.** From the operator: the wheel
-`occam_sdk-1.1.0-py3-none-any.whl` (SHA-256
-`6efc8924c2de9e83823c58c79895f8acb049affcb3293e150297bb22e041d009`) and the
-sdist `occam_sdk-1.1.0.tar.gz` (SHA-256
-`8d9e2866b917c0d994993a4a27acca70c4c8b96a21191ef5745ea854bec6bed8`)
-(which carries the examples), with their SHA-256, which you check before
-installing ([chapter 2](../../sdk-python/02-install-and-authenticate.md)).
-The repository keeps the latest release's two files in
-`clients/occam-sdk-python/releases/`, their SHA-256 beside them; older
-releases are rebuilt from their tags. With repository access,
-`pip install` from the signed tag `occam-sdk-v1.1.0`.
+**How you get it.** From the public repository,
+`https://github.com/ovh/occam-sdk`: the release `occam-sdk-v1.1.0` holds the
+wheel `occam_sdk-1.1.0-py3-none-any.whl`, the sdist `occam_sdk-1.1.0.tar.gz`
+(which carries the examples) and a `SHA256SUMS` file naming both, which you
+check them against before installing
+([chapter 2](../../sdk-python/02-install-and-authenticate.md)); or
+`pip install .` in a checkout at the signed tag `occam-sdk-v1.1.0`. The name
+`occam-sdk` is not published on PyPI yet.
 
 **Maturity.**
 
 - Version **1.1.0**, from the signed tag `occam-sdk-v1.1.0`, its API (the
-  SDK's README) under semantic versioning, the classifier
-  `Production/Stable`; 1.0.0 before it. **Several changes break a caller of
-  1.0.0**
-  (listed first in the
+  SDK's README) under semantic versioning, the classifier `Alpha`: the SDK
+  is in alpha, as the service is, and its interfaces can still change
+  between releases. It is the first public release; what it requires of a
+  caller (the
   changelog's *1.1.0*):
   `put_secret` stores a whole secret only with
   `acknowledge_operator_access=True` and refuses a name outside 1 to 192
@@ -148,7 +153,7 @@ releases are rebuilt from their tags. With repository access,
 
 **For** a Relying Party whose service is written in Rust.
 
-**What it does.** A library (`clients/occam-verify`,
+**What it does.** A library (`occam-verify`,
 its README) with two functions: `verify()` checks an Attestation Result
 (ES256 JWT, EAT profile) against the JWKS body you fetched: `kid`, the
 signature with ES256 pinned, `iss`, `aud`, `exp`, your `eat_nonce` and
@@ -185,7 +190,7 @@ occam-verify = { git = "<the oCCAM repository you were given>", tag = "occam-v1.
 **Maturity.** Built and unit-tested, compiled by every release build and
 linted with the workspace. It has never been packaged
 (its README,
-*Publishing status*; the capability matrix, `clients/occam-verify` row).
+*Publishing status*; the capability matrix, `occam-verify` row).
 The results it verifies have been issued by the live service attesting a
 real SEV-SNP guest.
 
@@ -209,9 +214,9 @@ the API or the dashboard and signed with your key. No resource for the
 enrolment requirement, which is one-way (`occam-credential require`). No
 enclave resource: an enclave appears when an agent enrols, it is not
 declared. It never signs the whitelist or the policy set: that is done
-with a key oCCAM must never hold, by the SDK or `tools/sign-whitelist.py`.
+with a key oCCAM must never hold, by the SDK or `sign-whitelist.py`.
 
-**Language.** Go (`go 1.26.0`, toolchain `go1.26.9`).
+**Language.** Go (`go 1.27.0`, toolchain `go1.27.4`).
 
 **How you get it.** Not on the Terraform Registry. Build it from the
 repository (`go build`) and point Terraform at it with a `dev_overrides`
@@ -221,7 +226,8 @@ its version as `dev`.
 
 **Maturity.**
 
-- Its test suite passes on Windows and on Linux under Go 1.26.9 with a
+- Its test suite passes on Windows under Go 1.27.4, and passed on Linux
+  under Go 1.26.9 with a
   real Terraform 1.16.5; unit tests answer with the JSON the service's
   handlers write, and four tests drive a real Terraform against an
   in-process stub
@@ -245,24 +251,26 @@ command-line front ends over the SDK; prefer the SDK where it does the same.
 
 | Tool | For | What it does | Relation to the SDK | Tested |
 |---|---|---|---|---|
-| `tools/sign-whitelist.py` | tenant operator, on its own machine | `genkey`, `pubkey`, `sign-set` (gate-2 whitelist signature), `sign-policies` (the signed policy set), `sign-rotation` (a new key authorised by the old) | a CLI that imports `occam.tenant_signing`: one implementation of the signed bytes | against the vectors the service carries |
-| `tools/split-secret.py` | tenant operator | `split` a secret into two XOR shares (one for oCCAM, one you keep), `combine` them | a separate, standard-library implementation on purpose, checked against `occam.secret_split` | the SDK's `test_secret_split.py`, which runs the tool |
-| `tools/share-releaser.py` | tenant operator | the share releaser | a shim over `occam.share_releaser` (`occam-share-releaser`): no code of its own | its own test suites |
-| `tools/provision-disk-bound-node.py` | tenant operator, on its own SEV-SNP host | registers a disk-bound node's image (the service computes the measurement), signs, stores oCCAM's share of the disk key; `--rotate-key`, `--finalize-rotation`, `--issue-credential` | uses the SDK | its own suite, against a stub; the whole procedure observed on real SEV-SNP hardware ([Bind a node's disk](../how-to/bind-a-node-disk.md)). Runs alone, with the SDK installed |
+| `sign-whitelist.py` | tenant operator, on its own machine | `genkey`, `pubkey`, `sign-set` (gate-2 whitelist signature), `sign-policies` (the signed policy set), `sign-rotation` (a new key authorised by the old) | a CLI that imports `occam.tenant_signing`: one implementation of the signed bytes | against the vectors the service carries |
+| `split-secret.py` | tenant operator | `split` a secret into two XOR shares (one for oCCAM, one you keep), `combine` them | a separate, standard-library implementation on purpose, checked against `occam.secret_split` | the SDK's `test_secret_split.py`, which runs the tool |
+| `share-releaser.py` | tenant operator | the share releaser | a shim over `occam.share_releaser` (`occam-share-releaser`): no code of its own | its own test suites |
+| `provision-disk-bound-node.py` | tenant operator, on its own SEV-SNP host | registers a disk-bound node's image (the service computes the measurement), signs, stores oCCAM's share of the disk key; `--rotate-key`, `--finalize-rotation`, `--issue-credential` | uses the SDK | its own suite, against a stub; the whole procedure observed on real SEV-SNP hardware ([Bind a node's disk](../how-to/bind-a-node-disk.md)). Runs alone, with the SDK installed |
 
-**Not a customer tool:** `tools/enable-signed-policies.py` is
+**Not a customer tool:** `enable-signed-policies.py` is
 operator-assisted. It turns on signed policies for one policy,
 authenticated as the deployment's **administrator** from its
-`deployment/.env`, and run on the control-plane server it keeps the tenant
+`.env`, and run on the control-plane server it keeps the tenant
 key there; it is not handed out under `files/`. Its customer counterpart is
 the SDK's `occam.enable_signed_policies.enable_signed_policies`, which signs
 on your machine and authenticates with your own OAuth client
 ([Sign your policies](../how-to/sign-your-policies.md)).
 
 The customer documentation also hands out host scripts for a customer's own
-TEE host (`0_AUDIT_PLATFORM.sh`, `build-amdsev-ovmf.sh`,
+TEE host (the host scripts `host-tee.sh`, `host-audit.sh`, `host-snp.sh`
+and `host-tdx.sh` the SDK's `occam-host` runs, `build-amdsev-ovmf.sh`,
 `build-measured-initrd.sh`, `image-guest.sh`); they are described in the
-how-to that uses each.
+how-to that uses each ([Check and prepare a TEE server](../how-to/check-and-prepare-a-server.md)
+for the first four).
 
 ## The agent and the dashboard
 
