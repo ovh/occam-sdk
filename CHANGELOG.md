@@ -102,10 +102,16 @@ What this release does not hand you:
   measurements and enclaves run on a published firmware, and the withdrawal
   of a superseded one (`occam-firmware usage`, `occam-firmware unpublish
   --yes`, operator commands).
+- For an administrator, `OccamClient.create_api_client(tenant_id)`,
+  `rotate_api_client_secret(tenant_id)` and `api_client_status(tenant_id)`:
+  a tenant's OAuth client made by the service, proved bound to that tenant
+  alone, its secret returned once with the onboarding document to hand over.
 - The `role` an enclave or attestation record carries is a label the service
   derives, never attested: `cvm_image` for a cVM built by `occam-image`,
   `cvm_nova_image` for one built with `--target nova`, `cvm_nova` for a cVM
-  of an OpenStack Nova host whose agent the installer set up, `k8s_node`,
+  of an OpenStack Nova host whose agent the installer set up, `cvm_agent`
+  for a confidential VM of your own image on any other hypervisor whose
+  agent the installer set up (not an oCCAM image), `k8s_node`,
   `disk_bound_node`, `lab`, `unknown`.
 - `occam.secret_wrap` (HPKE with X-Wing, post-quantum) and
   `occam.secret_split`.

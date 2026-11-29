@@ -440,8 +440,9 @@ into the guest by a channel you trust, then delete your copy. Keep its
 sidecar `node.credential.meta` (no secret in it), which `occam-credential
 renew` and `resign` read. `--max-nodes 1` admits one node and its reboots (a
 node id is derived from the TEE type, the measurement, the signer and the
-node name the agent sends: the installer's `--node-id`, by default the
-hostname followed by the start of `/etc/machine-id`); a rebuilt image needs
+node name the agent sends: the installer's `--node-id`, by default
+`occam-vm-` (`occam-openstack-` on an OpenStack Nova guest), the hostname
+and the start of `/etc/machine-id`); a rebuilt image needs
 a new credential. Renewal, a key rotation and the other ways to hand it over:
 [Enroll a TEE node, 3b](../attestation-service/how-to/enroll-a-tee-node.md#3b-issue-the-nodes-enrolment-credential).
 

@@ -306,7 +306,8 @@ occam-credential issue --cp "$OCCAM" --client-secret-file client_secret \
   admits no other. `--max-nodes 1` admits one node - and that node again at
   every reboot (the node id is derived from its TEE type, measurement, signer
   and the node name the agent sends: the installer's `--node-id`, by default
-  the hostname followed by the start of `/etc/machine-id`), so a rebuild
+  `occam-vm-` (`occam-openstack-` on an OpenStack Nova guest), the hostname
+  and the start of `/etc/machine-id`), so a rebuild
   needs a new credential, and so does a guest
   relaunched with an SEV-SNP ID block: its report's signer (`ID_KEY_DIGEST`)
   is then non-zero, which makes it a new node (the agent then exits 79 on a
@@ -414,7 +415,16 @@ after `Swap is ENABLED`, saying nothing). Turning swap off
 first avoids the question (`sudo swapoff -a`, and remove it from
 `/etc/fstab`).
 `--region` is the OKMS region name, in lower case, such as `eu-west-gra`;
-there is no default anywhere in the product. Other options: `--node-id`,
+there is no default anywhere in the product. Other options: `--node-id`
+(default `occam-vm-<hostname>-<12 characters of /etc/machine-id>`, which the
+enclave listings show as `cvm_agent`, a confidential VM with the agent
+installed, never an oCCAM image; on an OpenStack Nova guest, detected from
+its DMI or named with `--platform openstack`,
+`occam-openstack-<hostname>-<12 characters>`, shown as `cvm_nova`; a label
+derived from the node id, never attested; an agent installed by an
+earlier installer outside Nova kept `<hostname>-<12 characters>`, shown `unknown`,
+until it is installed again or given `--node-id occam-vm-<name>`, which is a
+new node id and so a new enrolment),
 `--heartbeat <secs>`, `--deb <path>` for a package already on the machine,
 `--download-url <url>` to fetch the package from another base URL (default
 `<control plane>/agent`), `--mode package|build` (`package` is the default;
@@ -565,8 +575,9 @@ oCCAM then, **in this order**:
    the nonce, so the same enrolment cannot be submitted twice;
 2. derives `node_id` from the verified TEE type, measurement and signer and
    the node name the agent sends (`OCCAM_NODE_ID`: the installer's
-   `--node-id`, by default the hostname followed by the first 12 characters
-   of `/etc/machine-id`); judges the credential -
+   `--node-id`, by default `occam-vm-<hostname>-<the first 12 characters of
+   /etc/machine-id>`, `occam-openstack-...` on an OpenStack Nova guest);
+   judges the credential -
    known, unrevoked, unexpired, your signature over it when your tenant signs,
    and the proof of possession over the binding the quote committed to -
    after the quote and never before, so an anonymous caller without a TEE

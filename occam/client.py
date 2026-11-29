@@ -642,6 +642,51 @@ class OccamClient:
                 )
             time.sleep(interval)
 
+    def api_client_status(self, tenant_id: str) -> dict[str, Any]:
+        """A tenant's API access - ``GET /api-clients/{id}``. **Administrator
+        only**. Never a secret.
+
+        Returns ``client_id`` (the client :meth:`create_api_client` would
+        make, ``occam-<tenant name>``, ``None`` when the name gives none),
+        ``client_id_taken`` (a client of that id exists that is not this
+        tenant's), ``exists`` and ``clients`` (each ``client_id``,
+        ``made_by`` - ``api-gw``, or the operator's onboarding tool -,
+        ``enabled`` and ``secret_created_at``). Served by the control
+        plane's api-gw pods only: a replica without their Keycloak
+        credential answers 503.
+        """
+        return self._call("GET", f"/api/v1/api-clients/{tenant_id}")
+
+    def create_api_client(self, tenant_id: str) -> dict[str, Any]:
+        """Creates a tenant's OAuth client - ``POST /api-clients/{id}``.
+        **Administrator only**.
+
+        A confidential client (``client_credentials`` only), bound to the
+        tenant and proved before it is answered: its token carries the
+        tenant, the audience ``occam-api`` and no administrator role, and
+        lists that tenant alone (a client failing it is deleted again, 503).
+        Returns ``client_id``, ``client_secret`` - in this answer only,
+        never readable again - and ``onboarding``, the document to hand over
+        (``endpoint``, ``token_url``, ``tenant_id``, ``client_id``, ...; no
+        secret). Refused 409 when the tenant has a client already (use
+        :meth:`rotate_api_client_secret`), when its name gives no client id,
+        or when a client of that id is not the tenant's. Audited first
+        (``tenant.api_client_created``; 503 ``OCCAM_ERR_016``).
+        """
+        return self._call("POST", f"/api/v1/api-clients/{tenant_id}")
+
+    def rotate_api_client_secret(self, tenant_id: str) -> dict[str, Any]:
+        """A new secret for a tenant's OAuth client - ``POST
+        /api-clients/{id}/secret``. **Administrator only**.
+
+        The previous secret stops working at once. Returns ``client_id``,
+        the new ``client_secret`` (in this answer only) and ``onboarding``.
+        Raises :class:`NotFound` when the tenant has no client; refused 409
+        when it has several. Audited first
+        (``tenant.api_client_secret_rotated``).
+        """
+        return self._call("POST", f"/api/v1/api-clients/{tenant_id}/secret")
+
     def cleanup_plan(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
         """What nothing uses, per tenant - ``GET /cleanup``. Read only.
 
@@ -1728,7 +1773,11 @@ class OccamClient:
         encrypted; its node id starting ``occam-nova-image-``),
         ``cvm_nova`` (a cVM of an OpenStack Nova host, its node id starting
         ``occam-openstack-``: memory encrypted, the OS on its disk not
-        measured), ``disk_bound_node``, ``lab`` or ``unknown``,
+        measured), ``cvm_agent`` (a confidential VM of your own image on any
+        other hypervisor, its agent installed by the installer, its node id
+        starting ``occam-vm-``: memory encrypted, the OS on its disk not
+        measured; not an oCCAM image), ``disk_bound_node``, ``lab`` or
+        ``unknown``,
         derived by the service from the node name, the tenant's secrets and its
         declared image kinds (``declare_policy_image_kind``),
         NOT attested: a label, never a fact to decide on. Absent from an

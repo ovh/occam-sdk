@@ -233,11 +233,12 @@
           "cvm_image",
           "cvm_nova_image",
           "cvm_nova",
+          "cvm_agent",
           "disk_bound_node",
           "lab",
           "unknown"
         ],
-        "description": "What an enclave is, DERIVED FROM THE NODE NAME, THE TENANT'S SECRETS AND ITS DECLARED IMAGE KINDS, NOT ATTESTED (`occam_shared::enclave_role`, read when listed): `k8s_node` a cVM of an image whose join secret `<image id>-k8s-join` the tenant stores, or whose policy `image-<image id>` is declared `k8s_node` (`PUT /policies/{id}/image-kind`: a pool in the customer key mode stores no join secret); `cvm_image` another cVM built by occam-image and launched by image-guest.sh (hostname `occam-image-<12 hex>-<instance>`; formerly `cvm`): memory encrypted, OS measured, /data encrypted; `cvm_nova_image` a cVM built by occam-image `--target nova` and launched by OpenStack Nova (hostname `occam-nova-image-<12 hex>-<instance>`): memory encrypted, OS measured, /data encrypted; `cvm_nova` a cVM of an OpenStack Nova host, a hostname starting `occam-openstack-` (the agent installer's default node id on a Nova guest): memory encrypted, firmware and launch attested, the OS on its disk not measured; `disk_bound_node` a hostname starting `occam-disk-bound-node`; `lab` one starting `occam-snp-guest` or `occam-tdx-lab`; `unknown` anything else. The hostname is the agent's declaration: a label for a person, never a fact a decision rests on, and in no signed result.",
+        "description": "What an enclave is, DERIVED FROM THE NODE NAME, THE TENANT'S SECRETS AND ITS DECLARED IMAGE KINDS, NOT ATTESTED (`occam_shared::enclave_role`, read when listed): `k8s_node` a cVM of an image whose join secret `<image id>-k8s-join` the tenant stores, or whose policy `image-<image id>` is declared `k8s_node` (`PUT /policies/{id}/image-kind`: a pool in the customer key mode stores no join secret); `cvm_image` another cVM built by occam-image and launched by image-guest.sh (hostname `occam-image-<12 hex>-<instance>`; formerly `cvm`): memory encrypted, OS measured, /data encrypted; `cvm_nova_image` a cVM built by occam-image `--target nova` and launched by OpenStack Nova (hostname `occam-nova-image-<12 hex>-<instance>`): memory encrypted, OS measured, /data encrypted; `cvm_nova` a cVM of an OpenStack Nova host, a hostname starting `occam-openstack-` (the agent installer's default node id on a Nova guest): memory encrypted, firmware and launch attested, the OS on its disk not measured; `cvm_agent` a confidential VM of the customer's own image on any hypervisor, outside OpenStack Nova, a hostname starting `occam-vm-` (the agent installer's default node id there): memory encrypted, firmware and launch attested, the OS on its disk not measured, NOT an oCCAM image; `disk_bound_node` a hostname starting `occam-disk-bound-node`; `lab` one starting `occam-snp-guest` or `occam-tdx-lab`; `unknown` anything else. The hostname is the agent's declaration: a label for a person, never a fact a decision rests on, and in no signed result.",
         "examples": [
           "cvm_image"
         ]
@@ -10665,6 +10666,416 @@
           },
           "503": {
             "description": "OKMS or the tenant row could not be read (OCCAM_ERR_012), or the `tenant.restored` entry could not be stored (OCCAM_ERR_016): nothing was restored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that did not verify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure. In a support request, give the time and the route with request_id: api-gw does not log it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The resource id.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "example": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+        }
+      ]
+    },
+    "/api/v1/api-clients/{id}": {
+      "get": {
+        "operationId": "getApiClient",
+        "summary": "A tenant's API access",
+        "description": "Served by the control plane's api-gw pods only, which hold the Keycloak credential `occam-tenant-onboard` (the ingress sends `/api/v1/api-clients` to them, whatever the decision-plane guests' routing); a replica without it answers 503 OCCAM_ERR_012. Requires `is_admin`. The client id the dashboard's Create API access would make (`occam-<tenant name>`, null when the name gives none), whether a client of that id exists that is not this tenant's, and the tenant's customer clients (made by api-gw or by `tools/onboard-customer.py`), never a secret.",
+        "tags": [
+          "Tenants"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "tenant_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
+                  "client_id": "occam-acme-prod",
+                  "client_id_taken": false,
+                  "exists": true,
+                  "clients": [
+                    {
+                      "client_id": "occam-acme-prod",
+                      "made_by": "api-gw",
+                      "enabled": true,
+                      "secret_created_at": "2026-11-29T10:00:00Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator -- OCCAM_ERR_004.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tenant -- OCCAM_ERR_015.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The tenant is not active -- OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This replica holds no onboarding credential, or Keycloak or the database did not answer -- OCCAM_ERR_012.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that did not verify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure. In a support request, give the time and the route with request_id: api-gw does not log it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createApiClient",
+        "summary": "Create a tenant's API access",
+        "description": "Served by the control plane's api-gw pods only, which hold the Keycloak credential `occam-tenant-onboard` (the ingress sends `/api/v1/api-clients` to them, whatever the decision-plane guests' routing); a replica without it answers 503 OCCAM_ERR_012. Requires `is_admin`. Makes the tenant's OAuth client in Keycloak: confidential, `client_credentials` only, the realm scope `occam-customer-client` (audience `occam-api` and the service account's `tenant_id`), its service account bound to the tenant and in the group `occam-customer-users`. The `tenant.api_client_created` entry is stored first, under the system tenant. Before the secret is answered, the client is proved as `tools/onboard-customer.py` proves one: a `client_credentials` token of it, judged by api-gw's own verification, carries the tenant in `tenant_id`, `occam-api` in `aud` and no `occam-admin`, and the tenant listing for that identity lists that tenant alone. The secret is in this answer only, never stored or logged by api-gw (`Cache-Control: no-store`). A client that fails the proof is deleted again (503).",
+        "tags": [
+          "Tenants"
+        ],
+        "responses": {
+          "201": {
+            "description": "Created: the secret, once, and the onboarding document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "client_id": "occam-acme-prod",
+                  "client_secret": "<shown once>",
+                  "onboarding": {
+                    "endpoint": "https://<domain>",
+                    "token_url": "https://<domain>/auth/realms/occam/protocol/openid-connect/token",
+                    "tenant_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
+                    "tenant_name": "ACME_PROD",
+                    "region": "eu-west-gra",
+                    "client_id": "occam-acme-prod",
+                    "client_secret_file": "client_secret",
+                    "dashboard": "https://<domain>/",
+                    "dashboard_users": [],
+                    "account_console": "https://<domain>/auth/realms/occam/account",
+                    "enrolment_credential_required": true,
+                    "updated_at": "2026-11-29T10:00:00Z"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator -- OCCAM_ERR_004.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tenant -- OCCAM_ERR_015.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The tenant is not active, its name gives no client id, it has a client already (regenerate its secret instead), or a client of that id is not this tenant's -- OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This replica holds no onboarding credential, Keycloak or the database did not answer, or the client failed its proof and was deleted again (OCCAM_ERR_012); or the audit entry could not be stored (OCCAM_ERR_016): nothing was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one that did not verify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure. In a support request, give the time and the route with request_id: api-gw does not log it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The resource id.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "example": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+        }
+      ]
+    },
+    "/api/v1/api-clients/{id}/secret": {
+      "post": {
+        "operationId": "rotateApiClientSecret",
+        "summary": "Regenerate a tenant's API secret",
+        "description": "Served by the control plane's api-gw pods only, which hold the Keycloak credential `occam-tenant-onboard` (the ingress sends `/api/v1/api-clients` to them, whatever the decision-plane guests' routing); a replica without it answers 503 OCCAM_ERR_012. Requires `is_admin`. A new secret for the tenant's one customer client; the previous one stops working at once. The `tenant.api_client_secret_rotated` entry is stored first, under the system tenant. Before the secret is answered, the client is proved as `tools/onboard-customer.py` proves one: a `client_credentials` token of it, judged by api-gw's own verification, carries the tenant in `tenant_id`, `occam-api` in `aud` and no `occam-admin`, and the tenant listing for that identity lists that tenant alone. The secret is in this answer only, never stored or logged by api-gw (`Cache-Control: no-store`).",
+        "tags": [
+          "Tenants"
+        ],
+        "responses": {
+          "200": {
+            "description": "The new secret, once, and the onboarding document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "client_id": "occam-acme-prod",
+                  "client_secret": "<shown once>",
+                  "onboarding": {
+                    "endpoint": "https://<domain>",
+                    "token_url": "https://<domain>/auth/realms/occam/protocol/openid-connect/token",
+                    "tenant_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59",
+                    "tenant_name": "ACME_PROD",
+                    "region": "eu-west-gra",
+                    "client_id": "occam-acme-prod",
+                    "client_secret_file": "client_secret",
+                    "dashboard": "https://<domain>/",
+                    "dashboard_users": [],
+                    "account_console": "https://<domain>/auth/realms/occam/account",
+                    "enrolment_credential_required": true,
+                    "updated_at": "2026-11-29T10:00:00Z"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator -- OCCAM_ERR_004.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tenant, or it has no API client -- OCCAM_ERR_015.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The tenant is not active, or it has several clients (rotate one with the operator's tool) -- OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This replica holds no onboarding credential, Keycloak or the database did not answer, or the regenerated client failed its proof (OCCAM_ERR_012); or the audit entry could not be stored (OCCAM_ERR_016).",
             "content": {
               "application/json": {
                 "schema": {
