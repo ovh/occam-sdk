@@ -1,7 +1,7 @@
 ---
 title: "Verify the decision plane"
 excerpt: "Check, with AMD's root and nothing of oCCAM's, that the key signing your Attestation Results was born inside a measured SEV-SNP guest"
-updated: 2026-11-11
+updated: 2026-11-30
 status: built
 ---
 
@@ -10,7 +10,9 @@ status: built
 > **Operator files.** A script, a tool or a source file this page names by its
 > file name alone (a `.sh`, `.py` or `.rs` file, a runbook's `.md`) belongs to the
 > operator: it is in the service's own repository, not in the public
-> `occam-sdk` repository. What a customer runs is the SDK and its commands.
+> `occam-sdk` repository. What a customer runs is the SDK and its commands,
+> and, to rebuild the decision plane's binaries, the public
+> `occam-transparency` repository (section 2).
 
 **Purpose:** decide whether to trust the key that signs your Attestation
 Results, from evidence you check yourself against AMD's root - and then
@@ -176,8 +178,7 @@ a base address for tools, not a page: the bucket cannot be listed, so that addre
 `AccessDenied`, while each file under it, `release-key.pub.pem`, `heads/NNNNNN.dsse.json`, `entries/NNNNNN.dsse.json`, answers):
 `occam.release_log.trusted_measurements(LOG, keys)` in code, `--release-key`
 with `--release-log` on a share releaser. Take the release key's public half once, from the bucket
-(`https://<storage-host>/release-log/release-key.pub.pem`) or the oCCAM repository
-(`release-key.pub.pem`), and **compare its key id
+(`https://<storage-host>/release-log/release-key.pub.pem`), and **compare its key id
 with one you obtained outside the control plane** (the operator's
 announcement, your contract): `python -c "from occam import release_statement as r;
 print(r.key_id(r.load_public_key(open('release-key.pub.pem','rb').read())))"` must print
@@ -207,7 +208,10 @@ measurement (below) before you accept it.
   measurement, the firmware,
   kernel, initramfs and command line the guests were launched with, in an
   Object Storage bucket under Object Lock, named by the measurement.
-  `pip install 'occam-sdk[image]'`, then `occam-dp-bundle fetch --base-url
+  The SDK with its `image` extra (installed from its public repository,
+  `https://github.com/ovh/occam-sdk`:
+  [Install and authenticate](../../sdk-python/02-install-and-authenticate.md)),
+  then `occam-dp-bundle fetch --base-url
   https://<storage-host>/decision-plane
   --measurement <hex> --out DIR` holds each file to the bundle's manifest
   and recomputes the measurement with virtee's `sev-snp-measure`;
@@ -227,6 +231,20 @@ measurement (below) before you accept it.
   bundle's record beside it. The copy's bytes occur inside the bundle's
   `occam-api-gw` (the page is compiled in), which you can check on the
   bundle's `initrd.img`.
+- **From the public `occam-transparency` repository**
+  (`https://github.com/ovh/occam-transparency`): the sources of each
+  deployed version, one commit per version tagged `dp-` and the first 12
+  hexadecimal characters of its measurement, its `MANIFEST.json` naming the
+  oCCAM commit the release log's statement names, and the procedure that
+  rebuilds the three decision-plane binaries (`occam-api-gw`,
+  `occam-verifier-svc`, `occam-policy-engine`) byte for byte. Its
+  `README.md` gives the commands: extract the three binaries from the
+  bundle's `initrd.img` (its `dp-archive.py extract`), rebuild
+  them from the tag (its `build-dp-binaries.py`, Linux x86-64, git, Rust
+  1.100.0), and compare their SHA-256. That ties the measured binaries to
+  public sources; the archive's other members (the guest kernel's modules,
+  busybox, the measured configuration) are read from the bundle, not
+  rebuilt.
 - **From the operator only, until a bundle is published:** the kernel and
   the initramfs archive - no endpoint serves them - and which firmware the
   guests boot. The archive
@@ -247,10 +265,11 @@ the same archive, so you trust one measurement for all of them. **Do not
 copy an example value from any page into production.**
 
 > **What you are trusting here, stated plainly:** that the artefacts are a
-> build of this repository. The archive is built with fixed mtimes, sorted
+> build of the published sources. The archive is built with fixed mtimes, sorted
 > files, `gzip -n` and `cpio --reproducible`, but nobody else has rebuilt the
 > decision-plane image, so the artefacts and their measurement are something
-> the operator publishes. The check below then proves that the key belongs to
+> the operator publishes; its three binaries you can rebuild yourself from
+> `occam-transparency` (section 2). The check below then proves that the key belongs to
 > *that* build - not that the build is what the source says.
 
 ## 3. Verify the evidence for the key that signed your result
@@ -447,9 +466,10 @@ fails, with these messages:
   reproducibly, and the operator's nightly gate rebuilds it equal to
   the one in service (observed), but nobody outside the
   operator has rebuilt it, so the measurement you pin is the operator's
-  publication. `check-dp-reproducible.py rebuild-from` in the oCCAM
-  repository rebuilds it from a commit on another machine; no second
-  machine has run it yet.
+  publication. The three binaries inside it can be rebuilt by anyone from
+  the public `occam-transparency` repository (section 2); repacking the
+  whole archive around them is an operator tool, and no rebuild by a third
+  party is recorded yet.
 - **A releaser observed requiring the release log.** The launch bundle
   (above) is published by every deploy, and signed release statements are
   in a public log in the regional bucket, which

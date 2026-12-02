@@ -1,7 +1,7 @@
 ---
 title: "As-built - known gaps"
 excerpt: "What is still open, in dependency order, with the current state first"
-updated: 2026-11-12
+updated: 2026-12-01
 status: built
 ---
 
@@ -39,12 +39,13 @@ customer before it puts a workload on the service.
 | No CI, by design: every Rust change waits for a Linux build and test pass | 01 |
 | The internal token names no service and no tenant; a bootstrap token is not bound to a `node_id` | 02 |
 | Intel TDX: the ACPI and kernel/initrd digests of a TD measurement computed from the image are the caller's; a variable store on the guest's ESP, Secure Boot and RTMR3 not modelled; one OVMF build and one QEMU version measured; no version-5 quote from a TD of ours (accepted); no Intel operator floor | 03, 05 |
+| Cloud Hypervisor (SEV-SNP): observed for one image on one host; the stage0 firmware's build not reproduced on a second machine; snapshots refused; `occam-image build` computes QEMU measurements only | 05 |
 | EAR output; the result lifetime not carried in the signed evaluation | 04 |
 | GPU, end to end: the CC and devtools mode not enforced by the policy, though a devtools GPU has been observed refused by the comparison of its measurements with NVIDIA's RIMs, by NRAS (route A) and by the service's own RIMs (route B) (`gpu_evidence_unverified`, the weights locked); no `SEV_SNP_WITH_NVIDIA_GPU` enclave, route B in air-gap mode not observed, confidential inference end to end not observed, no signed release statement | 05 |
 | The revocation stream not watched delivering to the dashboard; no HA; plaintext `_enc` rows re-sealed at start-up (deployed, not observed) | 06 |
 | The OpenAPI document is generated from a mirror and field names are not compared | 07 |
 | CoRIM / CoSERV; receipts or a transparency log for results | 08 |
-| Automatic revocation: a tenant's opt-in revocation of enclaves left `stale` too long observed revoking, its hold-back not yet; vendor TCB advisories not ingested | 08 |
+| Automatic revocation: a tenant's opt-in revocation of enclaves left `stale` too long observed revoking, its hold-back not yet; vendor TCB advisories read daily by the operator's bulletin watch, which only proposes: a person approves a bulletin in the Vulnerabilities tab (deployed, not yet observed), the control plane prepares the baseline's revision, the operator commits and deploys it, and raises the floor | 08 |
 | The signing-key fingerprint has no channel; nobody else has rebuilt the package | 09 |
 | dpkg and measured boot both place the agent binary: the installer and the package refuse on a measured-boot guest (observed); a guard against the honest mistake, not a control | 10 |
 | Measured images regenerated rather than kept (except the disk-bound node) | 11 |
@@ -103,6 +104,18 @@ supported. Open:
   could never bite. It becomes worth writing when the product decides an
   Intel attestation may pass on an operator floor rather than a manufacturer
   verdict.
+- **Intel's `UpToDate` is not "current".** The deployed verifier reads
+  Intel's standard TCB info (evaluation 20 when this was written), which
+  calls both TDX hosts of the reference deployment `UpToDate`, while Intel's
+  `update=early` feed (evaluation 22) lists advisories they are below. A TDX
+  posture judged like SEV-SNP's against the baseline's revision 3, whose
+  Intel entries come from the early feed, is written and tested, not built
+  on the server, not deployed: on the committed quotes it names the lab TD
+  `behind` on six Intel advisories and the HGX B300 TD on seven. Until it is
+  deployed, a TDX result's `cpu_claims.tcb_posture` is Intel's verdict.
+  `tcb_status` stays Intel's word from the standard feed, and `standard` and
+  `strict` still decide on it. Tracked as an open row until the
+  acceptance is decided.
 - **A changed policy default reaches new rows only.** `policies` records no
   provenance for its columns, so a row that inherited an old default cannot be
   told from one an administrator chose, and a default change is never applied
@@ -154,6 +167,12 @@ nonces are tagged with). Open:
   air-gap mode; confidential inference end to end (vLLM 0.32.0 computes
   wrong on the B300's sm_103); powering off a TD that held the GPUs leaves
   its VM in the kernel, the GPUs freed only by a host reboot.
+- **Cloud Hypervisor (SEV-SNP).** Its launch measurement is computed by the
+  service and was observed for one image on one host, `require_measured_root`
+  in force; the stage0 firmware's build is not yet reproduced on a second
+  machine, a snapshot is refused by Cloud Hypervisor under SEV-SNP, and
+  `occam-image build` computes QEMU measurements only (the image is
+  registered for Cloud Hypervisor through the SDK's `compute_measurement`).
 
 ## 06 - Make it operable
 
@@ -222,7 +241,11 @@ result signer. Open:
   left `stale` too long is deployed and was observed revoking; its hold-back (nothing revoked while no enclave of any tenant
   has been heard in ten minutes) is not yet observed
   ([Revoke an enclave](../attestation-service/how-to/revoke-an-enclave.md#revoke-enclaves-left-stale-automatically-opt-in)).
-  Vendor TCB advisories are not ingested; nothing revokes on one.
+  Vendor TCB advisories are read daily by the operator's bulletin watch and
+  shown with the enclaves they make vulnerable in the Vulnerabilities tab
+  (deployed, not yet observed); nothing revokes on one, and a
+  bulletin moves a verdict only once the baseline revision holding it is
+  deployed.
 - **Reference-value distribution**: consume CoRIM, distribute through a
   CoSERV-style endpoint.
 - **Receipts / a transparency log** for results (phase 5 of the decision
@@ -253,7 +276,8 @@ result signer. Open:
 - **Nobody else has rebuilt the package.** The `.deb` rebuilt byte-identical on
   one machine (measured): repeatable, not reproduced.
   `verify-deb-reproducible.sh` and `.buildinfo` are what a second builder
-  needs.
+  needs; both, with the sources of each deployed version, are in the public
+  `occam-transparency` repository (`https://github.com/ovh/occam-transparency`).
 - **The installer's `reproducible` check is not yet observed against the
   control plane**: api-gw serves `occam-agent_<version>_<arch>.buildinfo`
   beside the package, and the installer refuses `--verify sigstore`, no
@@ -297,7 +321,9 @@ re-run.
   deploy builds it from the commit's reproducible binaries and a nightly gate
   compared the deployed archive equal to its own rebuild (observed); no
   second machine has rebuilt it, and the Ubuntu inputs are recorded, not
-  pinned. Its launch bundle is published by every deploy under Object Lock
+  pinned. Its three binaries rebuild from the public sources of each
+  deployed version (`occam-transparency`, tag `dp-` and the measurement's
+  first 12 hex). Its launch bundle is published by every deploy under Object Lock
   and its measurement has been recomputed from the published files on
   another machine (observed).
 - **What closing it takes:** publish kernel and initrd as artefacts of an
@@ -416,9 +442,11 @@ remains of each.
 
 The audit's medium and low findings are **not re-verified here** one by
 one. Among them: the tenant at enrolment
-is the client's `X-Tenant-Id` header for a tenant that does not require an
-enrolment credential, until the cutover of 2026-12-01 (every tenant created
-since enrolment credentials exist requires one); `audit_log` admits the purge's `DELETE` and
+was the client's `X-Tenant-Id` header for a tenant that did not require an
+enrolment credential, until the cutover of 2026-12-01T00:00Z (since then
+every tenant requires one, and an agent without one is refused `400
+OCCAM_ERR_001` "Quote verification failed", a message that does not name
+the missing credential); `audit_log` admits the purge's `DELETE` and
 its chain has no external anchor (capability matrix, *Audit log append-only*
 and *Audit chain*).
 

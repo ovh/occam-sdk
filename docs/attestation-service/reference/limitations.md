@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - Limitations"
 excerpt: "What the service does not do, stated plainly"
-updated: 2026-11-11
+updated: 2026-12-01
 status: built
 ---
 
@@ -63,6 +63,16 @@ TCB verdict `UpToDate` and no Intel subscription key. What TDX does not do:
   service TD stay refused.
 - **Intel's verdict has no operator floor**: only `UpToDate` and
   `SwHardeningNeeded` pass, and nothing lets an operator demand more.
+- **`UpToDate` is Intel's standard feed, which lags.** The verifier reads
+  Intel's standard TCB information; Intel publishes new levels first in its
+  early one. Both TDX hosts of the reference deployment are `UpToDate` by
+  the standard feed and below several advisories by the early one. A TDX
+  firmware posture judged like SEV-SNP's against the baseline's Intel
+  entries (read from the early feed) is written and tested, not deployed:
+  on the committed quotes, the lab TDX host's TD is `behind` on six Intel
+  advisories and the HGX B300 host's on seven. Until it is deployed, a TDX
+  result's `cpu_claims.tcb_posture` is Intel's verdict, and a policy's
+  `tcb_posture_required` cannot tell more than `tcb_status` does.
 - **Observed on few machines**, not a fleet. A TDX host whose QCNL points
   at Intel PCS directly is supported by Intel for testing only; production
   needs a PCCS, which needs an Intel PCS subscription key.
@@ -133,7 +143,11 @@ Both are observed on hardware. What they do **not** do:
   glibc) are recorded, not pinned. Each deploy publishes the launch bundle
   under Object Lock (`occam-dp-bundle fetch` recomputed the measurement
   from another machine, observed): it proves which bytes were measured, not
-  that they come from the sources. A release statement signed offline names
+  that they come from the sources. The sources of each deployed version are
+  public in `occam-transparency` (`https://github.com/ovh/occam-transparency`,
+  tagged `dp-` and the measurement's first 12 hex), with the procedure that
+  rebuilds the archive's three binaries byte for byte; no rebuild by a third
+  party is recorded yet. A release statement signed offline names
   each measurement in a public release log, which a share releaser can
   require (`--release-log`).
 - **Inputs the guest still takes on trust:** which tenant an enclave belongs
@@ -314,7 +328,11 @@ needs no credential. What still holds:
   `enrollment.legacy_tenant_asserted`, counted in the hardening report -
   until it turns the requirement on (`PUT /tenants/{id}/enrolment-policy`,
   one-way) or until the cutover, **2026-12-01T00:00Z**, after which every
-  tenant does and `x-tenant-id` is neither relayed nor read.
+  tenant does and `x-tenant-id` is neither relayed nor read. Since then
+  an agent without a credential is refused `400 OCCAM_ERR_001` with the
+  message `Quote verification failed` (its enrolment falls on
+  auto-provisioning, which is off), not `403 OCCAM_ERR_018`: the message
+  does not name the missing credential.
 - **The credential is a launch authorisation, not a VM's identity.** Whoever
   launches the VM sees it (the disk, the seed) and can launch more copies of
   the same image into your tenant, within its expiry, its `max_nodes` and its

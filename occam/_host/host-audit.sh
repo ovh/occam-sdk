@@ -19,8 +19,8 @@
 # Read-only. --gpu-cc-query asks NVIDIA's gpu-admin-tools for
 # each GPU's CC mode through VFIO, which can reset an idle GPU: give it only
 # while no cVM holds the GPUs. Section 9b records the versions the machine
-# runs (OS, kernel, BIOS, SEV firmware lines, QEMU, OVMF, k3s, images,
-# toolchain).
+# runs (OS, kernel, BIOS, SEV firmware lines, QEMU, OVMF; on the oCCAM
+# host itself also k3s, images and the build toolchain, see AUDIT_MODE).
 #
 # The kernel's SEV, ASID, PSP-firmware and IOMMU lines are read from the
 # kernel log since boot (`journalctl -k -b 0`, `dmesg` as a fallback), not
@@ -45,6 +45,22 @@ else
     readonly AUDIT_HOME="$SCRIPT_DIR"
 fi
 readonly LOG_DIR="${OCCAM_AUDIT_LOG_DIR:-${AUDIT_HOME}/log}"
+# Who reads the report. "operator" when this file is the source repository's
+# deployment/host/host-audit.sh: the oCCAM host's own checks too (its
+# decision-plane guests, its control plane, its build toolchain, its timers).
+# "customer" otherwise, the copy the SDK ships (occam-host audit): the
+# platform only. OCCAM_AUDIT_MODE overrides the choice.
+if [ -n "${OCCAM_AUDIT_MODE:-}" ]; then
+    AUDIT_MODE="$OCCAM_AUDIT_MODE"
+elif [ "$AUDIT_HOME" != "$SCRIPT_DIR" ]; then
+    AUDIT_MODE=operator
+else
+    AUDIT_MODE=customer
+fi
+case "$AUDIT_MODE" in
+    operator|customer) ;;
+    *) echo "OCCAM_AUDIT_MODE must be operator or customer, not '${AUDIT_MODE}'" >&2; AUDIT_MODE=customer ;;
+esac
 readonly VERSION="1.0.0"
 readonly HOSTNAME_SHORT="$(hostname -s)"
 readonly AUDIT_DATE="$(date +%Y%m%d_%H%M%S)"
@@ -60,6 +76,7 @@ SKIP=0
 PLATFORM=""         # "intel" or "amd"
 CPU_MODEL=""
 CPU_FAMILY=""
+CPU_MODEL_NUM=""    # decimal, /proc/cpuinfo's "model"
 TEE_CAPABLE=""      # "TDX", "SEV_SNP", "NONE"
 GPU_VENDOR=""       # "nvidia", "amd", "none"
 GPU_CC_CAPABLE=""   # "yes" or "no"
@@ -721,6 +738,7 @@ audit_cpu() {
     local model_num stepping cores threads
     model_num=$(grep -m1 '^model' /proc/cpuinfo | awk '{print $NF}')
     stepping=$(grep -m1 'stepping' /proc/cpuinfo | awk '{print $NF}')
+    CPU_MODEL_NUM="$model_num"
     threads=$(grep -c '^processor' /proc/cpuinfo)
     cores=$(lscpu 2>/dev/null | cpu_core_count)
     [[ -n "$cores" ]] || cores=$(cpuinfo_core_count </proc/cpuinfo)
@@ -1424,7 +1442,7 @@ audit_amd_sev() {
     echo ""
     check_info "ASID allocation (kernel log since boot):"
     local asid_info
-    asid_info=$(grep -iE "kvm_amd.*ASID|kvm_amd.*SEV" <<<"$KERNEL_LOG" || true)
+    asid_info=$(grep -E "kvm_amd: SEV" <<<"$KERNEL_LOG" || true)
     if [[ -n "$asid_info" ]]; then
         echo "$asid_info" | while IFS= read -r line; do
             echo -e "  ${DIM}${line}${NC}"
@@ -1441,6 +1459,13 @@ audit_amd_sev() {
         # guests is a working host, not a failure.
         local snp_asids needed
         snp_asids=$(asid_count SEV-SNP <<<"$KERNEL_LOG")
+        if [[ "$AUDIT_MODE" == customer ]]; then
+            case "$(snp_asid_verdict "$snp_asids" 1)" in
+                enough)  check_pass "SEV-SNP ASIDs: ${snp_asids} - up to ${snp_asids} SEV-SNP guests can run at once (one ASID each)" ;;
+                none)    check_warn "SEV-SNP ASIDs: 0 - no SNP guest can launch. Check SEV-ES and SEV-SNP in the BIOS" ;;
+                *)       check_info "SEV-SNP ASIDs: no 'kvm_amd: SEV-SNP' line in the kernel log" ;;
+            esac
+        else
         needed=$(snp_guests_needed "${SCRIPT_DIR}/../snp/decision-plane-guest.sh")
         case "$(snp_asid_verdict "$snp_asids" "$needed")" in
             enough)  check_pass "SEV-SNP ASIDs: ${snp_asids} - enough for the deployment's ${needed} concurrent guests (lab guest, $((needed - 2)) decision-plane (DP_MAX_GUESTS), disk-bound node)" ;;
@@ -1448,6 +1473,7 @@ audit_amd_sev() {
             none)    check_warn "SEV-SNP ASIDs: 0 - no SNP guest can launch. Check SEV-ES and SEV-SNP in the BIOS" ;;
             *)       check_info "SEV-SNP ASIDs: no 'kvm_amd: SEV-SNP' line in the kernel log" ;;
         esac
+        fi
     else
         check_warn "No SEV ASID info in the kernel log since boot"
     fi
@@ -1523,6 +1549,203 @@ audit_amd_sev() {
 }
 
 #################################################################
+# 4b. Firmware posture against the security bulletins (AMD)
+#################################################################
+
+# AMD publishes no TCB status: a bulletin says, per processor generation, the
+# TCB level (and the Platform Initialization package, PI) that fixes it.
+# oCCAM keeps those values in its bulletin baseline, the file a guest's
+# attestation result is judged with (cpu_claims.tcb_posture); this section
+# judges the host's own platform TCB with the same function, the SDK's
+# tcb_posture module run as a file, and the same baseline (the one the SDK
+# ships). Read-only.
+#
+# The platform TCB is read through virtee's snphost (`snphost show tcb`,
+# the SNP_PLATFORM_STATUS command through /dev/sev) when it is installed,
+# nothing installed by the audit. Its "Platform TCB" is the level the
+# firmware runs now (current); "Reported TCB" the level guests' reports are
+# signed for. The platform status carries no committed level: a guest's
+# result carries it.
+
+# amd_generation FAMILY MODEL - the generation oCCAM's baseline names, from
+# the decimal family and model of /proc/cpuinfo, the verifier's table
+# (Milan 0x19 0x00-0x0F; Genoa, Bergamo, Siena 0x19 0x10-0x1F and 0xA0-0xAF;
+# Turin 0x1A 0x00-0x1F). Nothing for any other processor.
+amd_generation() {
+    local fam="${1:-}" mod="${2:-}"
+    [[ "$fam" =~ ^[0-9]+$ && "$mod" =~ ^[0-9]+$ ]] || return 0
+    if (( fam == 25 )); then
+        if (( mod <= 15 )); then echo Milan
+        elif (( (mod >= 16 && mod <= 31) || (mod >= 160 && mod <= 175) )); then echo Genoa
+        fi
+    elif (( fam == 26 && mod <= 31 )); then
+        echo Turin
+    fi
+    return 0
+}
+
+# snphost_tcb_text - `snphost show tcb`, or nothing when snphost is not
+# installed (OCCAM_SNPHOST names another command). A reader of its own so
+# that the self-test feeds the parser composed output.
+snphost_tcb_text() {
+    local cmd="${OCCAM_SNPHOST:-snphost}"
+    command -v "$cmd" >/dev/null 2>&1 || return 0
+    "$cmd" show tcb 2>&1
+    return 0
+}
+
+# snphost_tcb_level SECTION - one TCB level of `snphost show tcb` (standard
+# input) as fmc=..,bl=..,tee=..,snp=..,ucode=.. (fmc when it is a number),
+# SECTION "Platform" or "Reported". Nothing unless bl, tee, snp and ucode are
+# all read. The section starts at a line naming "<SECTION> TCB" and ends at
+# the next line naming another "... TCB:"; a value is decimal or 0x hex.
+# The format is virtee's sev crate's TcbVersion display, composed from its
+# source, not captured from a host: check it against a real run.
+snphost_tcb_level() {
+    local want="$1"
+    awk -v want="$want" '
+        function hex(v,  i, n) { n = 0; v = tolower(substr(v, 3)); for (i = 1; i <= length(v); i++) n = n * 16 + index("0123456789abcdef", substr(v, i, 1)) - 1; return n }
+        function num(v) { if (v ~ /^0[xX][0-9a-fA-F]+$/) return hex(v); if (v ~ /^[0-9]+$/) return v + 0; return -1 }
+        /[A-Za-z]+ TCB/ {
+            on = (index(tolower($0), tolower(want) " tcb") > 0)
+            if (!on) next
+        }
+        on {
+            line = $0
+            sub(/^[ \t]+/, "", line)
+            split(line, kv, ":")
+            key = tolower(kv[1]); gsub(/[ \t]/, "", key)
+            val = kv[2]; gsub(/[ \t]/, "", val)
+            if (key == "microcode") ucode = num(val)
+            else if (key == "snp") snp = num(val)
+            else if (key == "tee") tee = num(val)
+            else if (key == "bootloader") bl = num(val)
+            else if (key == "fmc") fmc = num(val)
+        }
+        END {
+            if (bl == "" || tee == "" || snp == "" || ucode == "") exit
+            if (bl < 0 || tee < 0 || snp < 0 || ucode < 0) exit
+            out = ""
+            if (fmc != "" && fmc >= 0) out = "fmc=" fmc ","
+            print out "bl=" bl ",tee=" tee ",snp=" snp ",ucode=" ucode
+        }'
+}
+
+# bios_version_text - the BIOS version dmidecode reads, or nothing.
+bios_version_text() {
+    command -v dmidecode >/dev/null 2>&1 || return 0
+    dmidecode -s bios-version 2>/dev/null | head -1
+    return 0
+}
+
+# tcb_posture_runner - "<python>|<tcb_posture.py>" of the SDK, or nothing.
+# occam-host sets OCCAM_TCB_PYTHON and OCCAM_TCB_POSTURE_PY to its own
+# interpreter and module; in the source repository the module beside this
+# deployment directory; else the SDK an interpreter imports.
+tcb_posture_runner() {
+    local py="${OCCAM_TCB_PYTHON:-}" mod="${OCCAM_TCB_POSTURE_PY:-}"
+    [[ -n "$py" ]] || py=$(command -v python3 2>/dev/null || true)
+    [[ -n "$py" ]] && command -v "$py" >/dev/null 2>&1 || return 0
+    if [[ -z "$mod" ]]; then
+        local beside="${AUDIT_HOME}/../clients/occam-sdk-python/occam/tcb_posture.py"
+        if [[ "$AUDIT_MODE" == operator && -f "$beside" ]]; then
+            mod="$beside"
+        else
+            mod=$("$py" -c 'import occam.tcb_posture as m; print(m.__file__)' 2>/dev/null || true)
+        fi
+    fi
+    [[ -n "$mod" && -f "$mod" ]] || return 0
+    printf '%s|%s\n' "$py" "$mod"
+}
+
+# What to do about a bulletin the platform is behind, said to whoever reads
+# the report.
+tcb_posture_remedy() {
+    if [[ "$AUDIT_MODE" == operator ]]; then
+        echo "after the update relaunch every guest (their launch level moves), and raise the region's minSnpTcb only once every guest's committed and launch levels meet it"
+    else
+        echo "ask the server's vendor for a BIOS carrying it; the reboot stops every guest on this host, relaunch them after it so that their launch level moves"
+    fi
+}
+
+audit_amd_tcb_posture() {
+    print_section "Firmware posture (security bulletins)" "4b"
+
+    local gen
+    gen=$(amd_generation "$CPU_FAMILY" "$CPU_MODEL_NUM")
+    if [[ -z "$gen" ]]; then
+        check_info "TCB posture: not judged - family ${CPU_FAMILY:-?} model ${CPU_MODEL_NUM:-?} is no generation oCCAM's bulletin baseline names (Milan, Genoa, Turin)"
+        return 0
+    fi
+    check_info "Processor generation: ${gen}"
+
+    local text platform="" reported=""
+    text=$(snphost_tcb_text)
+    if [[ -z "$text" ]]; then
+        check_info "Platform TCB: not read - snphost is not installed (it reads the SEV-SNP platform status through /dev/sev: https://github.com/virtee/snphost). A guest's attestation result carries its TCB levels (cpu_claims.snp_tcb) and its posture (cpu_claims.tcb_posture)"
+    else
+        platform=$(snphost_tcb_level Platform <<<"$text")
+        reported=$(snphost_tcb_level Reported <<<"$text")
+        if [[ -z "$platform" ]]; then
+            check_warn "Platform TCB: snphost answered and no platform TCB could be read from it: '$(head -1 <<<"$text")'"
+        else
+            check_info "Platform TCB (snphost, the level the firmware runs now): ${platform}"
+            [[ -n "$reported" ]] && check_info "Reported TCB (the level guests' reports are signed for): ${reported}"
+        fi
+    fi
+    local bios
+    bios=$(bios_version_text)
+    check_info "BIOS: ${bios:-not read (no dmidecode)} - AMD names a fix by its Platform Initialization package (PI); the board vendor's BIOS notes say which PI a BIOS carries"
+
+    local runner py mod
+    runner=$(tcb_posture_runner)
+    if [[ -z "$runner" ]]; then
+        check_info "TCB posture: not judged - no Python with the oCCAM SDK's tcb_posture module (pip install occam-sdk, then occam-host audit)"
+        return 0
+    fi
+    py="${runner%%|*}"
+    mod="${runner#*|}"
+    local report
+    if [[ -n "$platform" ]]; then
+        report=$("$py" "$mod" host-report --generation "$gen" --tcb "$platform" 2>&1)
+    else
+        report=$("$py" "$mod" host-report --generation "$gen" 2>&1)
+    fi
+    report="${report//$'\r'/}"   # a Windows interpreter's line ends
+    if ! grep -q '^baseline|' <<<"$report"; then
+        check_warn "TCB posture: the SDK's tcb_posture module failed: $(tail -1 <<<"$report")"
+        return 0
+    fi
+    local kind a b c d e f g revision=""
+    while IFS='|' read -r kind a b c d e f g; do
+        case "$kind" in
+            baseline)
+                revision="$a"
+                check_info "oCCAM's bulletin baseline: revision ${a}, issued ${c} (sha256 ${b})" ;;
+            advisory)
+                # a id, b status, c missing, d firmware (PI), e SEV firmware, f source, g CVEs
+                local fw="" sev="" cves=""
+                [[ "$d" != "-" ]] && fw="$d"
+                [[ "$e" != "-" ]] && sev="$e"
+                [[ "$g" != "-" ]] && cves=" (${g})"
+                case "$b" in
+                    met)
+                        check_pass "TCB posture ${a}: met - the platform TCB meets the bulletin${cves}" ;;
+                    behind)
+                        check_warn "TCB posture ${a}: behind (${c}) - install ${fw:-the firmware the bulletin names} or later${sev:+ (SEV firmware ${sev})}, ${f}${cves}; $(tcb_posture_remedy)" ;;
+                    no_value)
+                        check_info "TCB posture ${a}: no_value - the bulletin gives no TCB value for ${gen}${sev:+; its CVE record names SEV firmware ${sev}}, ${f}${cves}" ;;
+                    unread)
+                        check_info "TCB posture ${a}: unread - ${gen} needs ${c}${fw:+ (${fw} or later)}${sev:+, SEV firmware ${sev}}; the platform TCB was not read, ${f}${cves}" ;;
+                esac ;;
+            verdict)
+                check_info "TCB posture verdict: ${a} (baseline revision ${revision:-?}; the committed level a guest's result carries is judged by the service)" ;;
+        esac
+    done <<<"$report"
+    return 0
+}
+
+#################################################################
 # 5. GPU Detection & CC Audit
 #################################################################
 
@@ -1544,6 +1767,14 @@ gpu_fm_version() { dpkg-query -W -f='${Version}' nvidia-fabricmanager 2>/dev/nul
 gpu_sb_state_text() { mokutil --sb-state 2>&1; return 0; }
 gpu_lspci_vvv_text() { lspci -vvv 2>/dev/null; return 0; }
 gpu_host_env_file() { echo "${OCCAM_AUDIT_GPU_HOST_ENV:-${AUDIT_HOME}/gpu-host.env}"; }
+# Where the keys of gpu-host.env are described, for the reader of the report.
+gpu_host_env_hint() {
+    if [[ "$AUDIT_MODE" == operator ]]; then
+        echo "template deployment/config/gpu-host.env.example"
+    else
+        echo "one KEY=value per line, keys ${GPU_HOST_ENV_KEYS[*]}"
+    fi
+}
 # gpu_confidential_guest_device - the guest device of a confidential VM when
 # this machine is one (section 4's /dev/sev-guest, the summary's
 # /dev/tdx_guest, the older /dev/tdx-guest), nothing on a host. The
@@ -1685,7 +1916,7 @@ audit_nvidia_gpu_host() {
     fi
     GPU_HOST_DECLARED="$have_env"
     if [[ "$have_env" == no ]]; then
-        check_info "No ${env_file}: this host is not declared a confidential GPU host, so the host checks below WARN instead of FAIL (declare it from deployment/config/gpu-host.env.example)"
+        check_info "No ${env_file}: this host is not declared a confidential GPU host, so the host checks below WARN instead of FAIL (declare it: $(gpu_host_env_hint))"
     fi
     local want_count want_dev want_vbios want_driver want_fm admin_tool want_cc
     want_count=$(gpu_host_env_value GPU_EXPECTED_COUNT <<<"$env_text")
@@ -1790,7 +2021,7 @@ audit_nvidia_gpu_host() {
 
     # The pins of gpu-host.env.
     if [[ "$have_env" == no ]]; then
-        check_info "No ${env_file}: nothing pinned (template deployment/config/gpu-host.env.example)"
+        check_info "No ${env_file}: nothing pinned ($(gpu_host_env_hint))"
     else
         local k
         while IFS= read -r k; do
@@ -1912,7 +2143,7 @@ audit_memory() {
 
     # Memory encryption
     local mem_enc
-    mem_enc=$(grep -iE "Memory Encryption|mem_encrypt|TME" <<<"$KERNEL_LOG" | head -3 || true)
+    mem_enc=$(grep -E "Memory Encryption Features active|x86/tme" <<<"$KERNEL_LOG" | head -3 || true)
     if [[ -n "$mem_enc" ]]; then
         check_info "Memory encryption info:"
         echo "$mem_enc" | while IFS= read -r line; do
@@ -2038,7 +2269,7 @@ audit_network() {
 
     # Basic connectivity
     check_info "Network interfaces:"
-    ip -br addr 2>/dev/null | while IFS= read -r line; do
+    ip -br addr 2>/dev/null | grep -v '^veth' | while IFS= read -r line; do
         echo -e "  ${DIM}${line}${NC}"
     done
 
@@ -2233,7 +2464,11 @@ kernel_log() {
 }
 
 audit_versions() {
-    print_section "Versions (measured, for the reference platform)" "9b"
+    if [[ "$AUDIT_MODE" == operator ]]; then
+        print_section "Versions (measured, for the reference platform)" "9b"
+    else
+        print_section "Versions" "9b"
+    fi
     local amdsev="${AMDSEV_DIR:-/opt/AMDSEV}"
     local root_dir
     root_dir="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -2268,23 +2503,33 @@ audit_versions() {
         facts_section "SEV / SEV-SNP as the kernel sees it"
         facts_run "kvm_amd parameters" sh -c 'for f in /sys/module/kvm_amd/parameters/sev*; do printf "%s=%s\n" "$(basename "$f")" "$(cat "$f")"; done'
         facts_run "kernel log since boot: SEV, SNP, ASIDs, PSP firmware, RMP" \
-            sh -c "$(declare -f kernel_log); kernel_log | grep -iE 'sev|snp|asid|ccp|psp|rmp|mem_encrypt|sme' | grep -viE 'br-snp|tap-' | sort -u"
+            sh -c "$(declare -f kernel_log); kernel_log | grep -iE 'sev|snp|asid|ccp|psp|rmp|mem_encrypt|sme' | grep -viE 'br-snp|tap-' | grep -vE '^audit:|[Cc]ommand line' | sort -u"
         facts_run "kernel log since boot: IOMMU" \
             sh -c "$(declare -f kernel_log); kernel_log | grep -iE 'AMD-Vi' | sort -u"
         facts_run "ccp module version" cat /sys/module/ccp/version
 
         facts_section "Guest stack"
+        if [[ "$AUDIT_MODE" == customer && ! -x "$qemu_bin" ]]; then
+            echo "QEMU (${qemu_bin}): not installed (occam-host configure builds it)"
+        else
         facts_run "QEMU (${qemu_bin})" "$qemu_bin" --version
+        fi
         local fd
         for fd in "$amdsev"/ovmf/Build/AmdSev/*/FV/OVMF.fd; do
             [[ -f "$fd" ]] || continue
             facts_run "OVMF ${fd} sha256" sha256sum "$fd"
         done
+        if [[ "$AUDIT_MODE" == operator || -d "${amdsev}/.git" ]]; then
         facts_run "edk2 revision" git -C "${amdsev}/ovmf" rev-parse --short HEAD
         facts_run "AMDSEV tree revision" git -C "$amdsev" rev-parse --short HEAD
+        fi
+        if [[ "$AUDIT_MODE" == operator ]]; then
         facts_run "sev-snp-measure" sh -c '/opt/snp-measure/bin/pip show sev-snp-measure | grep -E "^Version"'
         facts_run "cryptography (snp-measure venv)" sh -c '/opt/snp-measure/bin/pip show cryptography | grep -E "^Version"'
+        fi
     fi
+
+    [[ "$AUDIT_MODE" == operator ]] || return 0
 
     facts_section "Control plane"
     facts_run "k3s" k3s --version
@@ -2351,6 +2596,12 @@ print_amd_host_summary() {
     need=$(snp_guests_needed)
     if [[ -z "$snp_n" ]]; then
         echo -e "    SNP ASIDs ... ${YELLOW}unknown${NC} (no kvm_amd line in the kernel log)"
+    elif [[ "$AUDIT_MODE" == customer ]]; then
+        if (( snp_n > 0 )); then
+            echo -e "    SNP ASIDs ... ${ok}${snp_n}${NC} (up to ${snp_n} SEV-SNP guests at once)"
+        else
+            echo -e "    SNP ASIDs ... ${bad}0${NC} (no SEV-SNP guest can launch; raise SEV-ES ASID Space Limit)"
+        fi
     elif (( snp_n >= need )); then
         echo -e "    SNP ASIDs ... ${ok}${snp_n}${NC} (this deployment runs ${need} SNP guests)"
     else
@@ -2392,6 +2643,7 @@ print_amd_host_summary() {
 # ${OCCAM_HOST_ROOT}/etc/systemd/system (OCCAM_HOST_ROOT empty on a host).
 OCCAM_HOST_UNITS=(
     "occam-availability-probe|deployment/control-plane/06-deploy.sh --deploy|/usr/local/lib/occam/availability-probe.py /etc/occam/availability-probe.env /etc/occam/availability-probe.secret"
+    "occam-bulletin-watch|deployment/control-plane/06-deploy.sh --deploy|/usr/local/lib/occam/bulletin-watch.py /usr/local/lib/occam/tcb-baseline.json /etc/occam/bulletin-watch.conf /etc/occam/bulletin-watch-cp.secret /etc/occam/bulletin-watch-smtp.secret"
     "occam-credentials-renew|deployment/snp/occam-snp.sh after-deploy|"
     "occam-db-backup|deployment/control-plane/07-database.sh install-timer|"
     "occam-dp-repro|/opt/snp-measure/bin/python tools/check-dp-reproducible.py install|"
@@ -2412,11 +2664,20 @@ host_unit_dir() { printf '%s/etc/systemd/system' "${OCCAM_HOST_ROOT:-}"; }
 # to the SEV-SNP host, the watchdog to a TDX host). Never a FAIL: no unit
 # decides whether the platform can run a TEE.
 audit_host_units() {
+    # A customer's host runs none of the oCCAM host's own timers: only the
+    # QGS watchdog, which host-tdx.sh installs on an Intel TDX host.
+    if [[ "$AUDIT_MODE" == customer && "$PLATFORM" != intel ]]; then
+        return 0
+    fi
     print_section "oCCAM host units" "9c"
     local e name installer dir enabled active result last
     dir=$(host_unit_dir)
     for e in "${OCCAM_HOST_UNITS[@]}"; do
         IFS='|' read -r name installer _ <<< "$e"
+        if [[ "$AUDIT_MODE" == customer ]]; then
+            [[ "$name" == occam-qgs-watchdog ]] || continue
+            installer="./host-tdx.sh qgs-watchdog install (occam-host scripts --out DIR writes host-tdx.sh)"
+        fi
         if [[ ! -e "${dir}/${name}.timer" ]]; then
             check_info "${name}: not installed (${installer})"
             continue
@@ -2426,12 +2687,21 @@ audit_host_units() {
         result=$(systemctl show -p Result --value "${name}.service" 2>/dev/null || true)
         last=$(systemctl show -p ExecMainExitTimestamp --value "${name}.service" 2>/dev/null || true)
         local state="timer ${enabled:-unknown}, ${active:-unknown}; last run: ${result:-none}${last:+ at ${last}}"
-        if [[ "$enabled" == enabled && "$active" == active && ( -z "$result" || "$result" == success ) ]]; then
-            check_info "${name}: ${state}"
-        else
+        if [[ "$enabled" != enabled || "$active" != active ]]; then
             check_warn "${name}: ${state} - install it again: sudo ${installer}"
+        elif [[ -n "$result" && "$result" != success ]]; then
+            check_warn "${name}: ${state} - read why: journalctl -u ${name}.service -n 50"
+        elif [[ "$name" == occam-bulletin-watch \
+                && "$(systemctl show -p ExecMainStatus --value "${name}.service" 2>/dev/null || true)" == 1 ]]; then
+            # Exit 1 is a success for its unit (SuccessExitStatus=1):
+            # proposals wait for a person, which the cockpit and the mail
+            # say; not a failure of the timer.
+            check_info "${name}: ${state}; proposals wait for review (exit 1): sudo python3 /usr/local/lib/occam/bulletin-watch.py status"
+        else
+            check_info "${name}: ${state}"
         fi
     done
+    [[ "$AUDIT_MODE" == operator ]] || return 0
     if [[ -e "${OCCAM_HOST_ROOT:-}${OCCAM_LOG_RETENTION_RULE}" ]]; then
         check_info "Log retention: ${OCCAM_LOG_RETENTION_RULE} ($(grep -m1 '^e ' "${OCCAM_HOST_ROOT:-}${OCCAM_LOG_RETENTION_RULE}" 2>/dev/null || echo 'no e line'))"
     else
@@ -2473,6 +2743,7 @@ main() {
         audit_intel_tdx
     elif [[ "$PLATFORM" == "amd" ]]; then
         audit_amd_sev
+        audit_amd_tcb_posture
     fi
 
     audit_gpu

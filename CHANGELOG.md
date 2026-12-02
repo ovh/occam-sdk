@@ -65,6 +65,75 @@ What this release does not hand you:
   release receipts, the published result lifetime.
 - `occam.relying_party_nonce`: the nonce a result can carry for you
   (`occam.relying_party_nonce.new()` works after a bare `import occam`).
+- `occam.verify.parse_snp_tcb_floor` (and so `--min-snp-tcb`) reads a floor
+  exactly as the service reads `OCCAM_SNP_MIN_TCB`: a component may carry a
+  leading `+` and Unicode white space around it.
+
+### Firmware posture
+
+- `occam.tcb_posture` reads oCCAM's security-bulletin baseline (schema
+  `occam-tcb-baseline/v1`, revision 3, shipped as package data and read with
+  `packaged_baseline()`; revisions 1 and 2 still load) and the posture claim
+  a result carries, `cpu_claims.tcb_posture` (`current`, `behind` or
+  `unknown`, and per bulletin `met`, `behind` with what it misses, or
+  `no_value`), and recomputes it from the result's own TCB levels. On AMD
+  SEV-SNP the level judged is the lowest of `committed`, `launch` and
+  `signing`. `AttestationResult.tcb_posture` and
+  `AttestationResult.advisories()` read what the result says;
+  `occam.tcb_posture.list_advisories(result, baseline=None)` says each
+  bulletin as the claim and the recomputation say it, a disagreement
+  reported, never silently preferred; `occam.verify.require_tcb_posture(
+  result, current=..., advisories=...)` refuses a platform behind, naming
+  what it misses and the firmware to install.
+- On Intel TDX the SDK judges a platform exactly as a SEV-SNP one, against
+  the baseline's Intel entries: `intel.tdx_platforms` (the FMSPCs covered,
+  with Intel's TCB evaluation and the TDX modules read) and `intel.tdx`
+  (Intel advisories, each with the level that fixes it per covered FMSPC:
+  `sgx` sixteen SVNs, `pcesvn`, `tdx` sixteen SVNs, `tdx_module` per
+  module). `occam.tcb_posture.tdx_posture(baseline, intel_tcb)` reads
+  `cpu_claims.intel_tcb` (the FMSPC, the PCK's SGX components and PCESVN,
+  the TD report's `TEE_TCB_SVN`) and returns a claim with `level`
+  `pck_and_tee_tcb_svn`, each advisory `met`, `behind` (with `missing`
+  naming the TDX parts below) or `no_value`; an FMSPC the baseline does not
+  cover is `unknown`. `tdx_platform_min(baseline, fmspc)`,
+  `right_tdx(baseline)`, `Advisory.tcb_date` and `python -m
+  occam.tcb_posture required` give the level each covered FMSPC needs.
+  `require_tcb_posture(result, advisories=["INTEL-SA-..."])` accepts an
+  Intel advisory of the baseline the result's FMSPC meets; Intel's
+  `tcb_status` is never read for the posture. **The service side of this is
+  not deployed yet**: until it is, a TDX result's posture is Intel's verdict
+  (`level` `intel_tcb_level`: `current` only when Intel's `tcbStatus` is
+  `UpToDate`, Intel's advisories each listed `behind`), which this SDK
+  reads and recomputes against the baseline's Intel entries.
+- `--show-advisories`, `--refuse-advisory ID` (repeatable) and
+  `--require-posture current` on `occam-share-releaser`, `occam-image
+  releaser` (handed on to the share releaser and its printed unit) and
+  `occam-ci-proxy` (refusal rule `tcb_posture`).
+- `occam-host audit` judges the server's own platform TCB against the same
+  baseline (`snphost show tcb` when snphost is installed, nothing installed
+  by the audit): one line per bulletin, a WARN naming the firmware to
+  install when the platform is behind, and `--json` carries it as
+  `tcb_posture`.
+- **A signed policy can require the firmware posture.** A policy definition
+  takes `tcb_posture_required` (`none` by default, `current`, `advisories`
+  or `report`) and, with `advisories` or `report`, `tcb_posture_advisories`
+  (the bulletin ids, for example `AMD-SB-3059`, at most 32). `current`
+  refuses a result whose posture is `behind`, `unknown` or absent;
+  `advisories` refuses one unless each named bulletin is `met`; `report` is
+  judged as `current` (no advisory) or as `advisories` (some) and never
+  refuses: the service records the outcome on each attestation record
+  (`posture_compliance`) and logs the ones not met.
+  `occam.tenant_signing.encode_policy` signs the requirement as a trailer
+  written only when the mode is not `none`, each mode with its own byte, so
+  a policy without it keeps its digest and its signature and moving a policy
+  between logging and blocking changes its digest; `create_policy_body`
+  always sends both fields (`none` and `[]` included), so that a `PUT`
+  leaves the row equal to the definition signed;
+  `tenant_signing.tcb_posture_requirement` checks them (an unknown mode,
+  advisories with `none` or `current`, `advisories` with none, an id that is
+  not 1 to 64 letters, digits, `.`, `_` or `-`, or more than 32 ids are
+  refused). `TCB_POSTURE_MODES` names the four. A refusal's code is
+  `tcb_posture_behind`, in `occam.FAIL_CODES`.
 
 ### Transport
 
@@ -111,10 +180,42 @@ What this release does not hand you:
   `cvm_nova_image` for one built with `--target nova`, `cvm_nova` for a cVM
   of an OpenStack Nova host whose agent the installer set up, `cvm_agent`
   for a confidential VM of your own image on any other hypervisor whose
-  agent the installer set up (not an oCCAM image), `k8s_node`,
-  `disk_bound_node`, `lab`, `unknown`.
+  agent the installer set up (not an oCCAM image), `cvm_ch_image` for an
+  `occam-image` cVM launched by Cloud Hypervisor (told from `cvm_image` by
+  the measurement of the enclave's newest passing result, a value your
+  whitelist holds from `compute_measurement(..., vmm="cloud-hypervisor")`;
+  not deployed yet: until it is, the service shows such a cVM `cvm_image`),
+  `k8s_node`, `disk_bound_node`, `lab`, `unknown`. The SDK passes the value
+  through unchanged: code that matches the roles exhaustively meets a new
+  one.
 - `occam.secret_wrap` (HPKE with X-Wing, post-quantum) and
   `occam.secret_split`.
+- `OccamClient.submit_policy_signature_confirmed` and
+  `submit_whitelist_signature_confirmed`: a signature is a `POST`, never
+  sent twice; after a lost answer or a `502`, `503` or `504` they read the
+  signature state back. The epoch in force equal to the one signed and
+  `signature_matches_current_set` true means the submission landed; an
+  epoch still below it means nothing was stored, and the SAME signature is
+  sent again at the SAME epoch after a wait (half a second, doubling), up to
+  `retries` times. A new signature at another epoch is never made, a `4xx`
+  is raised at once, and another signature moving the epoch stops. When it
+  cannot be shown stored, `occam.SignatureNotConfirmed` (an `OccamError`)
+  says whether the set is changed and not signed, what is refused meanwhile
+  and how to finish (`remedy`); its attributes carry the epoch, the last
+  state read and the last error.
+- `occam.SIGNATURE_RETRIES` (7: waits from half a second, doubling, about a
+  minute in all) is the `retries` the SDK's commands and examples build
+  their client with (`OccamClient`'s own default stays 0). Every caller signs
+  through the two methods above: `occam-image register`, `occam-k8s` (every
+  command that calls the API), `occam.measurement_withdrawal` (and
+  `occam-k8s upgrade` through it), `occam.enable_signed_policies`, and the
+  examples `onboard_tenant.py`, `withdraw_measurement.py`,
+  `resign_policies.py` and `retire_policy.py`. Each command line takes
+  `--retries N` (0 to 10, 0 turns it off); when one stops with something
+  changed and not signed, it says so and names the command that finishes it
+  (the same command again). A `DELETE` sent again after a transient failure
+  whose first one landed answers `404`: the withdrawal's measurement removal
+  and `occam-k8s pod-secret delete` take it as done.
 - The enrolment credential (`occam-credential issue --out`) and the kept
   shares and keys `occam-image` and `occam-k8s` write are created 0600,
   written to a new file beside the target and renamed over it; a path that
@@ -143,7 +244,8 @@ What this release does not hand you:
   system, on the server itself as root. `audit` is read-only: the platform
   audit (ending `oCCAM READY - TEE type: SEV_SNP` or `TDX`, or `oCCAM NOT
   READY`), then what is left, each item `OK`, `TODO`, `REBOOT`, `BIOS` or
-  `REFUSED`; `--json` prints one document. `configure` prints its plan and
+  `REFUSED`; `--json` prints one document, with each FAIL and WARN line
+  of the audit (`findings`). `configure` prints its plan and
   applies it only with `--yes`: on AMD SEV-SNP the kernel, the command line,
   swap and AMD's QEMU, on Intel TDX Intel's DCAP packages, the registration,
   the quote service and its watchdog, the command line and swap;
@@ -181,6 +283,22 @@ What this release does not hand you:
 - `examples/onboard_tenant.py --tee-type SEV_SNP --measurement`: register the
   launch digest a guest reported (observed), for a launch the service cannot
   compute.
+- `OccamClient.compute_measurement(..., vmm="cloud-hypervisor")`: the
+  service computes the SEV-SNP launch digest of a guest Cloud Hypervisor
+  launches from an IGVM file built from Oak's stage0, `firmware` being the
+  raw stage0 (never the IGVM file). `vcpus` and a kernel are required;
+  `vcpu_type` and `vcpu_sig` are refused, since that launch's save areas
+  carry no CPU signature; `sev_features` is 1 or absent. `VMM_QEMU` (the
+  default, not sent, so a QEMU call keeps its bytes) and
+  `VMM_CLOUD_HYPERVISOR` name the two. A service without this parameter
+  answers 400. The launch profile `snp-ch-stage0-2c-2g` (`snp.vmm`
+  `cloud-hypervisor`, the stage0 pinned by SHA-256, no CPU model or
+  signature); `occam.image.profile_vmm` names a profile's launcher,
+  `snp_cpu_kwargs` sends it, `occam-image build` refuses such a profile (it
+  computes QEMU measurements only) and `occam-image verify` says SKIP for
+  its measurement. `examples/onboard_tenant.py --vmm cloud-hypervisor`
+  registers an image built under a QEMU profile for its Cloud Hypervisor
+  launch, `source = build`, with its root hash.
 - `occam-share-releaser`: serve your share of split secrets to attested
   enclaves only, optionally bound to a release log. It verifies a token with
   the checks of `occam.verify.verify`; `--issuer URL` also checks `iss`.
@@ -239,4 +357,9 @@ What this release does not hand you:
   image (the image builder, the guest scripts, the Kubernetes node and
   inference recipes, the host scripts, the launch profiles); an error
   message says what to do in your terms (ask your operator, run an SDK
-  command).
+  command). Where a message tells you to install the SDK, it names this
+  repository, `github.com/ovh/occam-sdk`, never a package index.
+- The README names the public repository of the decision plane's sources,
+  `github.com/ovh/occam-transparency` (one tag `dp-<first 12 hex of the
+  measurement>` per deployed version), from which its binaries rebuild byte
+  for byte.

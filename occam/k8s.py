@@ -734,12 +734,12 @@ def cmd_node_image_build(a: argparse.Namespace, *, apply: Callable[..., Any] | N
 
 
 def _client(a: argparse.Namespace, cp: str) -> Any:
-    from .client import OccamClient  # noqa: PLC0415
+    from .client import SIGNATURE_RETRIES, OccamClient  # noqa: PLC0415
 
     image._tls(a)
     secret = image._first_line(a.client_secret_file, "--client-secret-file")
     api = OccamClient(cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure,
-                      ca_cert=a.ca_cert)
+                      ca_cert=a.ca_cert, retries=getattr(a, "retries", SIGNATURE_RETRIES))
     api.authenticate()
     return api
 
@@ -1216,7 +1216,9 @@ def allowlist_set(pool: pathlib.Path, doc: dict[str, Any], api: Any, key: Any, p
         raise K8sError(f"the service stores policies whose digests differ from your file's: nothing signed. "
                        f"Compare {path} with GET /policies/{{id}}")
     epoch = int(state["set_epoch"]) + 1
-    api.submit_policy_signature(epoch, ts.sign_policy_set(key, state["tenant_id"], epoch, pols), tenant_id=tenant_id)
+    api.submit_policy_signature_confirmed(
+        epoch, ts.sign_policy_set(key, state["tenant_id"], epoch, pols), tenant_id=tenant_id, log=log,
+        remedy=f"run `{PROG} allowlist set` again with the same arguments: it signs the set the service holds")
     if allowlist is None:
         log(f"policy {name!r}: Kubernetes allowlist cleared, set re-signed at epoch {epoch}: the nodes enforce "
             "their measured root's allowlist, by their agent's decision")
@@ -2050,8 +2052,14 @@ def cmd_pod_secret_delete(a: argparse.Namespace, *, api: Any = None, log: Callab
     if is_customer(doc):
         raise K8sError(f"{stored!r}: {CUSTOMER_POD_SECRETS}: there is none to delete. Nothing was sent")
     api = api if api is not None else _client(a, _pool_cp(doc))
-    api.delete_secret(stored, tenant_id=a.tenant_id)
-    log(f"{stored!r} deleted: a pod mounting it is refused at its next mount")
+    try:
+        api.delete_secret(stored, tenant_id=a.tenant_id)
+    except NotFound:
+        # A DELETE the client sent again after a 502, 503 or 504 whose first
+        # one landed; or a name already deleted. Either way it is gone.
+        log(f"{stored!r} is not stored (already deleted)")
+    else:
+        log(f"{stored!r} deleted: a pod mounting it is refused at its next mount")
     kept = _image_dir(pool) / "keys" / f"pod-{a.name}.kept"
     if kept.is_file():
         log(f"your share {kept} is left: delete it, and its --share line from the releaser")
@@ -2527,11 +2535,16 @@ _POOL_HELP = "the pool's directory, as node-image build made it (it holds pool.j
 
 
 def _auth(p: argparse.ArgumentParser) -> None:
+    from .client import SIGNATURE_RETRIES  # noqa: PLC0415 - the client is loaded where it is used
     p.add_argument("--client-secret-file", required=True, help="the tenant's client secret, first line")
     _cli.require_client_id(p)
     p.add_argument("--tenant-id", help="only for an administrator acting on a tenant")
     p.add_argument("--ca-cert", metavar="FILE", help="the control plane's CA certificate, if a private CA issued it")
     p.add_argument("--insecure", action="store_true", help="skip TLS verification (testing only)")
+    p.add_argument("--retries", type=int, default=SIGNATURE_RETRIES, choices=range(0, 11), metavar="N",
+                   help="send a request again up to N times (0 to 10) on no answer or a 502, 503 or 504, never "
+                        "on a 4xx; a signature is read back before it is sent again, at the same epoch "
+                        "(default %(default)s, about a minute; 0 turns it off)")
 
 
 def _key(p: argparse.ArgumentParser) -> None:

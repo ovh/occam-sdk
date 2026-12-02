@@ -40,10 +40,10 @@ import urllib.request
 import uuid
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 
 from . import _https
-from .errors import ApiError, AuthError, NotFound, OccamConnectionError
+from .errors import ApiError, AuthError, NotFound, OccamConnectionError, SignatureNotConfirmed
 from . import enrolment_credential as _credential
 from . import revocation_stream as _revocation_stream
 from .measurement import measurement_hex
@@ -51,7 +51,14 @@ from . import tdx_image
 from .verify import RevocationStatus, _certificate_revocation_at
 
 __all__ = ["AUDIT_KEY_DESTROYED_MARKER", "AUDIT_LEGACY_DETAILS_MARKER", "CA_ROTATION_MODES", "FAIL_CODES",
-           "IMAGE_KINDS", "OccamClient", "REVOCATION_REASONS"]
+           "IMAGE_KINDS", "OccamClient", "REVOCATION_REASONS", "SIGNATURE_RETRIES", "VMM_CLOUD_HYPERVISOR",
+           "VMM_QEMU"]
+
+#: ``compute_measurement``'s ``vmm``: the QEMU launch (the default) and a
+#: Cloud Hypervisor launch of an IGVM stage0, spelled as the service's
+#: ``/compute?vmm=`` takes them.
+VMM_QEMU = "qemu"
+VMM_CLOUD_HYPERVISOR = "cloud-hypervisor"
 
 _TIMEOUT = 30.0
 #: The methods a retry may send again: they do the same thing twice.
@@ -60,6 +67,25 @@ _IDEMPOTENT = frozenset({"GET", "HEAD", "PUT", "DELETE", "OPTIONS"})
 _RETRIED_STATUSES = frozenset({502, 503, 504})
 #: The first wait between two attempts, seconds; each next one doubles.
 _RETRY_BASE_SECS = 0.5
+#: The ``retries`` the SDK's commands and examples pass to the client by
+#: default, and the resubmissions of a confirmed signature: 7 waits from half a
+#: second, doubling, about a minute in all. Long enough for a database read
+#: failing for a moment or a replica relaunched behind the ingress; short
+#: enough that a service really down is said within the minute.
+SIGNATURE_RETRIES = 7
+
+
+def _wait(secs: float) -> None:
+    """The pause between two submissions of one signature (a function of its
+    own, so that a test replaces it)."""
+    time.sleep(secs)
+
+
+def _transient(exc: Exception) -> bool:
+    """No answer, or a proxy or a replica that could not serve: the request may
+    not have been acted on, or may have been. Never a 4xx."""
+    return isinstance(exc, OccamConnectionError) or (
+        isinstance(exc, ApiError) and exc.status in _RETRIED_STATUSES)
 
 #: What an image's policy may be declared to be:
 #: ``occam_shared::enclave_role::ImageKind``, held to it by api-gw's test.
@@ -146,6 +172,7 @@ FAIL_CODES = (
     "policy_min_svn_invalid",
     "svn_below_minimum",
     "tcb_status_not_accepted",
+    "tcb_posture_behind",
     "gpu_requirement_not_met",
     "gpu_count_below_minimum",
     "gpu_devtools_mode_refused",
@@ -268,7 +295,12 @@ class OccamClient:
         reset or timed out) or the answer was 502, 503 or 504; the waits
         double from half a second. A ``POST`` (a release, a revocation, an
         issuance) is never sent twice. The token request is retried the same
-        way: it changes nothing on the server.
+        way: it changes nothing on the server. The one exception is a
+        signature submitted through :meth:`submit_policy_signature_confirmed`
+        or :meth:`submit_whitelist_signature_confirmed`: sent again at the
+        same epoch only after the state read back shows it was not stored.
+        The SDK's commands pass :data:`SIGNATURE_RETRIES` (7) unless told
+        otherwise.
     :raises OccamConnectionError: (from the calls) when, retries spent, the
         server was not reached.
     """
@@ -1055,6 +1087,7 @@ class OccamClient:
         acpi_dir: str | os.PathLike[str] | None = None,
         image: str | os.PathLike[str] | dict[str, Any] | None = None,
         vcpu_sig: int | None = None,
+        vmm: str | None = None,
     ) -> dict[str, Any]:
         """Has the service compute an image's measurement - 201, ``source = build``.
 
@@ -1111,7 +1144,19 @@ class OccamClient:
         ``memory`` and ``acpi_dir``, the file :mod:`occam.tdx_image` wrote on
         the machine that built the image (or its dict). When it records the
         firmware's SHA-256, a different ``firmware`` is refused here.
+
+        ``vmm`` (SEV-SNP): ``"qemu"`` (the default, not sent) or
+        ``"cloud-hypervisor"``, a guest Cloud Hypervisor v55.0 launches from
+        an IGVM file buildigvm made of ``firmware``, the raw stage0 (never
+        the IGVM file). Then ``vcpu_type`` and ``vcpu_sig`` are refused (that
+        launch's save areas carry ``rdx`` 0: no CPU signature enters its
+        measurement), ``sev_features`` is 1 or absent and a kernel is
+        required. A service older than this parameter answers 400.
         """
+        if vmm not in (None, VMM_QEMU, VMM_CLOUD_HYPERVISOR):
+            raise ValueError(f"vmm {vmm!r}: the service models {VMM_QEMU} (the default) or {VMM_CLOUD_HYPERVISOR}")
+        if vmm is not None and tee_type != "SEV_SNP":
+            raise ValueError("vmm is a SEV_SNP parameter: a TD measurement is computed for QEMU's launch only")
         if isinstance(firmware, (bytes, bytearray)):
             fw = bytes(firmware)
         else:
@@ -1137,7 +1182,7 @@ class OccamClient:
             query = self._snp_compute_query(
                 vcpus=vcpus, vcpu_type=vcpu_type, vcpu_sig=vcpu_sig, kernel=kernel, initrd=initrd, cmdline=cmdline,
                 kernel_sha256=kernel_sha256, initrd_sha256=initrd_sha256, sev_features=sev_features,
-                root_hash=root_hash,
+                root_hash=root_hash, vmm=vmm,
             )
         else:
             raise ValueError(f"tee_type {tee_type!r}: the service computes SEV_SNP or TDX")
@@ -1148,9 +1193,23 @@ class OccamClient:
     def _snp_compute_query(
         *, vcpus: int | None, vcpu_type: str | None, kernel: Any, initrd: Any, cmdline: str | None,
         kernel_sha256: str | None, initrd_sha256: str | None, sev_features: int | None,
-        root_hash: str | None, vcpu_sig: int | None = None,
+        root_hash: str | None, vcpu_sig: int | None = None, vmm: str | None = None,
     ) -> dict[str, Any]:
-        if vcpus is None or (vcpu_type is None) == (vcpu_sig is None):
+        ch = vmm == VMM_CLOUD_HYPERVISOR
+        if ch:
+            # The service's own refusals (mrenclaves/cloud_hypervisor.rs),
+            # said here before the firmware is uploaded.
+            if vcpu_type is not None or vcpu_sig is not None:
+                raise ValueError("vcpu_type and vcpu_sig are refused with vmm=cloud-hypervisor: that launch's save "
+                                 "areas carry rdx 0, so no CPU model or signature enters its measurement")
+            if vcpus is None:
+                raise ValueError("vcpus is required: --cpus boot=N, equal to the IGVM file's --cpucount")
+            if sev_features not in (None, 1):
+                raise ValueError(f"sev_features {sev_features!r} with vmm=cloud-hypervisor: buildigvm writes 1")
+            if kernel is None and kernel_sha256 is None:
+                raise ValueError("a kernel is required with vmm=cloud-hypervisor: stage0 boots the kernel fw_cfg "
+                                 "hands it, and only the hashes table binds it")
+        elif vcpus is None or (vcpu_type is None) == (vcpu_sig is None):
             raise ValueError("vcpus and vcpu_type (or vcpu_sig in its place, exactly one of the two) are required "
                              "for SEV_SNP")
         if vcpu_sig is not None and (isinstance(vcpu_sig, bool) or not isinstance(vcpu_sig, int)
@@ -1181,6 +1240,8 @@ class OccamClient:
             "initrd_sha256": i,
             "cmdline": cmdline,
             "root_hash": rh,
+            # Sent only for Cloud Hypervisor: a QEMU query keeps its bytes.
+            "vmm": VMM_CLOUD_HYPERVISOR if ch else None,
         }
 
     @staticmethod
@@ -1317,6 +1378,53 @@ class OccamClient:
             body["tenant_id"] = tenant_id
         return self._call("POST", "/api/v1/whitelist/signature", body)
 
+    def submit_whitelist_signature_confirmed(
+        self,
+        epoch: int,
+        signature: str,
+        *,
+        tenant_id: str | None = None,
+        retries: int | None = None,
+        remedy: str | None = None,
+        log: Callable[[str], None] | None = None,
+    ) -> dict[str, Any]:
+        """:meth:`submit_whitelist_signature`, made sure it is stored through a
+        lost answer or a 502, 503 or 504.
+
+        Use it wherever a measurement was added or removed just before: under
+        a required signed whitelist, every enrolment of the tenant is refused
+        until the new set is signed.
+
+        The submission is a ``POST``, which this client never sends twice on
+        its own. After such a failure the state is read back
+        (:meth:`get_whitelist_signature`, retried as the constructor's
+        ``retries`` says): the epoch in force equal to ``epoch`` and
+        ``signature_matches_current_set`` true means the submission landed,
+        and it is not sent again; an epoch still below ``epoch`` means nothing
+        was stored, and the SAME signature is sent again at the SAME epoch
+        after a wait (half a second, doubling), up to ``retries`` times (the
+        constructor's by default). A new signature at another epoch is never
+        made here. Anything else (the epoch moved past ``epoch``, or reached
+        it without a match) is another signature's doing, and stops.
+
+        :param retries: resubmissions, 0 to 10; the constructor's by default.
+        :param remedy: what finishes the work when this gives up (a command,
+            or a sentence), carried by the error and said in its message.
+        :param log: called with one sentence per resubmission and when a
+            submission is found to have landed.
+        :returns: the submission's answer; or, when it was found by reading
+            back, the state read with ``set_epoch`` the epoch signed at and
+            ``confirmed_by_read`` true.
+        :raises ApiError: a refusal of the first submission (a 4xx), as is:
+            nothing was stored.
+        :raises SignatureNotConfirmed: the submission could not be shown to
+            be stored. The whitelist may be changed and not signed.
+        """
+        return self._submit_confirmed(
+            "enrolment whitelist", epoch, tenant_id, retries, remedy, log,
+            lambda: self.submit_whitelist_signature(epoch, signature, tenant_id=tenant_id),
+            lambda: self.get_whitelist_signature(tenant_id))
+
     def require_signed_whitelist(self, required: bool, *, tenant_id: str | None = None) -> dict[str, Any]:
         """Requires (or stops requiring) the signature at enrolment.
 
@@ -1449,6 +1557,130 @@ class OccamClient:
         if tenant_id:
             body["tenant_id"] = tenant_id
         return self._call("POST", "/api/v1/policies/signature", body)
+
+    def submit_policy_signature_confirmed(
+        self,
+        epoch: int,
+        signature: str,
+        *,
+        tenant_id: str | None = None,
+        retries: int | None = None,
+        remedy: str | None = None,
+        log: Callable[[str], None] | None = None,
+    ) -> dict[str, Any]:
+        """:meth:`submit_policy_signature`, made sure it is stored through a
+        lost answer or a 502, 503 or 504.
+
+        Use it wherever a policy was written with ``acknowledge_unsigned``
+        just before: until the set is signed, every attestation of the tenant
+        is refused, and one transient failure between the two must not leave
+        it so in silence.
+
+        The submission is a ``POST``, which this client never sends twice on
+        its own. After such a failure the state is read back
+        (:meth:`get_policy_signature`, retried as the constructor's
+        ``retries`` says): the epoch in force equal to ``epoch`` and
+        ``signature_matches_current_set`` true means the submission landed,
+        and it is not sent again; an epoch still below ``epoch`` means nothing
+        was stored, and the SAME signature is sent again at the SAME epoch
+        after a wait (half a second, doubling), up to ``retries`` times (the
+        constructor's by default). A new signature at another epoch is never
+        made here. Anything else (the epoch moved past ``epoch``, or reached
+        it without a match) is another signature's doing, and stops.
+
+        :param retries: resubmissions, 0 to 10; the constructor's by default.
+        :param remedy: what finishes the work when this gives up (a command,
+            or a sentence), carried by the error and said in its message.
+        :param log: called with one sentence per resubmission and when a
+            submission is found to have landed.
+        :returns: the submission's answer, ``{tenant_id, set_epoch,
+            policy_count, signer}``; or, when it was found by reading back,
+            the state read with ``set_epoch`` the epoch signed at,
+            ``policy_count`` and ``confirmed_by_read`` true.
+        :raises ApiError: a refusal of the first submission (a 4xx), as is:
+            nothing was stored.
+        :raises SignatureNotConfirmed: the submission could not be shown to
+            be stored. The policy set may be changed and not signed.
+        """
+        return self._submit_confirmed(
+            "policy set", epoch, tenant_id, retries, remedy, log,
+            lambda: self.submit_policy_signature(epoch, signature, tenant_id=tenant_id),
+            lambda: self.get_policy_signature(tenant_id))
+
+    def _submit_confirmed(
+        self,
+        what: str,
+        epoch: int,
+        tenant_id: str | None,
+        retries: int | None,
+        remedy: str | None,
+        log: Callable[[str], None] | None,
+        submit: Callable[[], dict[str, Any]],
+        read: Callable[[], dict[str, Any]],
+    ) -> dict[str, Any]:
+        """The one implementation behind both ``*_confirmed`` methods."""
+        retries = self._retries if retries is None else retries
+        if not (isinstance(retries, int) and 0 <= retries <= 10):
+            raise ValueError("retries is an integer from 0 to 10")
+        epoch = int(epoch)
+        say = log or (lambda _line: None)
+        refused = ("every attestation of the tenant is refused" if what == "policy set"
+                   else "every enrolment that requires a signed whitelist is refused")
+        reader = "get_policy_signature" if what == "policy set" else "get_whitelist_signature"
+        hint = remedy or (f"sign the {what} the service holds at an epoch above the one in force (read it "
+                          f"with {reader}), or run the command that changed it again")
+
+        def give_up(why: str, cause: Exception | None, st: dict[str, Any] | None) -> SignatureNotConfirmed:
+            unsigned = None if st is None else not st.get("signature_matches_current_set")
+            if unsigned is False:
+                tail = f"another signature covers the {what} the service holds now"
+            elif unsigned:
+                tail = f"the {what} is CHANGED AND NOT SIGNED: {refused} until it is"
+            else:
+                tail = f"the {what} may be CHANGED AND NOT SIGNED: if it is, {refused} until it is"
+            whose = f" of tenant {tenant_id}" if tenant_id else ""
+            return SignatureNotConfirmed(
+                f"the {what} signature{whose} at epoch {epoch}: {why}; {tail}. To finish: {hint}",
+                what=what, tenant_id=tenant_id, epoch=epoch, state=st, cause=cause, unsigned=unsigned,
+                remedy=hint)
+
+        last: ApiError | None = None
+        st: dict[str, Any] | None = None
+        for attempt in range(retries + 1):
+            try:
+                return submit()
+            except ApiError as exc:
+                if not _transient(exc):
+                    if last is None:
+                        raise
+                    raise give_up(f"a resubmission was refused ({exc})", exc, st) from exc
+                last = exc
+            answered = last.status or "no answer"
+            try:
+                st = read()
+            except ApiError as exc:
+                raise give_up(f"the submission answered {answered} and the state could not be read back "
+                              f"({exc})", exc, None) from exc
+            in_force = int(st.get("set_epoch") or 0)
+            if in_force == epoch and st.get("signature_matches_current_set"):
+                say(f"the {what} signature at epoch {epoch} answered {answered}, and the service holds it: "
+                    "it landed")
+                out = dict(st, set_epoch=epoch, confirmed_by_read=True)
+                if what == "policy set":
+                    out["policy_count"] = len(st.get("policies") or [])
+                return out
+            if in_force >= epoch:
+                raise give_up(f"the submission answered {answered}, and the service now has epoch {in_force} "
+                              "in force: another signature moved it, read the state again before signing",
+                              last, st)
+            if attempt < retries:
+                wait = _RETRY_BASE_SECS * (2 ** attempt)
+                say(f"the {what} signature at epoch {epoch} answered {answered} and nothing is stored (epoch "
+                    f"{in_force} in force): the same signature again in {wait:.1f} s ({attempt + 1} of {retries})")
+                _wait(wait)
+        assert last is not None
+        raise give_up(f"{retries + 1} submission(s), the last answered {last.status or 'no answer'} ({last}), "
+                      "and nothing is stored", last, st) from last
 
     # ── enrolment credentials ───────────────────────────────────────────
 
@@ -1768,6 +2000,9 @@ class OccamClient:
 
         Each carries ``role``:
         ``k8s_node``, ``cvm_image`` (a cVM built by ``occam-image``),
+        ``cvm_ch_image`` (the same cVM launched by Cloud Hypervisor: its node
+        id ``cvm_image``'s, its newest passing measurement one your whitelist
+        holds from ``compute_measurement(..., vmm="cloud-hypervisor")``),
         ``cvm_nova_image`` (a cVM built by ``occam-image --target nova`` and
         launched by OpenStack Nova: memory encrypted, OS measured, ``/data``
         encrypted; its node id starting ``occam-nova-image-``),
@@ -1778,8 +2013,8 @@ class OccamClient:
         starting ``occam-vm-``: memory encrypted, the OS on its disk not
         measured; not an oCCAM image), ``disk_bound_node``, ``lab`` or
         ``unknown``,
-        derived by the service from the node name, the tenant's secrets and its
-        declared image kinds (``declare_policy_image_kind``),
+        derived by the service from the node name, the tenant's secrets, its
+        declared image kinds (``declare_policy_image_kind``) and its whitelist,
         NOT attested: a label, never a fact to decide on. Absent from an
         older service.
 
@@ -1792,7 +2027,15 @@ class OccamClient:
         readable by the operator) or ``none``; derived by the service from
         the policy attached to the enclave (else the one that decided its
         last attestation), its declared key mode and the secrets stored under
-        it, NOT attested. Absent from an older service."""
+        it, NOT attested. Absent from an older service.
+
+        And ``tcb_posture``: the firmware posture (``current``, ``behind`` or
+        ``unknown``, with its advisories) of the enclave's newest PASSING
+        attestation record, ``None`` when it has none; the service's stored
+        reading, which :func:`occam.tcb_posture.list_advisories` recomputes
+        from a verified result. Absent from an older service. The service
+        also filters by it (``?tcb_posture=``, ``not_assessed`` for none),
+        which this method does not pass."""
         return self._paged(
             "/api/v1/enclaves",
             {"status": status, "tenant_id": tenant_id, "tee_type": tee_type, "search": search, "key_mode": key_mode},
@@ -1827,7 +2070,10 @@ class OccamClient:
         attestation failed (the policy's refusal, or the verifier's message with
         its error code), ``None`` when it passed - and ``fail_code``, that
         refusal's stable code (one of :data:`FAIL_CODES`), ``None`` when it
-        passed. Branch on ``fail_code``; ``fail_reason`` is prose."""
+        passed. Branch on ``fail_code``; ``fail_reason`` is prose. Each also
+        carries ``tcb_posture``, the record's firmware posture as stored
+        (``None`` when the result carried none; absent from an older
+        service)."""
         return self._call("GET", f"/api/v1/enclaves/{enclave_id}/history")
 
     def set_enclave_policy(self, enclave_id: str, policy_id: str | None) -> dict[str, Any]:
@@ -2158,7 +2404,11 @@ class OccamClient:
         refusal's stable code (one of :data:`FAIL_CODES`) - both ``None`` when
         it passed. Branch on ``fail_code``; ``fail_reason`` is prose.
         Each also carries ``role``, the attested enclave's derived role (see
-        :meth:`list_enclaves`), ``unknown`` once the enclave is deleted.
+        :meth:`list_enclaves`), ``unknown`` once the enclave is deleted, and
+        ``tcb_posture``, the result's ``cpu_claims.tcb_posture`` as stored
+        (``None`` when there is none; absent from an older service). The
+        service filters by it (``?tcb_posture=``, ``?advisory=``,
+        ``?enclave_id=``), which this method does not pass.
 
         ``fail_code=`` lists only the refusals of that code, filtered by the
         service (``?fail_code=``), which refuses a value that is not a code

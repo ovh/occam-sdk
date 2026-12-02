@@ -2,12 +2,13 @@ include README.md CHANGELOG.md LICENSE NOTICE SECURITY.md CONTRIBUTING.md CODE_O
 recursive-include examples *.py *.yml
 # Files the package carries and reads at run time: the image builder, the
 # Kubernetes node recipe, the inference node recipe, the allowlist schema and
-# the TEE host scripts, the test kit's vectors.
+# the TEE host scripts, the security-bulletin baseline, the test kit's vectors.
 recursive-include occam/_image_assets *
 recursive-include occam/_k8s_node *
 recursive-include occam/_inference_node *
 recursive-include occam/_host *
 recursive-include occam/_k8s_schema *.json
+recursive-include occam/_tcb *
 recursive-include occam/testing/vectors *
 global-exclude __pycache__/* *.pyc
 # The tests run from a checkout, not from an unpacked sdist.

@@ -47,6 +47,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from occam import OccamClient, OccamError  # noqa: E402
+from occam import SIGNATURE_RETRIES  # noqa: E402
 from occam import tenant_signing as ts  # noqa: E402
 
 
@@ -80,10 +81,15 @@ def main() -> int:
                     help="your definitions: a JSON list, or {\"policies\": [...]}")
     ap.add_argument("--policy", required=True, help="the name of the policy to retire")
     ap.add_argument("--insecure", action="store_true", help="skip TLS verification (testing only)")
+    ap.add_argument("--retries", type=int, default=SIGNATURE_RETRIES, choices=range(0, 11), metavar="N",
+                    help="send a request again up to N times (0 to 10) on no answer or a 502, 503 or 504, "
+                         "never on a 4xx; a signature is read back before it is sent again, at the same "
+                         "epoch (default %(default)s, about a minute; 0 turns it off)")
     a = ap.parse_args()
 
     secret = first_line(a.client_secret_file, "--client-secret-file") if a.client_secret_file else None
-    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure)
+    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure,
+                         retries=a.retries)
     password = first_line(a.key_password_file, "--key-password-file").encode() if a.key_password_file else None
     try:
         key = ts.load_key_file(a.key, password)
@@ -129,7 +135,9 @@ def main() -> int:
             sys.exit(f"the service stores policies whose digests differ from yours: {digests}. Not signing; "
                      "every attestation of the tenant stays refused until a matching set is signed")
         epoch = int(state["set_epoch"]) + 1
-        client.submit_policy_signature(epoch, ts.sign_policy_set(key, state["tenant_id"], epoch, defs), tenant_id=t)
+        client.submit_policy_signature_confirmed(
+            epoch, ts.sign_policy_set(key, state["tenant_id"], epoch, defs), tenant_id=t,
+            remedy="run this same command again: the retirement is kept as it is and the set is signed", log=say)
         say(f"policy set re-signed at epoch {epoch}, {a.policy!r} retired in it")
     except OccamError as e:
         print(f"[retire] STOPPED: {e}", file=sys.stderr)

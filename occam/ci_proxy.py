@@ -89,7 +89,9 @@ from . import _cli, inference_binding, ohttp, relying_party_nonce, release_state
 from .ci_wire import GatewayClient, GatewayError, GatewayKey, KeyRefused
 from .errors import OccamError, RevocationCheckFailed, VerificationError
 from .signer_evidence import fetch_signer_evidence, verify_signer_evidence
-from .verify import AttestationResult, PolicyNotPassed, VerifyOptions, check_revocation, parse_snp_tcb_floor, require_gpu, verify
+from . import tcb_posture
+from .verify import (AttestationResult, PolicyNotPassed, VerifyOptions, check_revocation, parse_snp_tcb_floor,
+                     require_gpu, require_tcb_posture, verify)
 
 __all__ = [
     "ROUTES",
@@ -119,13 +121,23 @@ _MAX_BODY = 16 << 20
 _LOOPBACK = ("127.0.0.1", "::1")
 
 
+def _advisories_text(result: AttestationResult) -> str:
+    """``AMD-SB-3059 behind (snp>=8)``, ...: what ``--show-advisories`` logs."""
+    try:
+        items = tcb_posture.list_advisories(result)
+    except ValueError as exc:
+        return f"unreadable ({exc})"
+    return ", ".join(f"{a.id} {a.status}" + (f" ({tcb_posture.missing_text(a.missing)})" if a.missing else "")
+                     + (f" [the claim says {a.claim_status}]" if a.disagrees else "") for a in items) or "none"
+
+
 class ProxyRefused(OccamError):
     """A verification that did not hold: nothing was sent to the gateway.
 
     ``rule`` names it: ``key_config``, ``key_suite``, ``key_expired``,
     ``binding``, ``gateway``, ``signer``, ``result``, ``eat_nonce``,
     ``stale``, ``tee_type``, ``measurement``, ``tcb_status``,
-    ``policy_result``, ``policy_id``, ``gpu``, ``revoked``,
+    ``tcb_posture``, ``policy_result``, ``policy_id``, ``gpu``, ``revoked``,
     ``revocation_unknown``, ``pins`` (no measurement pinned by value or named
     by a valid release statement).
     """
@@ -176,6 +188,12 @@ class ProxyPolicy:
         statement needs no new pin. ``None``: by value only.
     :param release_keys: the pinned release keys (P-256 public keys) the
         statements must verify under; required with ``release_statements``.
+    :param refuse_advisories: security bulletins the inference VM's platform
+        must meet (``AMD-SB-3059`` for instance), by
+        :func:`occam.verify.require_tcb_posture`.
+    :param require_posture: ``current`` to accept only a platform current on
+        every bulletin of the baseline, or ``None``.
+    :param show_advisories: name each accepted key's advisories in the log.
     """
 
     issuer: str
@@ -193,6 +211,10 @@ class ProxyPolicy:
     #: The decision plane's own SEV-SNP TCB floor,
     #: ``bl,tee,snp,ucode[,fmc]``, or None.
     dp_snp_tcb_floor: str | None = None
+    #: The platform's posture against the security bulletins.
+    refuse_advisories: frozenset[str] = frozenset()
+    require_posture: str | None = None
+    show_advisories: bool = False
 
     def pins(self, log: Callable[[str], None] | None = None) -> tuple[frozenset[str], frozenset[str]]:
         """``(decision-plane measurements, image measurements)`` in force now.
@@ -242,6 +264,9 @@ class ProxyPolicy:
         release_statements: str | None = None,
         release_keys=(),
         dp_snp_tcb_floor: str | None = None,
+        refuse_advisories=(),
+        require_posture: str | None = None,
+        show_advisories: bool = False,
     ) -> "ProxyPolicy":
         """A policy whose every value was checked; raises ``ValueError`` naming the first that is not."""
         keys = tuple(release_keys)
@@ -263,6 +288,12 @@ class ProxyPolicy:
                 raise ValueError(f"gpu_count is at least 1, not {gpu_count!r}")
         if dp_snp_tcb_floor is not None:
             parse_snp_tcb_floor(dp_snp_tcb_floor)  # ValueError naming the floor
+        refuse = frozenset(refuse_advisories or ())
+        for aid in refuse:
+            if not isinstance(aid, str) or not tcb_posture._ID.fullmatch(aid):
+                raise ValueError(f"refuse_advisories: {aid!r} is not an advisory identifier (AMD-SB-3059 for instance)")
+        if require_posture not in (None, "current"):
+            raise ValueError(f"require_posture is current or None, not {require_posture!r}")
         if isinstance(max_result_age, bool) or not isinstance(max_result_age, int) or max_result_age < 1:
             raise ValueError(f"max_result_age is a positive number of seconds, not {max_result_age!r}")
         return cls(
@@ -281,6 +312,9 @@ class ProxyPolicy:
             release_statements=release_statements,
             release_keys=keys,
             dp_snp_tcb_floor=dp_snp_tcb_floor,
+            refuse_advisories=refuse,
+            require_posture=require_posture,
+            show_advisories=bool(show_advisories),
         )
 
 
@@ -406,6 +440,12 @@ def verify_gateway_key(
         raise ProxyRefused("measurement", f"the measurement {result.measurement!r} is none of the image's you pinned")
     if result.tcb_status not in policy.tcb_statuses:
         raise ProxyRefused("tcb_status", f"tcb_status is {result.tcb_status!r}, none of those you accept")
+    if policy.refuse_advisories or policy.require_posture:
+        try:
+            require_tcb_posture(result, current=policy.require_posture == "current",
+                                advisories=sorted(policy.refuse_advisories))
+        except (VerificationError, ValueError) as exc:
+            raise ProxyRefused("tcb_posture", str(exc)) from exc
     if policy.policy_id is not None and result.policy_id != policy.policy_id:
         raise ProxyRefused("policy_id", f"policy_id is {result.policy_id!r}, not the one you pinned")
     if policy.gpu_count is not None:
@@ -500,6 +540,7 @@ class Proxy:
                     f"occam-ci-proxy: key {key.key_id} accepted: tee_type {r.tee_type}, "
                     f"measurement {r.measurement}, tcb {r.tcb_status}, gpus {gpus}, "
                     f"signer {key.signer_kid}, enclave {r.sub}, not_after {key.not_after}"
+                    + (f", advisories {_advisories_text(r)}" if self.policy.show_advisories else "")
                 )
             return key
 
@@ -704,6 +745,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--require-gpu", type=int, metavar="N", help="GPU mode: at least N GPUs verified")
     p.add_argument("--gpu-hwmodel", action="append", help="a GPU chip you accept in GPU mode (repeatable)")
     p.add_argument("--policy-id", help="the policy the result must name")
+    p.add_argument("--show-advisories", action="store_true",
+                   help="log each accepted key's security advisories (the platform's posture against oCCAM's "
+                        "bulletin baseline); refuses nothing")
+    p.add_argument("--refuse-advisory", action="append", default=[], metavar="ID",
+                   help="accept the inference VM only when its platform meets this security bulletin "
+                        "(AMD-SB-3059 for instance; repeatable)")
+    p.add_argument("--require-posture", choices=["current"],
+                   help="current: accept only a platform current on every bulletin of the baseline")
     p.add_argument("--listen", type=_listen, default=("127.0.0.1", 8088), help="loopback HOST:PORT (127.0.0.1:8088)")
     p.add_argument("--ca-cert", help="a CA file for a control plane and gateway under a private CA")
     p.add_argument("--reverify-secs", type=int, default=60, help="verify the key again after this many seconds (60)")
@@ -735,6 +784,9 @@ def main(argv: list[str] | None = None) -> int:
             release_statements=args.release_statements,
             release_keys=keys,
             dp_snp_tcb_floor=args.min_dp_snp_tcb,
+            refuse_advisories=args.refuse_advisory,
+            require_posture=args.require_posture,
+            show_advisories=args.show_advisories,
         )
         policy.pins()  # a statement path that cannot be read, or no pin at all, stops the start
         ohttp.check_available()  # say now that this cryptography has no ML-KEM, not at the first request

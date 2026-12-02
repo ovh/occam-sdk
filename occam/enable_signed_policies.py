@@ -45,7 +45,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 from . import tenant_signing as ts
 from .client import OccamClient
-from .errors import OccamError
+from .errors import ApiError, OccamError
 
 __all__ = ["EnableRefused", "EnableResult", "enable_signed_policies"]
 
@@ -145,10 +145,23 @@ def enable_signed_policies(
 
     # ── 4. key then signature, back to back ─────────────────────────────
     key_epoch = int(client.get_whitelist_signature(tenant_id).get("key_epoch", 0)) + 1
-    client.set_whitelist_key(ts.public_sec1_hex(key), key_epoch, tenant_id=tenant_id)
+    public = ts.public_sec1_hex(key)
+    try:
+        client.set_whitelist_key(public, key_epoch, tenant_id=tenant_id)
+    except ApiError as exc:
+        # A PUT the client sent again after a 502, 503 or 504 whose first one
+        # landed is refused (the key epoch no longer exceeds the stored one):
+        # the key the service holds says whether it did.
+        held = client.get_whitelist_signature(tenant_id)
+        if not (str(held.get("public_key", "")).lower() == public.lower()
+                and int(held.get("key_epoch") or 0) == key_epoch):
+            raise
     log("key registered - from here on the tenant is decided only by signed policies")
     try:
-        client.submit_policy_signature(epoch, signature, tenant_id=tenant_id)
+        client.submit_policy_signature_confirmed(
+            epoch, signature, tenant_id=tenant_id, log=log,
+            remedy=(f"sign the set the service holds with this key at epoch {epoch} "
+                    "(examples/resign_policies.py), this procedure refusing a tenant that has a key"))
     except OccamError as exc:
         raise EnableRefused(
             "AFTER the key was registered, the signature was refused: every attestation "

@@ -1,7 +1,7 @@
 ---
 title: "Limits and guarantees"
 excerpt: "What is measured on hardware, what is only built, what does not exist, and what the operator can and cannot do to you"
-updated: 2026-11-16
+updated: 2026-11-30
 status: built
 ---
 
@@ -76,7 +76,7 @@ provoked.
 | `result_signer = okms` on the api-gw pods, which the chart writes; `tee` is the binary's default, and a process asked for `tee` without an SEV-SNP report stops at start-up | while the pods serve, the operator can sign a result. Read `result_signer` in the discovery document |
 | In `tee` mode each guest is its own key, all guests on one measurement, another guest's key admitted only on its verified SEV-SNP report; a guest silent for ten minutes drops out of the JWKS; a dead guest stays in the routing until the operator re-routes; `DP_MAX_GUESTS` caps it at two guests | check each result's signer by `kid`; a request routed to a dead guest fails |
 | The decision plane runs on SEV-SNP only, by design | no TDX decision-plane guest exists or is planned; it attests TDX nodes like SEV-SNP ones |
-| The decision-plane image has been rebuilt on one machine only | each deploy publishes its launch bundle, from which `occam-dp-bundle fetch` recomputes the measurement on your machine (observed): that proves which bytes were measured, not that they come from the sources. A nightly gate on the operator's host rebuilt the archive equal to the one in service; no second machine has |
+| The decision-plane image has been rebuilt on one machine only | each deploy publishes its launch bundle, from which `occam-dp-bundle fetch` recomputes the measurement on your machine (observed): that proves which bytes were measured, not that they come from the sources. A nightly gate on the operator's host rebuilt the archive equal to the one in service; no second machine has. The archive's three binaries rebuild byte for byte from the public sources of each deployed version, `https://github.com/ovh/occam-transparency` (tag `dp-` and the measurement's first 12 hex; its README gives the commands); no rebuild by a third party is recorded yet |
 | The policy set's epoch floor is recorded in `policy_set_epoch_floor`, append-only for the application's database role by its grants, and read after a restart; every service pins its search path at connection, so that role cannot hide the table behind one of its own (observed). A replay refused after a restart was observed | the database superuser can still lower the floor, and a restore of an older backup brings an older one back. Pin `min_set_epoch` |
 | The discovery document's `caveats` are the operator's statement | read `result_signer` and the evidence instead |
 | An agent upgraded by `dpkg` on a measured boot would not be the measured binary until the next reboot; the installer and the package refuse there (observed) | install or upgrade on a normal boot, then boot measured |

@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - Client deliverables"
 excerpt: "What a customer is handed, who each piece is for, what it does and does not do, how to get it, how mature it is, and which one to use for what"
-updated: 2026-11-11
+updated: 2026-11-30
 status: built
 ---
 
@@ -179,12 +179,14 @@ with the AMD certificates' validity windows and an optional TCB floor) and
 `unwrap_secret_v2` for a `secret_wrap` v2 release, but no tag carries it
 yet. It does not fetch the revocation answer for you.
 
-**How you get it.** Not on crates.io, never packaged. A `git` dependency
-pinned to the release tag:
+**How you get it.** Not on crates.io, never packaged. A `git` dependency on
+the public repository
+[github.com/ovh/occam-transparency](https://github.com/ovh/occam-transparency),
+pinned to the tag of the decision-plane version you rely on:
 
 ```toml
 [dependencies]
-occam-verify = { git = "<the oCCAM repository you were given>", tag = "occam-v1.2.0" }
+occam-verify = { git = "https://github.com/ovh/occam-transparency", tag = "dp-<first 12 hex of the measurement>" }
 ```
 
 **Maturity.** Built and unit-tested, compiled by every release build and

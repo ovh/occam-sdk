@@ -59,6 +59,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import struct
 import uuid as _uuid
 from collections.abc import Iterable, Mapping
@@ -79,6 +80,8 @@ __all__ = [
     "DOMAIN_SET",
     "K8S_ALLOWLIST_MAX_BYTES",
     "K8S_ALLOWLIST_SCHEMA",
+    "TCB_POSTURE_MAX_ADVISORIES",
+    "TCB_POSTURE_MODES",
     "canonical_k8s_allowlist",
     "create_policy_body",
     "encode_policy",
@@ -99,6 +102,7 @@ __all__ = [
     "sign_policy_set",
     "sign_whitelist",
     "signer_thumbprint",
+    "tcb_posture_requirement",
     "verify_signature",
 ]
 
@@ -399,6 +403,63 @@ _TRAILER_GPU_CONSTRAINED = bytes([0x05])
 # 0x06`` followed by its length (u32 BE) and its canonical bytes, written only
 # when the policy has one.
 _TRAILER_K8S_ALLOWLIST = bytes([0x06])
+# The firmware posture the policy requires, the last trailer: ``0xFE 0x07``,
+# one mode byte (``0x01`` the posture current, ``0x02`` named advisories,
+# ``0x03`` report only), the count of advisory ids (u32 BE) and each id (u16
+# BE length, its bytes),
+# sorted by their UTF-8 bytes and deduplicated; written only when the mode is
+# not ``none``.
+_TRAILER_TCB_POSTURE = bytes([0x07])
+
+#: The modes of ``tcb_posture_required``: ``none`` requires nothing,
+#: ``current`` refuses a result whose posture is ``behind``, ``unknown`` or
+#: absent, ``advisories`` refuses one unless each advisory named in
+#: ``tcb_posture_advisories`` is ``met``, and ``report`` judges the result as
+#: ``current`` would (no advisory named) or as ``advisories`` would (some
+#: named) and never refuses: the outcome is recorded on the attestation
+#: record (``posture_compliance``) and logged by the service.
+TCB_POSTURE_MODES = ("none", "current", "advisories", "report")
+#: The most advisories a policy may name.
+TCB_POSTURE_MAX_ADVISORIES = 32
+_TCB_POSTURE_MODE_BYTE = {"current": 0x01, "advisories": 0x02, "report": 0x03}
+_ADVISORY_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def tcb_posture_requirement(pol: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """The firmware posture requirement of a policy definition, checked.
+
+    ``(mode, advisories)``: ``tcb_posture_required`` (``none`` when absent)
+    and ``tcb_posture_advisories`` (none when absent), the advisories sorted
+    and deduplicated. :class:`ValueError` for a mode other than
+    :data:`TCB_POSTURE_MODES`, ``none`` or ``current`` with advisories
+    (``report`` takes none or some),
+    ``advisories`` with none, an id that is not 1 to 64 characters of
+    letters, digits, ``.``, ``_`` and ``-``, or more than
+    :data:`TCB_POSTURE_MAX_ADVISORIES` of them.
+    """
+    name = pol.get("name")
+    mode = pol.get("tcb_posture_required", "none")
+    if mode is None:
+        mode = "none"
+    if mode not in TCB_POSTURE_MODES:
+        raise ValueError(f"policy {name!r}: tcb_posture_required must be one of {TCB_POSTURE_MODES}, got {mode!r}")
+    raw = pol.get("tcb_posture_advisories") or []
+    if isinstance(raw, (str, bytes)):
+        raise ValueError(f"policy {name!r}: tcb_posture_advisories must be a list of advisory ids")
+    for a in raw:
+        if not isinstance(a, str) or not _ADVISORY_ID.fullmatch(a):
+            raise ValueError(f"policy {name!r}: {a!r} is not an advisory id "
+                             "(1 to 64 letters, digits, '.', '_' or '-')")
+    ids = sorted(set(raw), key=lambda a: a.encode("utf-8"))
+    if len(ids) > TCB_POSTURE_MAX_ADVISORIES:
+        raise ValueError(f"policy {name!r}: tcb_posture_advisories names {len(ids)} advisories, "
+                         f"at most {TCB_POSTURE_MAX_ADVISORIES}")
+    if mode == "advisories" and not ids:
+        raise ValueError(f"policy {name!r}: tcb_posture_required 'advisories' names no advisory")
+    if mode in ("none", "current") and ids:
+        raise ValueError(f"policy {name!r}: tcb_posture_advisories is given only with "
+                         "tcb_posture_required 'advisories' or 'report'")
+    return mode, ids
 
 #: The one ``schema`` of a Kubernetes allowlist (the NRI plugin's
 #: ``allowlist.Schema``, ``occam_shared::k8s_allowlist::SCHEMA``).
@@ -560,7 +621,13 @@ def encode_policy(pol: Mapping[str, Any]) -> bytes:
     ``k8s_allowlist`` (``None`` by default: the Kubernetes
     allowlist signed into the policy, a mapping or its JSON text, written as
     its :func:`canonical_k8s_allowlist` bytes in the trailer ``0xFE 0x06``,
-    after every other, with their length; nothing when ``None``).
+    after every other, with their length; nothing when ``None``), and
+    ``tcb_posture_required`` (``none`` by default, ``current``,
+    ``advisories`` or ``report``) with ``tcb_posture_advisories`` (the
+    advisory ids, with ``advisories``, or optionally ``report``): the
+    firmware posture the policy requires or reports, the
+    trailer ``0xFE 0x07`` after every other, nothing for ``none``
+    (:func:`tcb_posture_requirement` checks them).
     """
     for f in _REQUIRED:
         if f not in pol:
@@ -604,6 +671,13 @@ def encode_policy(pol: Mapping[str, Any]) -> bytes:
     if allowlist is not None:
         raw = canonical_k8s_allowlist(allowlist)
         out += _TRAILER + _TRAILER_K8S_ALLOWLIST + struct.pack(">I", len(raw)) + raw
+    mode, ids = tcb_posture_requirement(pol)
+    if mode != "none":
+        out += _TRAILER + _TRAILER_TCB_POSTURE + bytes([_TCB_POSTURE_MODE_BYTE[mode]])
+        out += struct.pack(">I", len(ids))
+        for a in ids:
+            raw_id = a.encode("utf-8")
+            out += struct.pack(">H", len(raw_id)) + raw_id
     return bytes(out)
 
 
@@ -669,6 +743,8 @@ def create_policy_body(pol: Mapping[str, Any], *, tenant_id: str | None = None) 
     ``k8s_allowlist`` is always sent: its canonical text, or
     ``""`` when the definition has none, since a ``PUT`` without the key keeps
     the stored allowlist and the row would no longer be the definition signed.
+    ``tcb_posture_required`` and ``tcb_posture_advisories`` are always sent,
+    ``none`` and ``[]`` included, for the same reason.
     Nothing here guarantees that the service will read back the same thing -
     that is what comparing the digests establishes, and why it comes before
     the key.
@@ -724,6 +800,12 @@ def create_policy_body(pol: Mapping[str, Any], *, tenant_id: str | None = None) 
                 "gpu_dev_mode_refused": bool(gpu.get("dev_mode_refused", DEFAULT_GPU_DEV_MODE_REFUSED)),
             }
         )
+    # Always sent, ``none`` included, as ``k8s_allowlist`` is: the service
+    # keeps the stored requirement on an update that omits it, so a body
+    # that leaves it out could not take a policy back to ``none``.
+    mode, ids = tcb_posture_requirement(pol)
+    body["tcb_posture_required"] = mode
+    body["tcb_posture_advisories"] = ids
     allowlist = pol.get("k8s_allowlist")
     body["k8s_allowlist"] = canonical_k8s_allowlist(allowlist).decode("utf-8") if allowlist is not None else ""
     if tenant_id:

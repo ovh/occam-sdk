@@ -1,7 +1,7 @@
 ---
 title: "Enrol your enclave"
 excerpt: "From an image to a verified enclave: measure it through the API, sign the whitelist and the policies in the order that refuses nothing, boot it, and watch it enrol"
-updated: 2026-11-16
+updated: 2026-12-01
 status: built
 ---
 
@@ -422,9 +422,13 @@ with the version put back. The rules and the dashboard's way:
 not for whom: what admits a node into your tenant is an enrolment credential
 you issue. A new tenant requires one; an older tenant
 does once it turns the requirement on (`occam-credential require`), and
-every tenant does from 2026-12-01. Where one is required, an agent without a
-valid one is refused at enrolment (`403 OCCAM_ERR_018`) and exits 79, not
-restarted. Issue it where your key is, scoped to the
+every tenant does from 2026-12-01. An agent with an invalid one is refused
+at enrolment (`403 OCCAM_ERR_018`) and exits 79, not restarted. An agent
+with **none** is refused `400 OCCAM_ERR_001` `Quote verification failed`
+since the cutover of 2026-12-01 (the tenant it names is no longer read, and
+auto-provisioning is off: the message is misleading) and exits 1,
+restarted every 5 s, or final under `--claim-once`
+([troubleshooting](07-troubleshooting.md)). Issue it where your key is, scoped to the
 measurement of step 2:
 
 ```bash
@@ -473,8 +477,10 @@ version: `--version latest` asks the control plane, and a failed lookup or
 a version that is not `MAJOR.MINOR.PATCH` stops the installer
 (`curl -s "$OCCAM/agent/latest"` prints the one the control plane
 serves). `--verify okms,reproducible` (with `OCCAM_SOURCE_DIR` set to a
-clone of the repository) also rebuilds the package from the commit its
-`.buildinfo` names and compares it byte for byte; the control plane serves
+clone of the public `occam-transparency` repository,
+`https://github.com/ovh/occam-transparency`, checked out at the commit whose
+`MANIFEST.json` names the `.buildinfo`'s `source-commit`) also rebuilds the
+package from those sources and compares it byte for byte; the control plane serves
 that `.buildinfo` beside the package (`--verify reproducible` not yet run
 end to end against the service). `--verify sigstore` is refused: no release is
 published with a Sigstore bundle. None of this is what stops a substituted

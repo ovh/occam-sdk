@@ -1435,7 +1435,7 @@ EOF
 # OS_AMDSEV_FETCHED, then used as the source.
 os_amdsev_fetch() {
     command -v "$OS_FIRMWARE_CMD" >/dev/null 2>&1 \
-        || { echo "no ${OS_FIRMWARE_CMD}: install the SDK (pip install occam-sdk) or give OCCAM_OPENSTACK_AMDSEV_OVMF=<file>"; return 1; }
+        || { echo "no ${OS_FIRMWARE_CMD}: install the SDK (from its public repository, github.com/ovh/occam-sdk) or give OCCAM_OPENSTACK_AMDSEV_OVMF=<file>"; return 1; }
     mkdir -p "$(dirname "$OS_AMDSEV_FETCHED")" && rm -f "$OS_AMDSEV_FETCHED" || return 1
     "$OS_FIRMWARE_CMD" fetch "$OS_AMDSEV_SHA256" --cp "$OS_AMDSEV_CP" --out "$OS_AMDSEV_FETCHED" || return 1
     [ "$(os_sha "$OS_AMDSEV_FETCHED")" = "$OS_AMDSEV_SHA256" ] \

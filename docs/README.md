@@ -42,6 +42,13 @@ What the service is and how to use it, independently of the language:
   [TEE support](attestation-service/reference/tee-support-matrix.md),
   [limitations](attestation-service/reference/limitations.md).
 
+The sources of each deployed version of the service's decision plane, with
+the procedure that rebuilds its binaries byte for byte, are in the public
+repository [github.com/ovh/occam-transparency](https://github.com/ovh/occam-transparency)
+(one tag `dp-<first 12 hex of the measurement>` per version):
+[Verify the decision plane](attestation-service/how-to/verify-the-decision-plane.md)
+says what that proves.
+
 ## What works today
 
 [as-built/what-works-today.md](as-built/what-works-today.md) says what has

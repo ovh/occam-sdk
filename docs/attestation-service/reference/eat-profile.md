@@ -1,7 +1,7 @@
 ---
 title: "Attestation Service - EAT profile v2"
 excerpt: "The normative profile the Attestation Result names in its eat_profile claim"
-updated: 2026-11-11
+updated: 2026-12-01
 status: built
 ---
 
@@ -293,6 +293,22 @@ Compare it with your pinned value whole - never a prefix.
 > from a result of a service that predates it; hold your floor to it when
 > present (`occam.verify.require_snp_tcb` does, in occam-sdk 1.1.0).
 >
+> **`tcb_posture`, a warning**. A result may also carry
+> `cpu_claims.tcb_posture`: the service's judgement of the platform's
+> firmware against oCCAM's bulletin baseline (published in the discovery
+> document as `tcb_baseline`, with the floor in force as `snp_tcb_floor`):
+> `current`, `behind` with the bulletins and the components missing, or
+> `unknown`, never `current` for lack of data. By itself it refuses
+> nothing (a policy that sets `tcb_posture_required` makes it refuse); the
+> profile documents (`/eat/profile/v2`, `/v3`) describe it under
+> `tcb_posture`. It is a reading of oCCAM's baseline, which a person keeps
+> from AMD's bulletins, never AMD's own statement. On TDX the deployed
+> posture is Intel's verdict (`level` `intel_tcb_level`); *written and
+> tested, not yet deployed*, a TDX posture judged like SEV-SNP's against the
+> baseline's Intel entries, read from Intel's early TCB information (`level`
+> `pck_and_tee_tcb_svn`), with `tcb_status` left Intel's word from the
+> standard feed.
+>
 > **On TDX, judge it from `intel_tcb`**. `tcb_status` is one word; `intel_tcb` says what it rests on - which
 > TCB info document (`issue_date`, `next_update`, evaluation data number), the
 > level matched with Intel's own word for it, its `tcb_date` and the advisories
@@ -450,7 +466,7 @@ freshness, GPU firmware integrity, GPU reference values and the
 
 | Not asserted | State |
 |---|---|
-| Platform TCB freshness | Served as "SEV_SNP platform TCB freshness (AMD publishes none: tcb_status is NotPublished)". On SEV-SNP AMD publishes nothing signed to compare against; on TDX the verdict is Intel's signed one - observed `UpToDate` on live TDX attestations |
+| Platform TCB freshness | Served as "SEV_SNP platform TCB freshness (AMD publishes none: tcb_status is NotPublished)". On SEV-SNP AMD publishes nothing signed to compare against; on TDX the verdict is Intel's signed one - observed `UpToDate` on live TDX attestations - from Intel's standard TCB information, which can lag advisories Intel has published in its early feed |
 | Anything about a GPU | A v2 result never carries a GPU: `gpu_claims` is `null`, on a CPU result and on a CPU-only composite result alike, and a GPU-only type is refused. A composite result under [profile v3](#profile-v3-a-composite-results-gpus) carries the GPUs NRAS accepted, with its own `not_asserted` |
 | GPU firmware integrity | On the co-attestation path, the SPDM transcript's ECDSA P-384 signature is **not verified**, only structure, nonce freshness and the RIM byte hash |
 | GPU reference values | Firmware measurements are never compared against the RIM's reference values, and the RIM's own NVIDIA signature is never checked |

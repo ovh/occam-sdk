@@ -80,6 +80,7 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from occam import OccamClient, OccamError  # noqa: E402
+from occam import SIGNATURE_RETRIES  # noqa: E402
 from occam import tenant_signing as ts  # noqa: E402
 from occam.measurement_withdrawal import (  # noqa: E402
     WithdrawRefused,
@@ -221,6 +222,10 @@ def main() -> int:
                          "signed now, when every row left after the withdrawal must be named so; "
                          "without it such a run refuses before anything changes")
     ap.add_argument("--insecure", action="store_true", help="skip TLS verification (testing only)")
+    ap.add_argument("--retries", type=int, default=SIGNATURE_RETRIES, choices=range(0, 11), metavar="N",
+                    help="send a request again up to N times (0 to 10) on no answer or a 502, 503 or 504, "
+                         "never on a 4xx; a signature is read back before it is sent again, at the same "
+                         "epoch (default %(default)s, about a minute; 0 turns it off)")
     a = ap.parse_args()
     if (a.keep or a.apply) and not a.unused:
         ap.error("--keep and --apply go with --unused")
@@ -232,7 +237,8 @@ def main() -> int:
     except WithdrawRefused as e:
         sys.exit(str(e))
     secret = first_line(a.client_secret_file, "--client-secret-file") if a.client_secret_file else None
-    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure)
+    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure,
+                         retries=a.retries)
     password = first_line(a.key_password_file, "--key-password-file").encode() if a.key_password_file else None
     try:
         key = ts.load_key_file(a.key, password)

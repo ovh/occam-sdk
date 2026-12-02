@@ -1,7 +1,7 @@
 ---
 title: "Define an attestation policy"
 excerpt: "Deciding what trusted means for your workload, and keeping it true across upgrades"
-updated: 2026-11-11
+updated: 2026-12-01
 status: built
 ---
 
@@ -565,6 +565,46 @@ enclaves left stale takes only enclaves no longer heard). Revocation is an admin
    `tcb_policy` is a **deliberate, time-boxed, documented** risk acceptance.
    Write down when it goes back.
 
+### Requiring the firmware posture
+
+Every result carries the platform's firmware posture against the service's
+bulletin baseline, `cpu_claims.tcb_posture`: `current`, `behind` or
+`unknown`, and a status per bulletin. By itself it refuses nothing. A policy
+makes it decide with `tcb_posture_required` (the four modes deployed; no `report` record observed yet):
+
+- `none`, the default: the posture is never read.
+- `current`: an attestation passes only when the verdict is `current`. A
+  posture `behind` or `unknown`, and a result that carries none, are refused.
+  It follows the baseline in force, so a new bulletin can start refusing your
+  nodes until their hosts are patched.
+- `advisories`, with `tcb_posture_advisories` naming them (for example
+  `["AMD-SB-3059"]`): an attestation passes only when each named bulletin is
+  listed `met`. A new bulletin does not move it. On Intel TDX, the deployed
+  service's posture is Intel's own verdict, whose advisories are each
+  `behind`, so no named bulletin is ever `met`: today, name advisories in a
+  policy for AMD SEV-SNP nodes. *Written and tested, not yet deployed:* a TDX
+  posture judged like a SEV-SNP one against the baseline's Intel entries
+  (`INTEL-SA-...`), where a named Intel advisory is `met` once the node's
+  platform reaches the level that fixes it.
+
+Intel's `tcb_status` (`UpToDate`, `OutOfDate`, ...) is a different thing:
+it is Intel's verdict from its standard TCB information, which lags the
+early one the baseline's Intel entries are read from, and it is what the
+`standard` and `strict` policies decide on. A TDX platform Intel calls
+`UpToDate` can be `behind` on the posture.
+- `report`, with or without `tcb_posture_advisories`: judged exactly as
+  `current` (no advisory named) or as `advisories` (some named), but never
+  refused. Each attestation record carries the outcome as
+  `posture_compliance` (`met`, and the reason when not met), the service
+  logs each one not met, `GET /api/v1/attestations?posture_compliance=non_compliant`
+  lists them, and the dashboard marks them "non-compliant (logged)". Use it
+  to see which nodes a blocking requirement would refuse before you turn it
+  on. The outcome is not in the signed attestation result.
+
+A refusal has the code `tcb_posture_behind`, and its reason names the
+bulletin. The requirement is part of what you sign: change it, then sign
+your policies again ([Sign your policies](sign-your-policies.md)).
+
 ## If it is refused
 
 **At write time** (`POST` or `PUT /api/v1/policies`):
@@ -664,8 +704,10 @@ enclaves left stale takes only enclaves no longer heard). Revocation is an admin
   of their own: `gpu_count_below_minimum`, `gpu_devtools_mode_refused`,
   `gpu_tcb_status_not_accepted`, `gpu_driver_version_unreadable`. A policy
   may also carry `k8s_allowlist`, the Kubernetes allowlist its image's nodes
-  enforce, signed as the trailer `0xFE 0x06` after every other
-  (`sign-your-policies.md`; not yet run in a node). Tracked in the
+  enforce, signed as the trailer `0xFE 0x06` (`sign-your-policies.md`; not
+  yet run in a node), and `tcb_posture_required` with
+  `tcb_posture_advisories`, the firmware posture requirement, signed as the
+  trailer `0xFE 0x07` after every other. Tracked in the
   capability matrix, *GPU TCB*, and the discovery document's
   `tee_types_unverified_gpu` / `tee_types_refused`. The dashboard's policy
   editor lets you tick `SEV-SNP`, `TDX` and the two composite types,

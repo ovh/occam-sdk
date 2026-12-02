@@ -599,3 +599,56 @@ def test_an_unsigned_whitelist_refuses_unless_every_row_left_is_vouched_for(cp):
     r = run("--measurement", OLD, "--revoke-stale", "--vouch-row", KEPT, "--vouch-row", operator_row.upper())
     assert r.returncode == 0, (r.stdout, r.stderr)
     assert f"  signed {operator_row}" in r.stdout and f"  signed {KEPT}" in r.stdout
+
+
+# ── a transient failure around a signature ───────────────────────────────────
+
+
+def _fail_once(svc, method, path, times=1):
+    """The next ``times`` ``method path`` answered 503 before acting."""
+    real, left = svc.handle, [times]
+
+    def handle(m, p, body, query=None):
+        if (m, p) == (method, path) and left[0] > 0:
+            left[0] -= 1
+            svc.calls.append(f"{m} {p}")
+            return 503, {"error_code": "OCCAM_ERR_012", "message": "the service is unavailable"}
+        return real(m, p, body, query)
+
+    svc.handle = handle
+
+
+def test_retire_policy_signs_through_a_503_on_its_signature(cp, tmp_path):
+    svc, run = cp
+    prod_holds_only_old(svc, tmp_path)
+    _fail_once(svc, "POST", "/api/v1/policies/signature")
+    r = run("--policy", "prod", script="retire_policy.py")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    assert svc.calls.count("POST /api/v1/policies/signature") == 2 and svc.signed["epoch"] == 20
+
+
+def test_retire_policy_that_gives_up_says_the_set_is_unsigned(cp, tmp_path):
+    svc, run = cp
+    prod_holds_only_old(svc, tmp_path)
+    _fail_once(svc, "POST", "/api/v1/policies/signature", times=99)
+    r = run("--policy", "prod", "--retries", "0", script="retire_policy.py")
+    assert r.returncode == 1 and svc.calls.count("POST /api/v1/policies/signature") == 1
+    assert "NOT SIGNED" in r.stderr and "run this same command again" in r.stderr
+
+
+def test_the_withdrawal_signs_the_whitelist_through_a_503(cp):
+    svc, run = cp
+    _fail_once(svc, "POST", "/api/v1/whitelist/signature")
+    r = run("--measurement", OLD, "--revoke-stale")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    assert svc.calls.count("POST /api/v1/whitelist/signature") == 2
+
+
+def test_the_withdrawal_that_gives_up_says_to_run_it_again(cp):
+    svc, run = cp
+    _fail_once(svc, "POST", "/api/v1/whitelist/signature", times=99)
+    r = run("--measurement", OLD, "--revoke-stale", "--retries", "0")
+    assert r.returncode == 1 and svc.calls.count("POST /api/v1/whitelist/signature") == 1
+    # (this stub's whitelist state always reads as signed, so the message
+    # cannot say "not signed" here; the remedy is what is held)
+    assert "STOPPED" in r.stderr and "run the same withdrawal again" in r.stderr

@@ -25,6 +25,15 @@ never touches a machine oCCAM runs on.
         --cmdline 'root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0' \
         --memory 8G --acpi-dir acpi/
 
+    # a SEV-SNP guest Cloud Hypervisor launches from an IGVM stage0, computed
+    # by the service: source = build (the firmware is the RAW stage0 the IGVM
+    # file was built from, its --cpucount equal to --vcpus; no --vcpu-type:
+    # that launch's save areas carry rdx 0)
+    python examples/onboard_tenant.py --cp … --client-id … --client-secret-file … --key … \
+        --policies policies.json --policy image-<id> --vmm cloud-hypervisor \
+        --firmware <the stage0's sha256> --kernel vmlinuz --initrd initrd.img \
+        --cmdline "$(cat cmdline)" --vcpus 2 --root-hash <64 hex> --require-measured-root
+
     # an Intel TDX TD measurement read from the TD's quote: source = observed
     python examples/onboard_tenant.py --cp … --client-id … --client-secret-file … --key … \
         --policies policies.json --policy tdx-prod \
@@ -162,6 +171,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from occam import OccamClient, OccamError  # noqa: E402
+from occam import SIGNATURE_RETRIES, SignatureNotConfirmed  # noqa: E402
 from occam import credential_cli, enrolment_credential, policy_gpu  # noqa: E402
 from occam import tenant_signing as ts  # noqa: E402
 from occam.enable_signed_policies import enable_signed_policies  # noqa: E402
@@ -170,6 +180,11 @@ from occam.verify import COMPOSITE_CPU_TEE  # noqa: E402
 
 def say(msg: str) -> None:
     print(f"[onboard] {msg}", flush=True)
+
+
+#: What finishes a run stopped with the tenant's policy set or whitelist
+#: changed and not signed: the same command, which writes nothing twice.
+AGAIN = "run this same command again: it writes nothing twice and signs what the service holds"
 
 
 def first_line(path: pathlib.Path, what: str) -> str:
@@ -334,6 +349,28 @@ def check_args(a: argparse.Namespace) -> None:
     firmware = getattr(a, "firmware", None)
     if firmware is not None and a.ovmf is not None:
         raise ValueError("--ovmf and --firmware: one or the other")
+    # --vmm cloud-hypervisor: the SEV-SNP build route for a Cloud Hypervisor
+    # launch of an IGVM stage0, the firmware the raw stage0.
+    vmm = getattr(a, "vmm", None)
+    if vmm is not None:
+        if a.tee_type != "SEV_SNP":
+            raise ValueError(f"--vmm is a SEV_SNP build input, not one of --tee-type {a.tee_type}")
+        if a.measurement:
+            raise ValueError("--vmm is a build input: with --measurement the value is registered observed, "
+                             "whatever launched it")
+        if vmm == "cloud-hypervisor":
+            if a.vcpu_type is not None:
+                raise ValueError("--vcpu-type is refused with --vmm cloud-hypervisor: that launch's save areas "
+                                 "carry rdx 0, so no CPU model enters its measurement")
+            missing = [f for f, v in (("--firmware or --ovmf (the raw stage0)", a.ovmf if a.ovmf is not None
+                                       else firmware), ("--vcpus", a.vcpus), ("--kernel", a.kernel)) if v is None]
+            if missing:
+                raise ValueError(f"--vmm cloud-hypervisor needs {', '.join(missing)}")
+            for flag, val in (("--memory", getattr(a, "memory", None)), ("--acpi-dir", getattr(a, "acpi_dir", None)),
+                              ("--tdx-image", getattr(a, "tdx_image", None))):
+                if val is not None:
+                    raise ValueError(f"{flag} is a TDX input: pass --tee-type TDX")
+            return
     ovmf = a.ovmf if a.ovmf is not None else firmware
     ovmf_flag = "--firmware" if a.ovmf is None and firmware is not None else "--ovmf"
     # A GPU part only for a composite type, whose
@@ -460,8 +497,16 @@ def main() -> int:
                     help="--policy passes only measurements registered with a verified root hash")
     ap.add_argument("--vcpus", type=int, help="SEV-SNP")
     ap.add_argument("--vcpu-type", help="SEV-SNP: QEMU's -cpu value, e.g. EPYC-v4, EPYC-Milan, EPYC-Turin")
+    ap.add_argument("--vmm", choices=["qemu", "cloud-hypervisor"],
+                    help="SEV-SNP build: the launcher the service models, qemu (the default) or cloud-hypervisor "
+                         "(Cloud Hypervisor v55.0 and an IGVM file built from --firmware/--ovmf, the raw stage0; "
+                         "--vcpus and --kernel required, --vcpu-type refused)")
     ap.add_argument("--require-signed-whitelist", action="store_true")
     ap.add_argument("--insecure", action="store_true", help="skip TLS verification (testing only)")
+    ap.add_argument("--retries", type=int, default=SIGNATURE_RETRIES, choices=range(0, 11), metavar="N",
+                    help="send a request again up to N times (0 to 10) on no answer or a 502, 503 or 504, "
+                         "never on a 4xx; a signature is read back before it is sent again, at the same "
+                         "epoch (default %(default)s, about a minute; 0 turns it off)")
     ap.add_argument("--issue-credential", type=pathlib.Path,
                     help="issue an enrolment credential for this image, written here (0600)")
     ap.add_argument("--credential-lifetime", default="30d",
@@ -481,7 +526,8 @@ def main() -> int:
         ap.error(str(e))
 
     secret = first_line(a.client_secret_file, "--client-secret-file") if a.client_secret_file else None
-    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure)
+    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure,
+                         retries=a.retries)
     if a.firmware is not None:
         # The bytes /compute measures, from the control plane's public
         # listing, refused unless they hash to the address they were asked by.
@@ -497,6 +543,8 @@ def main() -> int:
     key = load_or_create_key(a.key, a.create_key, password)
     me = ts.signer_thumbprint(key)
     t = a.tenant_id
+    # What this run changed and has not signed yet, said if it stops.
+    unsigned: set[str] = set()
 
     try:
         # 1. measure - or, for TDX, register the TD measurement read from the TD
@@ -506,6 +554,7 @@ def main() -> int:
             if observed in held_now:
                 say(f"{kind} measurement {observed[:16]}… is already on the tenant's whitelist")
             else:
+                unsigned.add("the enrolment whitelist")
                 client.add_measurement(t, observed, source="observed")
                 say(f"{kind} measurement {observed[:16]}… added to the whitelist, source=observed")
             if kind == "TDX":
@@ -538,9 +587,18 @@ def main() -> int:
                 if not a.kernel:
                     say("WARNING: no --kernel - this is the firmware-only digest of a -bios boot, "
                         "which constrains no kernel, no initrd and no agent")
-                m = client.compute_measurement(a.ovmf, vcpus=a.vcpus, vcpu_type=a.vcpu_type, kernel=a.kernel,
-                                               initrd=a.initrd, cmdline=a.cmdline, tenant_id=t,
-                                               root_hash=a.root_hash)
+                if a.vmm == "cloud-hypervisor":
+                    say("Cloud Hypervisor launch: the firmware is the raw stage0 the IGVM file was built from; "
+                        "the IGVM's --cpucount must equal --vcpus (Cloud Hypervisor's --cpus boot=N)")
+                    m = client.compute_measurement(a.ovmf, vcpus=a.vcpus, kernel=a.kernel, initrd=a.initrd,
+                                                   cmdline=a.cmdline, tenant_id=t, root_hash=a.root_hash,
+                                                   vmm="cloud-hypervisor")
+                else:
+                    m = client.compute_measurement(a.ovmf, vcpus=a.vcpus, vcpu_type=a.vcpu_type, kernel=a.kernel,
+                                                   initrd=a.initrd, cmdline=a.cmdline, tenant_id=t,
+                                                   root_hash=a.root_hash)
+            if m.get("added", True):
+                unsigned.add("the enrolment whitelist")
             # The whole launch digest, 48 bytes: the service stores and
             # compares all of it, and `mrenclave` is the 96-hex value
             # (`digest_full` equals it). A 64-hex answer comes from an older
@@ -626,6 +684,7 @@ def main() -> int:
                 body = ts.create_policy_body(d, tenant_id=t)
                 # Signed right below: the service refuses an unsigned
                 # change otherwise (409).
+                unsigned.add("the policy set")
                 if d["name"] in ids:
                     client.update_policy(ids[d["name"]], body, acknowledge_unsigned=True)
                 else:
@@ -636,14 +695,19 @@ def main() -> int:
                 sys.exit(f"the service stores policies whose digests differ from yours: {stored}. "
                          "Not signing. Compare GET /policies/{id} with your file.")
             epoch = int(state["set_epoch"]) + 1
-            client.submit_policy_signature(epoch, ts.sign_policy_set(key, state["tenant_id"], epoch, defs), tenant_id=t)
+            client.submit_policy_signature_confirmed(
+                epoch, ts.sign_policy_set(key, state["tenant_id"], epoch, defs), tenant_id=t,
+                remedy=AGAIN, log=say)
+            unsigned.discard("the policy set")
             say(f"policy set re-signed at epoch {epoch}")
         tenant = client.get_policy_signature(t)["tenant_id"]
 
         # 4. whitelist signature (gate 2) - checked above, before anything was written
         wl = client.get_whitelist_signature(t)
         epoch = int(wl["set_epoch"]) + 1
-        r = client.submit_whitelist_signature(epoch, ts.sign_whitelist(key, tenant, epoch, sorted(held)), tenant_id=t)
+        r = client.submit_whitelist_signature_confirmed(
+            epoch, ts.sign_whitelist(key, tenant, epoch, sorted(held)), tenant_id=t, remedy=AGAIN, log=say)
+        unsigned.discard("the enrolment whitelist")
         say(f"whitelist signed at epoch {epoch}: {r.get('measurement_count')} measurement(s)")
 
         # 5. require it
@@ -656,6 +720,12 @@ def main() -> int:
             issue_credential(client, a, tenant, key, m["mrenclave"])
     except OccamError as e:
         print(f"[onboard] STOPPED: {e}", file=sys.stderr)
+        if unsigned and not isinstance(e, SignatureNotConfirmed):
+            # The SDK's own error says it already; any other failure between
+            # a write and its signature says it here.
+            print(f"[onboard] {' and '.join(sorted(unsigned))} of the tenant may be CHANGED AND NOT SIGNED: "
+                  f"attestations (the policy set) or enrolments (the whitelist) are refused until it is. "
+                  f"To finish: {AGAIN}", file=sys.stderr)
         return 1
 
     say(f"done. A Relying Party pins signer {me} and, for {a.policy!r}, "

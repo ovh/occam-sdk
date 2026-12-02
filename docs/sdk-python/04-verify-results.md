@@ -1,7 +1,7 @@
 ---
 title: "Verify results"
 excerpt: "Relying Party: verify an Attestation Result with public GETs only, pin the signed policy, look up revocation, and check the key that signed it"
-updated: 2026-11-16
+updated: 2026-11-30
 status: built
 ---
 
@@ -153,8 +153,11 @@ Each step, and why:
   (Intel's `status`, `tcb_date`, `advisory_ids`), the `tcb_info` document's
   dates, `tdx_module` and `qe_status`; refuse a listed advisory or a
   `tcb_date` older than you accept from it. On TDX, `tcb_status` is Intel's
-  verdict (`UpToDate` on a current platform), so `UpToDate` is the value to
-  require there. On SEV-SNP `result.intel_tcb` is `None`, which is an
+  verdict from its standard TCB information, so `UpToDate` is the value to
+  require there for `tcb_status`; it does not say the platform meets every
+  advisory Intel has published, since Intel publishes new levels first in
+  an early feed the standard one lags (the posture below is where that
+  shows). On SEV-SNP `result.intel_tcb` is `None`, which is an
   absence, not a pass.
 - **`measurement` on TDX** is the TD measurement, `SHA-384("occam/tdx-td/v1\0"
   ‖ MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2)`, and `result.tdx` the five registers
@@ -184,6 +187,48 @@ Each step, and why:
   so call it for your SEV-SNP results. A result of a service without
   `signing` is held at `committed` only:
   [Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md).
+- **Is the platform patched?** AMD publishes no TCB status for SEV-SNP;
+  its security bulletins say, per processor generation, the TCB level that
+  fixes them (AMD-SB-3059: `TCB[SNP] = 8` on Turin, with the firmware
+  package TurinPI_1.0.0.C). oCCAM keeps those values in a bulletin baseline,
+  which this SDK ships, and a result names the platform's posture against it,
+  `cpu_claims.tcb_posture`: `current`, `behind` or `unknown` (a generation a
+  bulletin gives no value for is never `current`), and per bulletin `met`,
+  `behind` with the components it misses, or `no_value`. On SEV-SNP the
+  level judged is the lowest of `committed`, `launch` and `signing`, so a
+  guest started before a firmware update stays `behind` until relaunched. On
+  TDX, a result of the service as deployed carries Intel's verdict and its
+  advisories (`level` `intel_tcb_level`); a newer service (written and tested,
+  not yet deployed) judges TDX exactly as SEV-SNP,
+  against the baseline's Intel entries (the level that fixes each `INTEL-SA`
+  advisory per platform family, FMSPC, read from Intel's early TCB
+  information): the level judged is the PCK certificate's SGX components and
+  PCESVN and the TD report's `TEE_TCB_SVN` (`level` `pck_and_tee_tcb_svn`),
+  `missing` names the TDX parts below (`sgx`, `pcesvn`, `tdx`,
+  `tdx_module`), and an FMSPC the baseline does not cover is `unknown`. The
+  SDK reads both forms, and its recomputation of a TDX result is the new
+  rule (unreleased).
+  `result.advisories()` lists what the result says;
+  `occam.tcb_posture.list_advisories(result)` recomputes it from the
+  result's own TCB levels against the baseline you hold and reports a claim
+  that disagrees; `require_tcb_posture(result, advisories=["AMD-SB-3059"])`
+  or `require_tcb_posture(result, current=True)` refuses a platform behind,
+  naming the components it misses and the firmware to install. The posture
+  states compliance with oCCAM's baseline, which a person keeps from the
+  vendors' bulletins: it is not a statement by AMD or Intel. The claim names
+  the processor generation (`Turin`, `Genoa`, `Milan`) the recomputation
+  uses; a result of a service that does not write the claim yet is
+  recomputed only when you pass it, `generation="Turin"`.
+
+  ```python
+  # the Relying Party
+  from occam.tcb_posture import list_advisories
+  from occam.verify import require_tcb_posture
+
+  for a in list_advisories(result):
+      print(a.id, a.status, a.missing, a.firmware, a.url)   # AMD-SB-3059 behind {'snp': 8} TurinPI_1.0.0.C ...
+  require_tcb_posture(result, advisories=["AMD-SB-3059"])  # VerificationError when behind
+  ```
 - **Revocation** is a public `GET`. `revocation_url` builds it and does not
   call it, so `verify` works offline; `check_revocation` is the
   call, and returns a `RevocationStatus`. `not_listed` means "this control
@@ -588,7 +633,10 @@ All messages, with their exact source: [Troubleshooting](07-troubleshooting.md#v
 
 - **An independent rebuild of the decision-plane image.** Nobody but the
   operator has rebuilt it, so its measurement is something the operator
-  publishes. Tracked in [Limits and guarantees](08-limits-and-guarantees.md).
+  publishes. Its three binaries can be rebuilt by anyone from the public
+  sources of each deployed version, `https://github.com/ovh/occam-transparency`
+  (tag `dp-` and the measurement's first 12 hex, its README the commands).
+  Tracked in [Limits and guarantees](08-limits-and-guarantees.md).
 - **`examples/relying_party_verify.py` and `examples/verify_decision_plane.py`
   run against the live service.** `relying_party_verify.py` is tested
   against a local issuer; `verify_decision_plane.py`

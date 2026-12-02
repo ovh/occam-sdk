@@ -1,7 +1,7 @@
 ---
 title: "Check and prepare a TEE server"
 excerpt: "occam-host: audit a server for AMD SEV-SNP or Intel TDX, and on request prepare its operating system"
-updated: 2026-11-27
+updated: 2026-11-30
 status: partial
 ---
 
@@ -67,8 +67,21 @@ directory, for reading them or copying them to the server.
    | `BIOS` | a firmware setting: only the BIOS setup changes it (below) |
    | `REFUSED` | to change by hand: the line says why `configure` will not |
 
+On AMD the audit also judges the server's own firmware against the
+security bulletins oCCAM tracks (section 4b): it reads the platform TCB with
+[snphost](https://github.com/virtee/snphost) when snphost is installed (it
+installs nothing), and prints one line per bulletin: `[PASS] ... met`,
+`[WARN] ... behind` naming the components missing, the firmware package
+(PI) and SEV firmware to install and the bulletin's page, `[INFO] ...
+no_value` when the bulletin gives no value for this processor generation.
+Without snphost it prints what the generation needs. A BIOS update stops
+every guest on the server at its reboot; relaunch them after it so that
+their launch level moves.
+
 `occam-host audit --json` prints the same as one JSON document: the
-verdict, the TEE type, the audit's counts, each item, and the full report.
+verdict, the TEE type, the audit's counts, each item, the firmware posture
+(`tcb_posture`: the platform TCB read, the verdict, each bulletin's
+status), and the full report.
 The exit status is the audit's: 0 when ready.
 
 The full report is also written under `/var/log/occam/`.
@@ -165,6 +178,14 @@ flavor, image properties) is printed, never run.
 
 Intel TDX on OpenStack Nova is not supported: `--openstack` on an Intel
 server is refused.
+
+![A confidential VM on OpenStack 2026.2 (Hibiscus) attested by oCCAM: what the controller, the Nova compute host and oCCAM each do, the two firmwares, the two kinds of cVM and the steps from the build to the running system](../../architecture/occam-openstack-cvm.png)
+
+*What makes an AMD SEV-SNP confidential VM work in OpenStack with oCCAM:
+the controller's images, flavor and Placement trait, what the compute host
+needs (what `configure --openstack` writes), the firmware oCCAM publishes,
+and the two kinds of cVM, an oCCAM image whose OS is measured and your own
+image with the agent installed.*
 
 ## What it never does
 

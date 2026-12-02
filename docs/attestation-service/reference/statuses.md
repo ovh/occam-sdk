@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - Statuses"
 excerpt: "Every status a caller can see, and what to do about it"
-updated: 2026-11-11
+updated: 2026-12-01
 status: built
 ---
 
@@ -161,7 +161,7 @@ this table is read from it.
 
 | Status | Meaning | Passes under |
 |---|---|---|
-| `UpToDate` | At the manufacturer's current TCB level | All policies |
+| `UpToDate` | At the manufacturer's current TCB level, as the TCB information the verifier reads states it (on Intel TDX, Intel's standard feed, which can lag published advisories: see the note below) | All policies |
 | `SwHardeningNeeded` | Current, but a known issue needs a software mitigation | `standard`, `permissive` |
 | `ConfigurationNeeded` | A platform configuration change is required | `permissive` only |
 | `ConfigurationAndSwHardeningNeeded` | Both of the above | `permissive` only |
@@ -222,7 +222,14 @@ something unobtainable and is told so by a refusal.
 >   and TDX module statuses taken. The TDX verifier admits only `UpToDate`
 >   and `SwHardeningNeeded`, with no operator floor over them. **On TDX this
 >   is measured**: a live TD attested `UpToDate` every minute, so `strict`
->   can pass a TDX attestation. Intel SGX is not supported.
+>   can pass a TDX attestation. Intel SGX is not supported. `UpToDate` is
+>   Intel's word from its standard TCB information, which lags the early
+>   one Intel publishes new levels in first: a platform it calls `UpToDate`
+>   can be below an advisory Intel has already published. The firmware
+>   posture (`cpu_claims.tcb_posture`) is where that shows: *written and
+>   tested, not yet deployed*, a TDX posture judged against the baseline's
+>   Intel entries, read from the early feed; until it is deployed, a TDX
+>   posture is Intel's verdict.
 > - **GPU-only types are refused.** verifier-svc refuses a GPU-only TEE
 >   type ("… alone is not attested: a GPU report binds no nonce of this
 >   service"), and the discovery document lists such types under
@@ -281,6 +288,7 @@ contract - never renamed, never reused. Treat a code this page does not list
 | `svn_below_minimum` | `ISV SVN below minimum required` | A rollback, or an older build | Deploy a current build. Do not lower the floor |
 | `policy_min_svn_invalid` | `Policy has a negative minimum ISV SVN` | The policy's stored minimum is one no valid policy can hold | Store a valid `min_isvsvn` |
 | `tcb_status_not_accepted` | `TCB status not acceptable per policy` | The TCB status is outside the policy's `tcb_policy` - on SEV-SNP, a `strict` policy meeting `NotPublished` | See [TCB status](#tcb-status) and [handling a TCB advisory](../how-to/define-an-attestation-policy.md#handling-a-tcb-advisory) |
+| `tcb_posture_behind` | `TCB posture requirement not met` | *Deployed, not yet observed refusing.* The policy's `tcb_posture_required` is `current` and the result's firmware posture is `behind`, `unknown` or absent, or it is `advisories` and a named bulletin is not listed `met` (on Intel TDX, as deployed, none ever is: the posture is Intel's verdict, each advisory `behind`; written and tested, not deployed: a TDX posture judged against the baseline's Intel entries, where a named Intel advisory is `met` once the platform reaches its fix); the rest of the sentence names the bulletin. A policy with `report` never gives this code: the same judgement is recorded on the attestation as `posture_compliance` and the attestation passes | Install the firmware the bulletin names, or review the requirement. See [Requiring the firmware posture](../how-to/define-an-attestation-policy.md#requiring-the-firmware-posture) |
 | `tee_type_not_allowed` | `TEE type not allowed by policy` | The evidence is from a TEE the policy does not list | Either the workload moved, or the policy is too narrow |
 | `tee_type_refused` | `AMD_MI300X is refused: this service has no verifier of its evidence`, or, on older records only, `a TEE type with an NVIDIA GPU is refused until this service verifies GPU evidence` | The enclave was enrolled as `AMD_MI300X`, which this service does not enrol or attest, whatever the policy says. The composite sentence is no longer written: the composite types are admitted with their GPUs verified | Enrol the VM again as `SEV_SNP`, which the sentence names |
 | `policy_identifies_nothing` | `policy identifies no permitted measurement or signer` | The policy lists no measurement and no signer, so it refuses everything | List a measurement in it |
@@ -347,7 +355,7 @@ appear under several statuses.
 
 | Code | Name | Meaning, and where it is really emitted |
 |---|---|---|
-| `OCCAM_ERR_001` | `MalformedQuote` | Evidence malformed or failed structural checks (`400` on enrolment: the report did not verify: bad chain or signature, binding mismatch, a report version outside 2 to 5, an `encryption_pubkey` that is empty or not a P-256 point; or the request names a refused TEE type (`AMD_MI300X`, `NVIDIA_B300_CC`), answered with a sentence that says so. A refusal of the platform's TCB is `OCCAM_ERR_008` and a verifier that cannot decide is `503`, not this code. A CSR that is not PKCS#10, or whose self-signature fails, is this code, with a message that starts `CSR refused:` and names the cause, answered before the enrolment nonce is spent, nothing audited and no node counted on the credential, at enrolment and renewal alike (the quote binds the CSR, so only a broken agent sends one)). Also a `value_b64` that is not base64url on `PUT /secrets/{name}`, and an export `format` other than `csv` or `json` on `POST /audit/export` |
+| `OCCAM_ERR_001` | `MalformedQuote` | Evidence malformed or failed structural checks (`400` on enrolment: since the cutover of 2026-12-01 most often an agent without an enrolment credential, whose enrolment falls on auto-provisioning, off, with the same message `Quote verification failed` and no audit entry; otherwise the report did not verify: bad chain or signature, binding mismatch, a report version outside 2 to 5, an `encryption_pubkey` that is empty or not a P-256 point; or the request names a refused TEE type (`AMD_MI300X`, `NVIDIA_B300_CC`), answered with a sentence that says so. A refusal of the platform's TCB is `OCCAM_ERR_008` and a verifier that cannot decide is `503`, not this code. A CSR that is not PKCS#10, or whose self-signature fails, is this code, with a message that starts `CSR refused:` and names the cause, answered before the enrolment nonce is spent, nothing audited and no node counted on the credential, at enrolment and renewal alike (the quote binds the CSR, so only a broken agent sends one)). Also a `value_b64` that is not base64url on `PUT /secrets/{name}`, and an export `format` other than `csv` or `json` on `POST /audit/export` |
 | `OCCAM_ERR_002` | `CertExpiredOrRevoked` | **Also every 401** - `unauthorized()` returns this code with the message `Authentication required`, so it does not mean what its name says. Also the `403` of `/v1/nonce` and `/v1/attest` for a non-agent identity, an enclave mismatch or an unusable nonce, and of every refused secret release; and the `403` of `/v1/enroll` for an enrolment nonce already spent ("Enrolment nonce already spent: ask POST /v1/enroll/nonce for a new one") - a replay, or the retry of an enrolment whose answer was lost |
 | `OCCAM_ERR_003` | `TenantMismatch` | The resource belongs to another tenant. **⚠** Also returned by several admin gates - `DELETE /kms/keys/{keyName}`, the purges - where `InsufficientRole` would be the right name |
 | `OCCAM_ERR_004` | `InsufficientRole` | Emitted by the admin gates on `POST /settings/air-gap/{enable,disable}`, the tenant routes, `POST /audit/verify`, `GET /tenants/{id}/hardening`, `POST /enclaves/{id}/reinstate` and `PUT /firmware/{sha256}` |

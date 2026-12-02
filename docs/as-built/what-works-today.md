@@ -1,7 +1,7 @@
 ---
 title: "As-built - what works today"
 excerpt: "The demonstrable subset, and what a demo must not be allowed to imply"
-updated: 2026-11-12
+updated: 2026-12-01
 status: built
 ---
 
@@ -200,6 +200,20 @@ is refused ("no policy applies to this enclave: attach one, or sign a policy
 set"). An
 attestation or a release naming an encryption key other than the enclave's
 registered one is refused (400, 403).
+
+**The firmware posture** (deployed; observed in the discovery
+document). Every result carries `cpu_claims.tcb_posture`, the platform's
+firmware judged against the security bulletins of the service's baseline
+(`current`, `behind` or `unknown`, and a status per bulletin); the region's
+`/transparency` page lists those bulletins and the firmware each processor
+generation must run. It is a warning by default: a signed policy refuses on it
+(`tcb_posture_required` `current` or `advisories`, refusal
+`tcb_posture_behind`, not yet observed refusing) or records it without
+refusing (`report`, not yet observed). Observed: the decision plane's own
+guests read `behind` on AMD-SB-3059. The operator's daily bulletin watch reports to the control plane
+(observed); its Vulnerabilities view, which lists per bulletin the enclaves it
+makes vulnerable and prepares the baseline's next revision, is deployed and
+not yet observed (**built**).
 
 ### Policy - measured, two ways
 
@@ -413,7 +427,7 @@ marked readable by the operator, the policy editor warns when a split secret
 is no longer required, and an image policy's declared key mode is shown
 (declared, not attested). The dashboard is in English by default, with a
 FR/EN switch kept in the browser; messages the service returns stay in
-English. Written and tested, not deployed: an enclave's page in sections
+English. Deployed: an enclave's page in sections
 (identity, platform and TCB, measurement and its whitelist row, the published
 firmware the measurement was computed with, keys and key mode, policy,
 attestations, certificates), Role and declared key mode filters on the
@@ -544,6 +558,15 @@ and `occam-image --firmware` fetched and verified both profiles' firmware
 from it (observed). Customer guide:
 [Build a cVM image](../attestation-service/how-to/build-a-confidential-vm-image.md).
 
+**Under Cloud Hypervisor** (SEV-SNP, deployed and observed,
+one image on one host): an image built under a QEMU profile was launched by
+Cloud Hypervisor v55.0 from Oak's stage0, its launch measurement computed by
+the service (`compute_measurement(vmm="cloud-hypervisor")`, `source =
+build`, with its root hash), the policy requiring the measured root; its root
+was verified, `/data` unlocked and the running system attested 12.9 s after
+launch. Not shown: a second image or host, the stage0 build reproduced
+elsewhere; a snapshot is refused by Cloud Hypervisor under SEV-SNP.
+
 ### Confidential Kubernetes (cK8S) - observed in part
 
 The node is the enclave: each Kubernetes node is an enrolled oCCAM cVM, a
@@ -608,10 +631,10 @@ platform:
 | GRUB (`/etc/default/grub`) | **Required:** `GRUB_CMDLINE_LINUX_DEFAULT="mem_encrypt=on kvm_amd.sev=1 kvm_amd.sev_es=1"`, no `iommu=pt` anywhere, then `update-grub` and a reboot. Check `cat /proc/cmdline`; `journalctl -k -b 0` must show `Memory Encryption Features active: AMD SME` (and `/proc/cpuinfo` the `sme` flag); `cat /sys/module/kvm_amd/parameters/sev_snp` must read `Y`. SME - the host's memory encrypted, not only the guests' - is required by design; the reference platform shows the `AMD SME` line, the `sme` flag and an audit of 29 PASS, 0 FAIL, `oCCAM READY` (measured). Its `GRUB_CMDLINE_LINUX="nomodeset console=tty0 console=ttyS0,115200n8"` is the host's serial console, not a requirement |
 | If SEV-SNP does not come up | `kvm_amd: SEV-ES disabled (ASIDs 0 - 0)`: the ASID Space Limit is 1; `AMD-Vi: SNP: IOMMU disabled or configured in passthrough mode`: remove `iommu=pt`, enable the IOMMU; no `SEV-SNP: RMP table physical range` line: RMP coverage left on Auto; `vm-type SEV-SNP not supported by KVM`: one of these, or a kernel below 6.11 |
 | SEV firmware | API 1.58 build 6 (SEV and SEV-SNP) |
-| SNP guests | 1006 SEV-SNP ASIDs; the deployment runs 4 concurrent guests: an agent test guest, 2 decision-plane guests, disk-bound node |
-| Guest stack | QEMU 10.0.0; OVMF AmdSev **RELEASE**, edk2 `6abc1c0658` |
-| Control plane | K3s v1.36.4 (a fresh install pins v1.37.2, never run), Helm 3.22 (a fresh install pins 4.3.2, never run), CloudNativePG 1.30 / PostgreSQL 16.15 (16.16 on Debian trixie pinned, not deployed), Traefik ingress |
-| Toolchain | Rust 1.100.0 (pinned, built and tested in WSL, not yet installed on the server, which runs 1.98.1) |
+| SNP guests | 1006 SEV-SNP ASIDs; the deployment runs its 2 decision-plane guests beside an agent test guest, the disk-bound node, the public demo's VM and its confidential Kubernetes pool |
+| Guest stack | QEMU 10.0.0; OVMF AmdSev **RELEASE**, edk2 `edk2-stable202611` (`556dcfb466`), SHA-256 `9bc9ce1f…28e6`; Cloud Hypervisor v55.0 with Oak's stage0, observed for one image |
+| Control plane | K3s v1.37.2, Helm 4.3.2, CloudNativePG, PostgreSQL 16.16 on Debian trixie, Traefik 3.8.0 ingress |
+| Toolchain | Rust 1.100.0, Go 1.27.4 |
 
 Other hardware may work; none has been tried.
 

@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - Attestation result claims"
 excerpt: "The result token, field by field, and where it must go to be interoperable"
-updated: 2026-11-11
+updated: 2026-12-01
 status: built
 ---
 
@@ -165,6 +165,7 @@ flat shape reads nothing and, if careless, fails open.
 | `cpu_claims.tcb_status` | string | always | `UpToDate`, `SwHardeningNeeded`, `ConfigurationNeeded`, `ConfigurationAndSwHardeningNeeded`, `OutOfDate`, `Revoked`, `Unknown`, `NotPublished`. **PascalCase, and `Sw` not `SW`** - `TcbStatus` carries no serde rename. See [Statuses](statuses.md#tcb-status) |
 | `cpu_claims.snp_tcb` | object | SEV-SNP | The report's four TCB levels - `reported`, `current`, `committed`, `launch` - each `{bl, tee, snp, ucode}`, plus `fmc` on Turin (EPYC 9005) only - the FMC SPL, absent (never `null` or `0`) on Milan and Genoa, so their results keep four fields; and `signing`, the level of the VCEK that verified the report's signature (observed on a real SEV-SNP result), absent (never `null`) from a result of a service that predates it |
 | `cpu_claims.intel_tcb` | object | TDX | What Intel's verdict rests on - see below |
+| `cpu_claims.tcb_posture` | object | when the service computed one | The platform's firmware against oCCAM's curated bulletin baseline: `{baseline: {revision, digest} or null, generation (SEV-SNP: Milan, Genoa, Turin), level, verdict, advisories}`. `verdict` `current` (every bulletin gives a value for this generation and each is met), `behind` (one is not), `unknown` (no bulletin, one without a value for this generation, or no baseline: never `current` for lack of data). SEV-SNP judges the lowest of `snp_tcb.committed`, `launch` and `signing` (`level` `lowest_of_committed_launch_signing`), one advisory per bulletin `{id, status met, behind or no_value, missing}`; TDX, as deployed, takes Intel's `status` (`level` `intel_tcb_level`, `UpToDate` is `current`) and names the matched level's `advisoryIDs`, each `behind`, `of_interest` when the baseline names it. *Written and tested, not yet deployed:* TDX judged exactly as SEV-SNP against the baseline's Intel entries (`level` `pck_and_tee_tcb_svn`: the PCK certificate's sixteen SGX components and PCESVN and the TD report's `TEE_TCB_SVN`, as `intel_tcb` carries them), one advisory per Intel entry `{id, status met, behind or no_value, missing}`, `missing` naming the TDX parts below (`sgx`, `pcesvn`, `tdx`, `tdx_module`) with the value required, an FMSPC the baseline does not cover `unknown`, `of_interest` never written; Intel's `tcb_status` is then not the posture's input. A claim with `level` `intel_tcb_level` stays readable in stored records. **A warning by itself**: no result is refused for it unless the deciding policy sets `tcb_posture_required` ([Requiring the firmware posture](../how-to/define-an-attestation-policy.md#requiring-the-firmware-posture), refusal code `tcb_posture_behind`); it states compliance with oCCAM's baseline, not AMD's or Intel's word. The baseline in service is the discovery document's `tcb_baseline`. Absent (never `null`) from a result of a service that predates it |
 | `cpu_claims.tdx` | object | TDX | The registers `measurement` is the digest of - see below |
 | `gpu_claims` | `null` or array | always | `null` on every CPU result and on a CPU-only composite result (profile v2); an array on a composite result under EAT profile v3: see [GPU claims](#gpu-claims) |
 | `policy_result` | string | always | `pass`. **A result is issued only when the attestation passed**, so `fail` never reaches a token - the reason lives on the attestation record's `fail_reason`. An enclave no policy decides is refused; an older version of the service passed it as `no-policy`, with the nil UUID in `policy_id` |
@@ -184,7 +185,10 @@ flat shape reads nothing and, if careless, fails open.
 > emitter, and a Relying Party must handle every value and decide for
 > itself. On Intel the value is Intel's own verdict, from its signed
 > `tcbInfo` and QE identity (no subscription key is needed) -
-> `UpToDate` observed on live TDX attestations. On SEV-SNP the
+> `UpToDate` observed on live TDX attestations. That verdict is read from
+> Intel's standard TCB information, which lags the early one Intel
+> publishes new levels in first: `UpToDate` does not say the platform meets
+> every advisory Intel has published (see `tcb_posture`). On SEV-SNP the
 > real control is `OCCAM_SNP_MIN_TCB`; see
 > [the TCB lock](tee-support-matrix.md#the-tcb-lock).
 >

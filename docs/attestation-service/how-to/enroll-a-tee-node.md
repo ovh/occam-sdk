@@ -1,7 +1,7 @@
 ---
 title: "Enroll a TEE node"
 excerpt: "Getting a confidential workload known to the service, without ever trusting what it says about itself"
-updated: 2026-11-11
+updated: 2026-12-01
 status: built
 ---
 
@@ -123,7 +123,7 @@ checkout of the repository or the SDK's sdist; the wheel does not carry them.
 ```bash
 # SNP host, as root, with the SDK installed there
 sudo occam-host audit
-# or, from a checkout of the repository
+# or the script alone, which `occam-host scripts --out DIR` writes into DIR
 sudo ./host-audit.sh
 ```
 
@@ -163,9 +163,9 @@ is not, and produces evidence that proves nothing.
 | If SEV-SNP does not come up | `kvm_amd: SEV-ES disabled (ASIDs 0 - 0)`: the ASID Space Limit is 1; `AMD-Vi: SNP: IOMMU disabled or configured in passthrough mode`: remove `iommu=pt`, enable the IOMMU; no `SEV-SNP: RMP table physical range` line: RMP coverage left on Auto; `vm-type SEV-SNP not supported by KVM`: one of these, or a kernel below 6.11 |
 | SEV firmware | API 1.58 build 6 (SEV and SEV-SNP) |
 | SNP guests | 1006 SEV-SNP ASIDs (the BIOS limit above) |
-| Guest stack | QEMU 10.0.0; OVMF AmdSev **RELEASE**, edk2 `6abc1c0658` |
-| Control plane | K3s v1.36.4 (a fresh install pins v1.37.2), Helm 3.22 (a fresh install pins 4.3.2), CloudNativePG 1.30 / PostgreSQL 16.15 (16.16 pinned, not deployed) |
-| Toolchain | Rust 1.98.1 (1.100.0 pinned, not yet deployed) |
+| Guest stack | QEMU 10.0.0; OVMF AmdSev **RELEASE**, edk2 `edk2-stable202611` (`556dcfb466`), SHA-256 `9bc9ce1f…28e6` |
+| Control plane | K3s v1.37.2, Helm 4.3.2, CloudNativePG, PostgreSQL 16.16 |
+| Toolchain | Rust 1.100.0 |
 
 Other hardware may work; none has been tried.
 
@@ -181,7 +181,7 @@ From the machine that holds the artefacts and your tenant key, the customer
 path measures, records, adds the value to a policy of your file and re-signs:
 
 ```bash
-# your machine, from a checkout of the repository
+# your machine, from a checkout of the public SDK repository, https://github.com/ovh/occam-sdk
 python examples/onboard_tenant.py \
     --cp "$OCCAM" --client-secret-file client_secret --client-id "$CLIENT_ID" \
     --key tenant.pem --key-password-file tenant.pass \
@@ -279,9 +279,10 @@ default and the right choice on SEV-SNP, whose TCB status is `NotPublished`;
 
 ## 3b. Issue the node's enrolment credential
 
-> A tenant that does not require a credential still admits on the
-> measurement and the tenant the agent names, until the cutover of
-> 2026-12-01 - see
+> Until 2026-12-01 a tenant that did not require a credential admitted on
+> the measurement and the tenant the agent named. Since the cutover,
+> **2026-12-01T00:00Z**, every tenant requires one and the tenant an agent
+> names is no longer read - see
 > [limitations](../reference/limitations.md).
 
 The measurement says **what** runs; it does not say **for whom**: anyone who
@@ -388,7 +389,7 @@ service refuses - absent where the tenant requires one, unknown, revoked,
 expired, outside its measurements, exhausted - is answered 403
 `OCCAM_ERR_018`, one message whatever the cause; the agent exits **79** and
 its unit does not restart it. Put a valid credential in place, then
-`systemctl restart occam-agent`. To know the cause, read the cause in your tenant's own audit: `client.list_audit(action="enrollment.rejected")` (or `GET /api/v1/audit?action=enrollment.rejected`); each entry's `details` is base64url text without padding, which decodes to `enrolment_credential: <cause> credential=<id>`, the cause one of `credential_required`, `credential_unknown`, `revoked`, `expired`, `signature`, `possession`, `scope`, `max_nodes`, `tenant_mismatch`. `occam-credential list` gives each credential's `status` (`active`, `exhausted`, `expired`, `revoked`) and `nodes_admitted`. A credential id the service does not know is filed under the system tenant, so you see no entry for it: ask the operator.
+`systemctl restart occam-agent`. Since 2026-12-01T00:00Z an agent that enrols **without any credential** is not answered `403 OCCAM_ERR_018`: the tenant it names is no longer read, so its enrolment falls on auto-provisioning, which is off, and is refused `400 OCCAM_ERR_001` with the misleading message `Quote verification failed`, before its quote is verified and without an audit entry. The agent exits 1: as a daemon systemd restarts it every 5 s, each attempt refused the same way; under `--claim-once` (an image's initramfs) the refusal is final and the disks stay locked. An agent already enrolled keeps renewing over mTLS (a renewal needs no credential) until it restarts and has to enrol again. To know the cause, read the cause in your tenant's own audit: `client.list_audit(action="enrollment.rejected")` (or `GET /api/v1/audit?action=enrollment.rejected`); each entry's `details` is base64url text without padding, which decodes to `enrolment_credential: <cause> credential=<id>`, the cause one of `credential_required`, `credential_unknown`, `revoked`, `expired`, `signature`, `possession`, `scope`, `max_nodes`, `tenant_mismatch`. `occam-credential list` gives each credential's `status` (`active`, `exhausted`, `expired`, `revoked`) and `nodes_admitted`. A credential id the service does not know is filed under the system tenant, so you see no entry for it: ask the operator.
 
 `/agent/install.sh` serves `install.sh`. The installer
 detects the TEE (`/dev/tdx_guest` or `/dev/tdx-guest`, then `/dev/sev-guest`;
@@ -482,16 +483,28 @@ mode could only fail.
 serves beside it (`/agent/<version>/occam-agent_<version>_<arch>.buildinfo`, on a recent
 control plane; any other name of that directory answers `403`), rebuilds
 the package from the commit the `.buildinfo` names and compares byte for
-byte. It needs a clone of the repository (`OCCAM_SOURCE_DIR`), git, cargo
-and the matching rustc, and takes minutes - it is how you audit a release,
-not how you install a hundred nodes. The same check by hand:
+byte. The sources are in the public `occam-transparency` repository
+(`https://github.com/ovh/occam-transparency`), one commit per deployed
+version: `OCCAM_SOURCE_DIR` is a clone of it checked out at the commit whose
+`MANIFEST.json` names the `.buildinfo`'s `source-commit`. It needs git,
+cargo, `dpkg-deb` and the matching rustc, and takes minutes - it is how you
+audit a release, not how you install a hundred nodes. The same check by hand:
 
 ```bash
 # one Linux machine, once, to check a release
 curl -fsSLO "$OCCAM/agent/1.0.0/occam-agent_1.0.0_amd64.deb"
 curl -fsSLO "$OCCAM/agent/1.0.0/occam-agent_1.0.0_amd64.buildinfo"
-./verify-deb-reproducible.sh occam-agent_1.0.0_amd64.deb occam-agent_1.0.0_amd64.buildinfo
+git clone https://github.com/ovh/occam-transparency
+commit=$(sed -n 's/^source-commit: //p' occam-agent_1.0.0_amd64.buildinfo)
+git -C occam-transparency checkout "$(git -C occam-transparency log --all --format=%H --grep "$commit" | head -1)"
+occam-transparency/tools/verify-deb-reproducible.sh occam-agent_1.0.0_amd64.deb occam-agent_1.0.0_amd64.buildinfo
 ```
+
+A deployment whose commit changed no source of the binaries still gets a
+commit of its own there, naming its oCCAM commit, while the tag of that
+measurement stays on the first commit that published it. A `.buildinfo`
+whose commit no `MANIFEST.json` names was not published there, and the
+script says so.
 
 The `.buildinfo` is not covered by the signed `CHECKSUMS.txt`; it needs no
 signature, since the rebuild either produces the served bytes from the
@@ -563,10 +576,10 @@ journalctl -u occam-agent -n 50 --no-pager
 5. Signs that same binding with its **enrolment credential**, when it was
    given one, and sends everything to
    `POST /v1/enroll`. The tenant is the credential's; the tenant it was
-   installed for (`x-tenant-id`) is only checked against it. Without a
-   credential the header still names the tenant, of a tenant that does not
-   require one, until the cutover of 2026-12-01
-   ([limitations](../reference/limitations.md)).
+   installed for (`x-tenant-id`) is only checked against it. Until the
+   cutover of 2026-12-01 the header named the tenant of an agent without a
+   credential, for a tenant that did not require one; since then it is
+   neither relayed nor read ([limitations](../reference/limitations.md)).
 
 oCCAM then, **in this order**:
 
@@ -752,14 +765,14 @@ with `occam-image` is described in
 | Symptom | Cause | Fix |
 |---|---|---|
 | `403`, `OCCAM_ERR_007`, `Enclave measurement not approved` | The measurement is not on the tenant's enrolment whitelist, the image is not the one you registered - or, under gate 2, the whitelist no longer matches your signature. The `enrollment-svc` log says which: `MRENCLAVE not in tenant whitelist`, or `gate 2 refused this enrolment` | Check the encoding first: the whole 96 hex of the SHA-384 - a 64-hex SEV-SNP row registered by an older deployment matches nothing and must be registered again. Then check the guest is launched with exactly the vCPU count, type and command line you registered: each changes the digest. Under gate 2, read `signature_matches_current_set` and re-sign with `sign-whitelist.py sign-set`; if you did not change the set, someone else did |
-| `400`, `OCCAM_ERR_001`, `Quote verification failed`, on auto-provisioning (no credential and no tenant named) | `OCCAM_ALLOW_AUTO_PROVISION` is not set, or the bootstrap token is invalid, expired, lacks `exp` or `jti`, or was already spent | Give the node its enrolment credential, which names the tenant (`--enrolment-credential-file`), or name the tenant with `--tenant-id`. A bootstrap token is `<payload_b64url>.<HMAC-SHA256 hex>` under `OCCAM_BOOTSTRAP_HMAC_KEY`, over the payload `{"exp":<unix>,"jti":"<unique>"}`; `exp` is enforced and each `jti` opens **one** enrolment, so a token without both claims is refused - mint a new one. The token is not bound to a `node_id` |
+| `400`, `OCCAM_ERR_001`, `Quote verification failed`, from an agent without an enrolment credential | **Since the cutover of 2026-12-01 the most likely cause**: every tenant requires a credential and the tenant the agent names (`--tenant-id`, `X-Tenant-Id`) is no longer read, so an enrolment without a credential falls on auto-provisioning, which is off (`OCCAM_ALLOW_AUTO_PROVISION` not set), and is refused before the quote is verified, not audited; the message does not say so. With auto-provisioning on: the bootstrap token is invalid, expired, lacks `exp` or `jti`, or was already spent. The agent exits 1: restarted every 5 s as a daemon, final under `--claim-once`, whose disks stay locked | Give the node its enrolment credential, which names the tenant (`--enrolment-credential-file`, or the image's `--enrolment-credential`); naming the tenant no longer admits anything. A bootstrap token is `<payload_b64url>.<HMAC-SHA256 hex>` under `OCCAM_BOOTSTRAP_HMAC_KEY`, over the payload `{"exp":<unix>,"jti":"<unique>"}`; `exp` is enforced and each `jti` opens **one** enrolment, so a token without both claims is refused - mint a new one. The token is not bound to a `node_id` |
 | `403`, `OCCAM_ERR_017` at enrolment, renewal or attestation (the agent exits 77; at an attestation the record reads `policy_retired`; an older agent fails one attestation per interval until its renewal is refused) | The policy that governs this enclave is retired: the one attached to it, or every policy that lists the measurement of a new node. A retirement is one-way, so the agent is not restarted (`RestartPreventExitStatus=77`), and a disk-bound node powers off | Attach a policy in force to the enclave (`PUT /api/v1/enclaves/{id}/policy`), or list the measurement in a policy in force (and re-sign the set, for a signing tenant); then `systemctl restart occam-agent`, or boot the disk-bound node again |
 | `OCCAM_ERR_010` at enrolment | The node id (TEE type, measurement, signer and the node name the agent sends) belongs to a revoked enclave: revocation is sticky to the node. The agent exits `79` on it and its unit does not restart it (an older agent exited 1 and was restarted about every 5 s, each attempt refused); its last line carries `refusal=enclave_revoked` | An administrator reinstates it with `POST /api/v1/enclaves/{id}/reinstate` (audited), then `systemctl restart occam-agent` - [Revoke an enclave](revoke-an-enclave.md#a-revoked-node-stays-refused); or enrol the machine as a new node, under another node id, with a valid enrolment credential |
 | `400`, `OCCAM_ERR_014`, "enrolment needs a server nonce (POST /v1/enroll/nonce): this agent predates it" | The agent predates the enrolment nonce and sends none | Upgrade the agent: install the current `.deb`, or rebuild the measured image - which moves its measurement, so register the new one. There is no transition period |
 | `400`, `OCCAM_ERR_014`, "the enrolment nonce has expired" (or "was not issued by this service", "is dated in the future", "is not 32 bytes") | More than 300 s between `POST /v1/enroll/nonce` and `POST /v1/enroll`, a clock more than 30 s apart, or a nonce from another deployment | The agent asks a new one on its next attempt; check the guest's clock if it recurs |
 | `403`, `OCCAM_ERR_002`, "Enrolment nonce already spent: ask POST /v1/enroll/nonce for a new one" | The enrolment nonce was already spent: a replayed enrolment, or the retry of one whose answer was lost | A genuine agent asks a new nonce on its next attempt. Repeated from one source, treat it as a replay attempt |
 | `503`, `OCCAM_ERR_016` | audit-svc could not store the enrolment's audit entry, so nothing was enrolled | Retry once audit-svc is back; while it is down no enrolment happens |
-| `400`, `OCCAM_ERR_001`, `Quote verification failed`, with a credential or a tenant named | the report did not verify: bad chain or signature, binding mismatch, a report version outside 2 to 5, an `encryption_pubkey` that is empty or not a P-256 point; or the request names a refused TEE type (`AMD_MI300X`, `NVIDIA_B300_CC`), answered with a sentence that says so. A refusal of the platform's TCB is `OCCAM_ERR_008` and a verifier that cannot decide is `503`, not this code. A CSR that is not PKCS#10, or whose self-signature fails, is this code, with a message that starts `CSR refused:` and names the cause, answered before the enrolment nonce is spent, nothing audited and no node counted on the credential, at enrolment and renewal alike; an older service answers it `503 OCCAM_ERR_012` after the nonce is spent (the quote binds the CSR, so only a broken agent sends one) | Give the operator the time and the `request_id`; enrollment-svc's log line `Enrollment request failed` carries verifier-svc's answer |
+| `400`, `OCCAM_ERR_001`, `Quote verification failed`, with a credential | the report did not verify: bad chain or signature, binding mismatch, a report version outside 2 to 5, an `encryption_pubkey` that is empty or not a P-256 point; or the request names a refused TEE type (`AMD_MI300X`, `NVIDIA_B300_CC`), answered with a sentence that says so. A refusal of the platform's TCB is `OCCAM_ERR_008` and a verifier that cannot decide is `503`, not this code. A CSR that is not PKCS#10, or whose self-signature fails, is this code, with a message that starts `CSR refused:` and names the cause, answered before the enrolment nonce is spent, nothing audited and no node counted on the credential, at enrolment and renewal alike; an older service answers it `503 OCCAM_ERR_012` after the nonce is spent (the quote binds the CSR, so only a broken agent sends one) | Give the operator the time and the `request_id`; enrollment-svc's log line `Enrollment request failed` carries verifier-svc's answer |
 | `400`, `OCCAM_ERR_008`, "The platform's TCB was refused: on Intel TDX, Intel's TCB status for this platform or its TDX module is neither UpToDate nor SwHardeningNeeded, or none could be obtained; on AMD SEV-SNP, the platform's TCB is below the operator's floor (OCCAM_SNP_MIN_TCB), or AMD revoked its VCEK. Update the platform's firmware, or ask the operator" | The platform's TCB, not its quote (an older service answered `OCCAM_ERR_001`) | Update the platform's firmware (BIOS, microcode, TDX module), or ask the operator; the unit restarts the agent every 5 s and each attempt is refused the same way until the firmware changes; under `--claim-once` it exits 1 and the measured boot stops |
 | `503`, `OCCAM_ERR_012` at enrolment | verifier-svc could not decide: unreachable, collateral or a cache unreadable, an internal fault (an older service answered `400 OCCAM_ERR_001`) | Nothing in the guest: the agent retries (systemd restarts it; `--claim-once` exits 75) |
 | `403`, `OCCAM_ERR_003`, "Tenant authorization failed" | The `--tenant-id` names no tenant (the same answer is given to a renewal whose quote derives another enclave than its certificate's) | Create the tenant first (administrator, or `provision-tenant.sh`), or correct `--tenant-id` |

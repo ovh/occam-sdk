@@ -1,7 +1,7 @@
 ---
 title: "Architecture - how oCCAM works end to end"
 excerpt: "The reference for a customer architect and an auditor: every component, every workflow, every key, and what is measured, built, written or absent"
-updated: 2026-11-11
+updated: 2026-12-01
 status: built
 ---
 
@@ -125,7 +125,7 @@ hardware, right now?*
 | (4) | api-gw to verifier-svc, policy-engine, audit-svc, enrollment-svc | one-way TLS with a CA that Helm mints (`internal-tls.yaml`), plus the calling service's own bearer `OCCAM_INTERNAL_TOKEN`, each callee accepting the SHA-256 of its callers' bearers alone. **Not mTLS**. Inside a decision-plane guest, verifier-svc and policy-engine are on loopback | verification requests, evaluations, audit entries |
 | (5) | the control-plane services and the guests to OKMS | **OKMS mTLS** with one OKMS client certificate (Secret `occam-okms-mtls`) | sign, encrypt, decrypt, create key; never the key material |
 | (6) | verifier-svc to AMD KDS and Intel PCS | HTTPS, no credential. Everything served is signed by the manufacturer | VCEK, ASK/ARK, CRL; Intel collateral |
-| (7) | every service and guest to PostgreSQL | password, over TLS with `sslmode` from `DATABASE_URL` (fallback `prefer`); a later build verifies the server (`verify-full` against the database's CA), built and tested, not yet deployed | all state |
+| (7) | every service and guest to PostgreSQL | password, over TLS, the server verified (`sslmode=verify-full` against the database's CA, whatever `DATABASE_URL` says; a session without TLS refused, observed) | all state |
 | (8) | api-gw to Keycloak | HTTPS | the realm JWKS |
 | (9) | agent to the customer's share releaser (`occam-share-releaser`, `occam-image releaser`) | the URL in `OCCAM_SHARE_RELEASER_URL`. When the releaser runs on the SNP host itself, this is plain HTTP on the host's bridge (`http://192.168.100.1:8099`) | `GET /nonce`, then `POST /share` with the attestation JWT and `recipient_pubkey_b64`. The answer is `{wrapped}`, ECIES to the result's `enclave_encryption_key`; the releaser has no other mode, and the agent refuses a share in the clear |
 

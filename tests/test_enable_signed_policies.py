@@ -64,6 +64,9 @@ class Plane:
         self.calls: list[tuple[str, str]] = []
         self.tamper = None  # applied to a row at the moment it is stored
         self.refuse_signature = False
+        # [method, path, "before" or "after", remaining]: a 503 before the
+        # route acts, or after it acted.
+        self.faults: list[list] = []
 
     def digests(self):
         return [{"name": n, "digest": ts.policy_digest(_stored_to_signable(r))} for n, r in sorted(self.policies.items())]
@@ -81,6 +84,17 @@ class Plane:
         }
 
     def handle(self, method, path, body):
+        fault = next((f for f in self.faults if f[:2] == [method, path] and f[3] > 0), None)
+        if fault is not None:
+            fault[3] -= 1
+            if fault[2] == "before":
+                self.calls.append((method, path))
+            else:
+                self.route(method, path, body)
+            return 503, {"error_code": "OCCAM_ERR_012", "message": "the service is unavailable"}
+        return self.route(method, path, body)
+
+    def route(self, method, path, body):
         self.calls.append((method, path))
         if (method, path) == ("GET", "/api/v1/policies/signature"):
             return self.state()
@@ -91,9 +105,10 @@ class Plane:
             self.policies[row["name"]] = row
             return 201, {"id": "p-" + row["name"]}
         if (method, path) == ("GET", "/api/v1/whitelist/signature"):
-            return 200, {"tenant_id": TENANT, "key_epoch": self.key_epoch}
+            return 200, {"tenant_id": TENANT, "key_epoch": self.key_epoch, "public_key": self.key}
         if (method, path) == ("PUT", "/api/v1/whitelist/key"):
-            assert body["key_epoch"] > self.key_epoch
+            if body["key_epoch"] <= self.key_epoch:
+                return 400, {"message": "key_epoch must exceed the stored epoch"}
             self.key, self.key_epoch = body["public_key"], body["key_epoch"]
             return 200, {"tenant_id": TENANT, "key_epoch": self.key_epoch, "first_registration": True}
         if (method, path) == ("POST", "/api/v1/policies/signature"):
@@ -196,3 +211,39 @@ def test_a_signature_refused_after_the_key_says_so(plane):
     with pytest.raises(EnableRefused, match="AFTER the key was registered"):
         enable_signed_policies(plane.client, ts.generate_key(), [definition()], tenant_id=TENANT)
     assert plane.key is not None  # which is exactly what the message says
+
+
+# ── a transient failure around the key or the signature ──────────────────────
+
+
+def _retrying(plane, monkeypatch):
+    import occam.client as client_mod
+
+    monkeypatch.setattr(client_mod, "_wait", lambda _s: None)
+    plane.client = OccamClient(plane.client.endpoint, client_id="occam-test", client_secret="s",
+                               retries=client_mod.SIGNATURE_RETRIES)
+
+
+@pytest.mark.parametrize("kind, posts", [("before", 2), ("after", 1)])
+def test_a_503_on_the_signature_is_read_back_and_signed_once(plane, monkeypatch, kind, posts):
+    _retrying(plane, monkeypatch)
+    plane.faults.append(["POST", "/api/v1/policies/signature", kind, 1])
+    out = enable_signed_policies(plane.client, ts.generate_key(), [definition()], tenant_id=TENANT)
+    assert out.set_epoch == 1 and plane.matches()
+    assert plane.calls.count(("POST", "/api/v1/policies/signature")) == posts
+
+
+def test_a_key_registration_that_landed_behind_a_503_goes_on(plane, monkeypatch):
+    _retrying(plane, monkeypatch)
+    plane.faults.append(["PUT", "/api/v1/whitelist/key", "after", 1])
+    out = enable_signed_policies(plane.client, ts.generate_key(), [definition()], tenant_id=TENANT)
+    assert out.set_epoch == 1 and plane.matches() and plane.key_epoch == 1
+    assert plane.calls.count(("PUT", "/api/v1/whitelist/key")) == 2
+
+
+def test_a_signature_that_cannot_be_confirmed_says_how_to_finish(plane, monkeypatch):
+    _retrying(plane, monkeypatch)
+    plane.faults.append(["POST", "/api/v1/policies/signature", "before", 99])
+    with pytest.raises(EnableRefused, match="AFTER the key was registered") as e:
+        enable_signed_policies(plane.client, ts.generate_key(), [definition()], tenant_id=TENANT)
+    assert "CHANGED AND NOT SIGNED" in str(e.value) and "resign_policies.py" in str(e.value)

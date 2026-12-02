@@ -1,7 +1,7 @@
 ---
 title: "Release secrets"
 excerpt: "Store a secret under a policy so that only your attested enclave obtains it, wrapped to its own key, and split it so that oCCAM holds only half"
-updated: 2026-11-16
+updated: 2026-11-30
 status: built
 ---
 
@@ -285,6 +285,9 @@ occam-share-releaser \
 | `--customer-keys` | no | 1.1.0: the files are the whole keys of a `customer` image, of which oCCAM holds nothing; requires `--tenant`, `--measurement` and `--policy-signer`, this releaser being the only gate ([Build a cVM image](10-build-a-confidential-vm-image.md)) |
 | `--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]` | recommended | 1.1.0: hold the decision plane's own SEV-SNP evidence, every measurement pinned or named by a statement, to your floor: its committed and launch levels and the level of the VCEK that signed (`occam.signer_evidence.snp_tcb_problem`, the rule of `require_snp_tcb`); refused at start when malformed; without it the releaser warns at start. The certificates' validity windows are checked in every case |
 | `--release-log-min-index N`, `--max-statement-age DAYS` | no | 1.1.0, with `--release-log`: accept no log entry below index N (needs `--release-log-state`, which keeps it so that it only moves forward), none whose first head is older than DAYS (1 to 3650). A statement the operator signs with `retires` withdraws a decision plane for good, in the log and in `--release-statements` alike; an SDK before 1.1.0 refuses a log holding one |
+| `--refuse-advisory ID` | no | answer the share only on a result whose platform meets this security bulletin, `AMD-SB-3059` for instance (repeatable): the posture the result names, recomputed against the bulletin baseline your SDK ships (`occam.verify.require_tcb_posture`); a claim that disagrees with the recomputation under the same baseline is refused; checked before the nonce is spent ([Verify results](04-verify-results.md)) |
+| `--require-posture current` | no | answer the share only on a platform current on every bulletin of the baseline; `unknown` (a generation a bulletin gives no value for, or, on Intel TDX with a newer service, written and tested and not yet deployed, an FMSPC the baseline does not cover) is refused |
+| `--show-advisories` | no | print each verified result's advisories (`AMD-SB-3059 behind (snp>=8)`); refuses nothing |
 | `--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]` | no | answer the share only on a SEV-SNP result whose `cpu_claims.snp_tcb.committed`, and (1.1.0) `signing` when the result names it, meet your floor (check that your wheel carries `signing`: [Install](02-install-and-authenticate.md)), component by component, the FMC when both name one (`occam.verify.require_snp_tcb`); refused at start when malformed; a result without `snp_tcb` or of no type refused; a TDX result not held to it. Your floor for a split secret; a whole secret is held to the operator's floor only. Its limit: [Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md) |
 
 For an image built with `occam-image`, `occam-image releaser OUT

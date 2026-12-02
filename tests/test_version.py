@@ -19,6 +19,11 @@ sys.path.insert(0, str(SDK))
 import occam  # noqa: E402
 
 
+PUBLIC = "https://github.com/ovh/occam-sdk"
+#: The other public repository: the sources of each deployed decision plane.
+TRANSPARENCY = "https://github.com/ovh/occam-transparency"
+
+
 def _pyproject_version() -> str:
     text = (SDK / "pyproject.toml").read_text(encoding="utf-8")
     found = re.findall(r'^version = "([^"]+)"$', text, re.M)
@@ -68,3 +73,22 @@ def test_the_metadata_names_ovhcloud_and_the_public_repository() -> None:
     assert "@" not in pyproject, "no personal address in the package's metadata"
     assert 'Source = "https://github.com/ovh/occam-sdk"' in pyproject
     assert 'Issues = "https://github.com/ovh/occam-sdk/issues"' in pyproject
+    # Every project URL is the public repository's: the service's own
+    # repository is internal, a link to it answers nobody outside.
+    section = pyproject.split("[project.urls]", 1)[1].split("\n[", 1)[0]
+    urls = re.findall(r'^\w+ = "(https?://[^"]+)"', section, re.M)
+    assert len(urls) == 5, urls
+    assert all(u == PUBLIC or u.startswith(PUBLIC + "/") for u in urls), urls
+    assert 'Homepage = "https://github.com/ovh/occam-sdk"' in pyproject
+    assert 'Documentation = "https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/README.md"' in pyproject
+    assert 'Changelog = "https://github.com/ovh/occam-sdk/blob/main/CHANGELOG.md"' in pyproject
+
+
+def test_the_readme_links_only_the_public_repository() -> None:
+    page = SDK / "README.md"
+    if not page.is_file():
+        pytest.skip("no README.md beside the tests (not a checkout)")
+    links = re.findall(r"https?://github\.com/[\w.-]+/[\w.-]+", page.read_text(encoding="utf-8"))
+    assert links, "the README links the public repository"
+    assert all(u in (PUBLIC, TRANSPARENCY) for u in links), sorted(set(links))
+    assert PUBLIC in links, "the README links the public repository"

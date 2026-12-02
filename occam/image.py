@@ -86,6 +86,7 @@ from typing import Any
 
 from . import _cli, okms_release, secret_split
 from ._files import write_text_atomic
+from .client import VMM_CLOUD_HYPERVISOR, VMM_QEMU
 from .errors import ApiError, OccamError
 
 #: The tool's version: the builder container's tag, and ``manifest.tool``.
@@ -272,7 +273,21 @@ def validate_profile(p: Any) -> dict[str, Any]:
              f"profile vcpus {p.get('vcpus')!r}: a positive integer")
     _require(isinstance(p.get("memory"), str) and re.fullmatch(r"[1-9][0-9]*[MG]", p["memory"]) is not None,
              f"profile memory {p.get('memory')!r}: QEMU's -m with its unit, e.g. 2G")
-    if p["tee"] == "SEV_SNP":
+    if p["tee"] == "SEV_SNP" and isinstance(p.get("snp"), dict) and p["snp"].get("vmm") is not None:
+        # A Cloud Hypervisor launch of an IGVM stage0 (profile_vmm): no CPU
+        # model or signature (its save areas carry rdx 0, none enters the
+        # measurement), buildigvm's SEV features, no GPU.
+        snp = p["snp"]
+        _require(snp["vmm"] == VMM_CLOUD_HYPERVISOR,
+                 f"profile snp.vmm {snp['vmm']!r}: {VMM_CLOUD_HYPERVISOR}, or no vmm for QEMU")
+        _require(snp.get("vcpu_type") is None and snp.get("vcpu_sig") is None,
+                 "profile snp: a cloud-hypervisor profile names neither vcpu_type nor vcpu_sig (its save areas "
+                 "carry rdx 0: no CPU signature enters its measurement)")
+        _require(snp.get("sev_features") == 1 and not isinstance(snp.get("sev_features"), bool),
+                 "profile snp.sev_features: 1 for a cloud-hypervisor profile (buildigvm's value)")
+        _require(p.get("gpu") is None, "a cloud-hypervisor profile names no GPU")
+        _require(p.get("tdx") is None, "a SEV_SNP profile has tdx: null")
+    elif p["tee"] == "SEV_SNP":
         snp = p.get("snp")
         _require(isinstance(snp, dict), "a SEV_SNP profile needs snp {vcpu_type or vcpu_sig, sev_features}")
         # Exactly one of the two: a QEMU model name, or the CPU signature
@@ -1053,6 +1068,15 @@ def build(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.run, lo
     sources = None if pathlib.Path(a.profile).is_file() and not a.build_container else image_sources()
     ppath = profile_path(a.profile, sources)
     profile = read_profile(str(ppath))
+    if profile_vmm(profile) == VMM_CLOUD_HYPERVISOR:
+        # The builder computes the expected measurement with sev-snp-measure,
+        # which models QEMU: no image is built under this profile (yet). The
+        # service computes a Cloud Hypervisor launch, from an image built
+        # under a QEMU profile.
+        raise ImageError(f"profile {profile['name']} is a Cloud Hypervisor launch: the builder computes QEMU "
+                         "measurements only. Build under a QEMU SEV-SNP profile with the same vCPUs, then have the "
+                         "service compute its Cloud Hypervisor launch (OccamClient.compute_measurement(..., "
+                         "vmm=\"cloud-hypervisor\"), or examples/onboard_tenant.py --vmm cloud-hypervisor)")
     # The builder refuses it too; said here before a container is built.
     problem = tdx_launch_problem(profile)
     if problem:
@@ -1540,6 +1564,12 @@ def tdx_image_inputs(out: str | os.PathLike[str], m: dict[str, Any]) -> dict[str
             "ovmf_sha256": p["ovmf"]["sha256"]}
 
 
+#: What finishes a registration stopped with the tenant's set or whitelist
+#: changed and not signed (said by :class:`occam.errors.SignatureNotConfirmed`).
+REGISTER_AGAIN = ("run `occam-image register` again with the same arguments: it writes nothing twice and signs "
+                  "what the service holds")
+
+
 def _sign_whitelist_if_required(api: Any, tenant_id: str | None, tenant: str, key: Any, log: Callable[[str], None]) -> None:
     from . import tenant_signing as ts
     st = api.get_whitelist_signature(tenant_id)
@@ -1551,8 +1581,9 @@ def _sign_whitelist_if_required(api: Any, tenant_id: str | None, tenant: str, ke
         return
     rows = api.list_measurements(tenant_id)
     epoch = int(st.get("set_epoch", 0)) + 1
-    api.submit_whitelist_signature(epoch, ts.sign_whitelist(key, tenant, epoch, [r["mrenclave"] for r in rows]),
-                                   tenant_id=tenant_id)
+    api.submit_whitelist_signature_confirmed(
+        epoch, ts.sign_whitelist(key, tenant, epoch, [r["mrenclave"] for r in rows]), tenant_id=tenant_id,
+        remedy=REGISTER_AGAIN, log=log)
     log(f"gate 2: whitelist re-signed at epoch {epoch} over {len(rows)} measurement(s)")
 
 
@@ -1860,7 +1891,8 @@ def register(
         raise ImageError(f"the service stores policies whose digests differ from your file's: nothing signed. "
                          f"Compare {policies_file} with GET /policies/{{id}}")
     epoch = int(state["set_epoch"]) + 1
-    api.submit_policy_signature(epoch, ts.sign_policy_set(key, tenant, epoch, pols), tenant_id=tenant_id)
+    api.submit_policy_signature_confirmed(epoch, ts.sign_policy_set(key, tenant, epoch, pols), tenant_id=tenant_id,
+                                          remedy=REGISTER_AGAIN, log=log)
     log(f"policy set re-signed at epoch {epoch}")
     policy_id = next(e for e in api.list_policies(tenant_id) if e["name"] == pname)["id"]
     if policy_id != written_id:
@@ -2358,6 +2390,17 @@ def _dp_trust_args(min_index: int, max_age: float | None, dp_floor: str | None) 
     return out
 
 
+def _posture_args(show: bool, refuse: Sequence[str], require: str | None) -> list[str]:
+    """The share releaser's options on the platform's posture against the
+    security bulletins, in a fixed order."""
+    out = ["--show-advisories"] if show else []
+    for aid in refuse:
+        out += ["--refuse-advisory", aid]
+    if require is not None:
+        out += ["--require-posture", require]
+    return out
+
+
 def releaser_argv(out: str | os.PathLike[str], reg: dict[str, Any], decision_plane_measurements: Sequence[str],
                   listen: str = RELEASER_LISTEN, ca_cert: str | os.PathLike[str] | None = None,
                   gpu_hwmodels: Sequence[str] = (), min_snp_tcb: str | None = None,
@@ -2367,7 +2410,8 @@ def releaser_argv(out: str | os.PathLike[str], reg: dict[str, Any], decision_pla
                   min_statement_age: float = 0,
                   release_log_state: str | os.PathLike[str] | None = None,
                   release_log_min_index: int = 0, max_statement_age: float | None = None,
-                  min_dp_snp_tcb: str | None = None) -> list[str]:
+                  min_dp_snp_tcb: str | None = None, show_advisories: bool = False,
+                  refuse_advisories: Sequence[str] = (), require_posture: str | None = None) -> list[str]:
     """The ``occam.share_releaser.main`` argument list for a registered
     split-mode image: the evidence of ``reg['cp']``, fetched through
     ``ca_cert`` when given, the decision-plane
@@ -2385,7 +2429,10 @@ def releaser_argv(out: str | os.PathLike[str], reg: dict[str, Any], decision_pla
     ``release_log`` the statements are
     read from the release log, ``--release-log``, ``min_statement_age``
     (days, 0 off) is ``--min-statement-age`` and ``release_log_state`` the
-    releaser's ``--release-log-state`` file."""
+    releaser's ``--release-log-state`` file. ``show_advisories``,
+    ``refuse_advisories`` and ``require_posture`` are ``--show-advisories``,
+    each ``--refuse-advisory`` and ``--require-posture``: the platform's
+    posture against the security bulletins."""
     keys = pathlib.Path(out).resolve() / "keys"
     argv = ["--signer-evidence", reg["cp"].rstrip("/") + "/.well-known/signer-evidence"]
     if ca_cert is not None:
@@ -2425,6 +2472,7 @@ def releaser_argv(out: str | os.PathLike[str], reg: dict[str, Any], decision_pla
             argv += ["--gpu-hwmodel", h]
     if min_snp_tcb is not None:
         argv += ["--min-snp-tcb", min_snp_tcb]
+    argv += _posture_args(show_advisories, refuse_advisories, require_posture)
     argv += ["--listen", listen]
     return argv
 
@@ -2477,7 +2525,8 @@ def systemd_unit(out: str | os.PathLike[str], reg: dict[str, Any], decision_plan
                  min_statement_age: float = 0,
                  release_log_state: str | os.PathLike[str] | None = None,
                  release_log_min_index: int = 0, max_statement_age: float | None = None,
-                 min_dp_snp_tcb: str | None = None) -> str:
+                 min_dp_snp_tcb: str | None = None, show_advisories: bool = False,
+                 refuse_advisories: Sequence[str] = (), require_posture: str | None = None) -> str:
     """A unit that runs ``occam-image releaser`` for this image, the
     measurements pinned (a unit never learns them on first use), and the
     control plane's CA when one was given (an absolute path: a unit runs
@@ -2507,6 +2556,7 @@ def systemd_unit(out: str | os.PathLike[str], reg: dict[str, Any], decision_plan
         args += ["--gpu-hwmodel", h]
     if min_snp_tcb is not None:
         args += ["--min-snp-tcb", min_snp_tcb]
+    args += _posture_args(show_advisories, refuse_advisories, require_posture)
     args += ["--listen", listen]
 
     def q(a: str) -> str:
@@ -2700,19 +2750,30 @@ def releaser(a: argparse.Namespace, *, run_main: Callable[[list[str]], Any] | No
                          "operator publishes, pinned), --release-key with --release-statements (the release "
                          "statements the operator signs offline), or --decision-plane-measurement-from-cp "
                          "(trust on first use)")
+    show_advisories = bool(getattr(a, "show_advisories", False))
+    refuse_advisories = list(dict.fromkeys(getattr(a, "refuse_advisory", None) or []))
+    require_posture = getattr(a, "require_posture", None)
+    if require_posture not in (None, "current"):
+        raise ImageError(f"--require-posture {require_posture!r}: current is the one requirement")
+    for aid in refuse_advisories:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", aid):
+            raise ImageError(f"--refuse-advisory {aid!r}: an advisory identifier, AMD-SB-3059 for instance")
     if a.print_systemd_unit:
         print(systemd_unit(out, reg, dps, listen, ca_cert=ca_cert, gpu_hwmodels=hwmodels,
                            min_snp_tcb=min_snp_tcb, release_keys=release_keys,
                            release_statements=release_statements, release_log=release_log,
                            min_statement_age=min_statement_age, release_log_state=release_log_state,
                            release_log_min_index=release_log_min_index, max_statement_age=max_statement_age,
-                           min_dp_snp_tcb=min_dp_snp_tcb), end="")
+                           min_dp_snp_tcb=min_dp_snp_tcb, show_advisories=show_advisories,
+                           refuse_advisories=refuse_advisories, require_posture=require_posture), end="")
         return 0
     argv = releaser_argv(out, reg, dps, listen, ca_cert=ca_cert, gpu_hwmodels=hwmodels, min_snp_tcb=min_snp_tcb,
                          release_keys=release_keys, release_statements=release_statements,
                          release_log=release_log, min_statement_age=min_statement_age,
                          release_log_state=release_log_state, release_log_min_index=release_log_min_index,
-                         max_statement_age=max_statement_age, min_dp_snp_tcb=min_dp_snp_tcb)
+                         max_statement_age=max_statement_age, min_dp_snp_tcb=min_dp_snp_tcb,
+                         show_advisories=show_advisories, refuse_advisories=refuse_advisories,
+                         require_posture=require_posture)
     log("[occam-image] occam-share-releaser " + shlex.join(argv))
     if run_main is None:
         from .share_releaser import main as run_main
@@ -2740,8 +2801,20 @@ def vcpu_sig(family: int, model: int, stepping: int) -> int:
     return (fam_high << 20) | ((model >> 4) << 16) | (fam_low << 8) | ((model & 0xF) << 4) | stepping
 
 
+def profile_vmm(profile: dict[str, Any]) -> str:
+    """The launcher a SEV-SNP profile describes: ``qemu`` (no ``snp.vmm``),
+    or ``cloud-hypervisor`` (Cloud Hypervisor v55.0 and an IGVM file
+    buildigvm made of the profile's firmware, Oak's stage0; its measurement
+    computed by the service alone, ``/compute?vmm=cloud-hypervisor``)."""
+    return (profile.get("snp") or {}).get("vmm") or VMM_QEMU
+
+
 def snp_cpu_kwargs(snp: dict[str, Any]) -> dict[str, Any]:
-    """The vCPU argument of ``compute_measurement`` for a profile's ``snp``."""
+    """The vCPU argument of ``compute_measurement`` for a profile's ``snp``:
+    for a Cloud Hypervisor profile the launcher instead, no CPU argument
+    (none enters that measurement)."""
+    if snp.get("vmm") == VMM_CLOUD_HYPERVISOR:
+        return {"vmm": VMM_CLOUD_HYPERVISOR}
     if snp.get("vcpu_sig") is not None:
         return {"vcpu_sig": int(snp["vcpu_sig"])}
     return {"vcpu_type": snp["vcpu_type"]}
@@ -3086,6 +3159,10 @@ def verify(out: str | os.PathLike[str], *, ovmf: str | os.PathLike[str] | None =
     if p["tee"] == "TDX":
         tool = "tdx_launch (the builder's)"
         compute = measure or tdx_measure
+    elif profile_vmm(p) == VMM_CLOUD_HYPERVISOR and measure is None:
+        res.append(("SKIP", "expected measurement", "a Cloud Hypervisor launch: computed by the service only "
+                    "(/compute?vmm=cloud-hypervisor), sev-snp-measure models QEMU"))
+        return res
     else:
         tool = "sev-snp-measure"
         base = measure_cmd if measure_cmd is not None else sev_snp_measure_command()
@@ -3140,6 +3217,7 @@ def _min_index(text: str) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
+    from .client import SIGNATURE_RETRIES  # noqa: PLC0415 - the client is loaded where it is used
     ap = argparse.ArgumentParser(prog="occam-image", description=__doc__.split("\n")[0])
     ap.add_argument("--version", action="version",
                     version=f"occam-image {_cli._version()} (builder {TOOL_VERSION})",  # noqa: SLF001
@@ -3266,6 +3344,10 @@ def _parser() -> argparse.ArgumentParser:
                    help="the control plane's CA certificate (PEM), if a private CA issued its TLS certificate: "
                         "the token request, every call and --firmware go through it")
     r.add_argument("--insecure", action="store_true", help="skip TLS verification (testing only)")
+    r.add_argument("--retries", type=int, default=SIGNATURE_RETRIES, choices=range(0, 11), metavar="N",
+                   help="send a request again up to N times (0 to 10) on no answer or a 502, 503 or 504, never "
+                        "on a 4xx; a signature is read back before it is sent again, at the same epoch "
+                        "(default %(default)s, about a minute; 0 turns it off)")
     r.add_argument("--replace-secrets", action="store_true",
                    help="replace the keys of an earlier build of the same image id (its cVMs will not open again)")
     r.add_argument("--kept-elsewhere", action="store_true",
@@ -3401,6 +3483,16 @@ def _parser() -> argparse.ArgumentParser:
                          "component (occam.verify.require_snp_tcb); refused for a TDX image. Without "
                          "manifest.json beside registration.json the image's TEE is not known and the floor "
                          "is handed on, a TDX result passing it")
+    rl.add_argument("--show-advisories", action="store_true",
+                    help="the share releaser prints each verified result's security advisories (the platform's "
+                         "posture against oCCAM's bulletin baseline, occam.tcb_posture); refuses nothing")
+    rl.add_argument("--refuse-advisory", action="append", default=[], metavar="ID",
+                    help="the share releaser answers the image's shares only on a result whose platform meets "
+                         "this security bulletin (AMD-SB-3059 for instance; repeatable): "
+                         "occam.verify.require_tcb_posture")
+    rl.add_argument("--require-posture", choices=["current"], default=None,
+                    help="current: the share releaser answers only a platform current on every bulletin of the "
+                         "baseline; unknown (a generation a bulletin gives no value for) is refused")
 
     v = sub.add_parser("verify", help="recompute what can be recomputed from the outputs")
     v.add_argument("out", help="the directory occam-image build wrote (its --out)")
@@ -3530,7 +3622,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (TypeError, ValueError) as e:
             raise ImageError(f"cannot load the tenant key {a.key}: {e}") from None
         api = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure,
-                          ca_cert=a.ca_cert)
+                          ca_cert=a.ca_cert, retries=a.retries)
         api.authenticate()
         resolve_firmware_arg(a, load_manifest(a.out)["profile"], log=lambda s: print(s, flush=True))
         res = register(a.out, api, key, a.policies, ovmf=a.ovmf, tenant_id=a.tenant_id, tcb_policy=a.tcb_policy,

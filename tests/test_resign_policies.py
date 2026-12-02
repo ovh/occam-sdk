@@ -161,6 +161,9 @@ class Plane:
         self.epoch = 5
         self.sig = ts.sign_policy_set(key, TENANT, 5, list(self.defs.values()))
         self.calls: list[tuple] = []
+        # (method, path, kind): each answered once, 503 "before" acting
+        # (nothing stored) or "after" (stored, then a 503).
+        self.faults: list[tuple] = []
 
     def matches(self) -> bool:
         msg = ts.policy_set_signing_input(TENANT, self.epoch, list(self.defs.values()))
@@ -223,6 +226,17 @@ class Plane:
         return next(n for n, i in self.ids.items() if i == pid)
 
     def handle(self, method: str, path: str, query: dict, body: dict | None):
+        fault = next((f for f in self.faults if f[:2] == (method, path)), None)
+        if fault is not None:
+            self.faults.remove(fault)
+            if fault[2] == "before":
+                self.calls.append((method, path, query.get("acknowledge_unsigned")))
+                return 503, {"error_code": "OCCAM_ERR_012", "message": "the service is unavailable"}
+            self.route(method, path, query, body)
+            return 503, {"error_code": "OCCAM_ERR_012", "message": "the service is unavailable"}
+        return self.route(method, path, query, body)
+
+    def route(self, method: str, path: str, query: dict, body: dict | None):
         self.calls.append((method, path, query.get("acknowledge_unsigned")))
         if path.endswith("/openid-connect/token"):
             return 200, {"access_token": "t", "expires_in": 300}
@@ -386,3 +400,30 @@ def test_a_dry_run_writes_nothing(cp):
     r = run("--apply", "next", "--dry-run")
     assert r.returncode == 0 and "would create ['next']" in r.stdout, (r.stdout, r.stderr)
     assert plane.writes() == [] and plane.epoch == 5
+
+
+# ── a transient failure around the signature ─────────────────────────────────
+
+
+def _sig_posts(plane):
+    return [c for c in plane.calls if c[:2] == ("POST", "/api/v1/policies/signature")]
+
+
+@pytest.mark.parametrize("kind, posts", [("before", 2), ("after", 1)])
+def test_apply_signs_through_a_503_on_its_signature(cp, kind, posts):
+    changed = dict(policy("snp-lab"), mrenclave_whitelist=[M, "cd" * 48])
+    plane, run = cp([policy("snp-lab")], [changed])
+    plane.faults.append(("POST", "/api/v1/policies/signature", kind))
+    plane.faults.append(("GET", "/api/v1/policies/signature", "before"))   # the read before the signature
+    r = run("--apply", "snp-lab")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    assert len(_sig_posts(plane)) == posts and plane.epoch == 6 and plane.matches()
+
+
+def test_apply_that_gives_up_says_the_set_is_unsigned(cp):
+    changed = dict(policy("snp-lab"), mrenclave_whitelist=[M, "cd" * 48])
+    plane, run = cp([policy("snp-lab")], [changed])
+    plane.faults += [("POST", "/api/v1/policies/signature", "before")] * 2
+    r = run("--apply", "snp-lab", "--retries", "1")
+    assert r.returncode == 1 and len(_sig_posts(plane)) == 2 and not plane.matches()
+    assert "CHANGED AND NOT SIGNED" in r.stderr and "run this same command again" in r.stderr

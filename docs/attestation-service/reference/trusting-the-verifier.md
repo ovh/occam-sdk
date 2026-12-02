@@ -1,7 +1,7 @@
 ---
 title: "Attestation Service - trusting the verifier"
 excerpt: "The strongest objection to a host-operated attestation service, and what oCCAM can and cannot answer"
-updated: 2026-11-11
+updated: 2026-11-30
 status: built
 ---
 
@@ -223,10 +223,14 @@ measured guest. What the guest still takes from outside is listed in
 Agent certificates are minted outside the guest, by `enrollment-svc` under an
 OKMS key (improvement I1), although passing an attestation still takes a
 report signed by AMD silicon for a measurement the tenant approved. Each
-guest's key changes at every boot. The decision-plane image has no
-reproducible build, so its measurement is a number the operator published,
-which you recompute with `sev-snp-measure` from artefacts the operator
-supplies. The guests run RELEASE firmware
+guest's key changes at every boot. The decision-plane image is built
+reproducibly, but only the operator's host has rebuilt it, so its
+measurement is a number the operator published, which you recompute with
+`sev-snp-measure` from the launch bundle the operator publishes. Its three
+binaries can be rebuilt by anyone: the sources of each deployed version are
+public, in `https://github.com/ovh/occam-transparency` (tag `dp-` and the
+measurement's first 12 hex), with the procedure that rebuilds them byte for
+byte ([Verify the decision plane](../how-to/verify-the-decision-plane.md#2-decide-which-measurements-you-trust)). The guests run RELEASE firmware
 (`build-amdsev-ovmf.sh`) and are all one measurement.
 
 Microsoft Azure Attestation runs inside a TEE and publishes receipts. oCCAM
@@ -408,8 +412,10 @@ In the order that adds trust fastest, what exists:
   [the attested decision plane](attested-decision-plane.md#not-yet-available).
 - **`tee` as the default deployment.** The chart writes `okms` on the api-gw
   pods; `tee` is reached by routing the Service to the guests.
-- **A reproducible build of the decision-plane image**, so that its
-  measurement is more than a number the operator published.
+- **A rebuild of the decision-plane image by a second machine**, so that
+  its measurement is more than a number the operator published. Its three
+  binaries rebuild from `occam-transparency`; no rebuild by a third party is
+  recorded yet.
 - **Improvements I1 to I5** - enrolment and CA in the guest, mTLS terminated
   in the guest, an attestation-gated result key, the tenant key in the
   tenant's own KMS, and the release refusal under a signed policy exercised

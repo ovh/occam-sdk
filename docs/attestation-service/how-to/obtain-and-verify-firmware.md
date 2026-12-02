@@ -1,7 +1,7 @@
 ---
 title: "Obtain and verify the firmware"
 excerpt: "The OVMF a launch measurement starts with, served by the control plane by its SHA-256 - and how to rebuild it and compare"
-updated: 2026-11-28
+updated: 2026-12-01
 status: built
 ---
 
@@ -13,10 +13,13 @@ status: built
 > `occam-sdk` repository. What a customer runs is the SDK and its commands.
 
 > **Status: built - deployed and observed.** Both firmwares are published:
-> SEV-SNP (`amdsev-release-6abc1c0658-1eb00a4e`, `1eb00a4e…034d7a`) by the
-> operator's host tooling, TDX (`ubuntu-25.10-ovmf-2025.02-8ubuntu3`,
-> `a8135e3d…a72e`) by `occam-firmware publish`, after downloading Ubuntu's
-> package by the recipe gave the same SHA-256 the launch profile records.
+> SEV-SNP (`amdsev-release-556dcfb466-9bc9ce1f`, `9bc9ce1f…28e6`, in
+> place of `amdsev-release-6abc1c0658-1eb00a4e`, unpublished
+> once every image in service was rebuilt) by the operator's host tooling,
+> TDX (`ubuntu-25.10-ovmf-2025.02-8ubuntu3.2`, `83e3549c…d2be`, and the
+> earlier `ubuntu-25.10-ovmf-2025.02-8ubuntu3`, `a8135e3d…a72e`, which the
+> B300 profile still names) by `occam-firmware publish`, and the Cloud
+> Hypervisor stage0 (`oak-stage0-51814eef-occam-4b4c2a3c`, `4b4c2a3c…25d9`).
 > Observed: the listing, a download whose bytes hash to their address, a
 > `304` to an `If-None-Match` naming it, a `404` for a hash nothing
 > published, and `firmware_uri` in the discovery document. Observed as well:
@@ -47,7 +50,10 @@ the profile's:
 | Profile | TEE | Firmware SHA-256 | What it is |
 |---|---|---|---|
 | `snp-epyc-v4-2c-2g` | SEV_SNP | `9bc9ce1f1ad3769325f6fead0d391be002708e3353e01b3b3a886925232c28e6` | The AmdSev OVMF (`OvmfPkg/AmdSev/AmdSevX64.dsc`, RELEASE) the operator builds with `build-amdsev-ovmf.sh` - edk2 `edk2-stable202611`, commit `556dcfb466`. The only OVMF that reserves the kernel hashes table measured direct boot needs |
-| `tdx-u2510-4c-8g` | TDX | `a8135e3ddf1a3217cf36fa579c3cd24baed74a7879a656a5d7097e828af0a72e` | `/usr/share/ovmf/OVMF.fd` of Ubuntu 25.10's `ovmf` package, version `2025.02-8ubuntu3` |
+| `snp-epyc-v4-4c-8g` | SEV_SNP | `9bc9ce1f1ad3769325f6fead0d391be002708e3353e01b3b3a886925232c28e6` | The same AmdSev OVMF, 4 vCPUs and 8G |
+| `snp-ch-stage0-2c-2g` | SEV_SNP | `4b4c2a3c877cdae6eb4c4a8642288d28155ec4df0fbbe5bd168d65951d6e25d9` | Oak's stage0 (project-oak/oak `51814eef`) with oCCAM's two patches (the kernel hashes table checked, VMPCK0 left to the kernel), the raw firmware a Cloud Hypervisor launch is computed against (never the IGVM file). Its build is not yet reproduced on a second machine |
+| `tdx-u2510-4c-8g` | TDX | `83e3549c312d98f6dfa21676826a8d1f18f90cc3ff35699c459b7ce4497ed2be` | `/usr/share/ovmf/OVMF.fd` of Ubuntu 25.10's `ovmf` package, version `2025.02-8ubuntu3.2` |
+| `tdx-u2604-b300x8-16c-64g` | TDX | `a8135e3ddf1a3217cf36fa579c3cd24baed74a7879a656a5d7097e828af0a72e` | The same file of the earlier version `2025.02-8ubuntu3` |
 
 ### What these firmwares are
 
@@ -186,8 +192,8 @@ compiler and the build target.
 ```bash
 # a Linux machine of the build host's distribution (Ubuntu 24.04), with the
 # edk2 prerequisites, grub-efi-amd64-bin at the version the recipe names,
-# grub-common, mtools and dosfstools; in a checkout of oCCAM (the script is
-# not in the SDK)
+# grub-common, mtools and dosfstools; build-amdsev-ovmf.sh is in the public
+# repository github.com/ovh/occam-transparency, at any dp- tag (its snp scripts)
 git clone <the repository the recipe names> /opt/AMDSEV/ovmf
 git -C /opt/AMDSEV/ovmf checkout <the revision the version names>
 git -C /opt/AMDSEV/ovmf submodule update --init --recursive
@@ -215,15 +221,18 @@ The TDX firmware is not built by the operator: it is Ubuntu's.
 
 ```bash
 # Ubuntu 25.10 (questing)
-apt-get download ovmf=2025.02-8ubuntu3
-dpkg-deb -x ovmf_2025.02-8ubuntu3_all.deb ovmf-pkg
-sha256sum ovmf-pkg/usr/share/ovmf/OVMF.fd    # a8135e3d…a72e
+apt-get download ovmf=2025.02-8ubuntu3.2
+dpkg-deb -x ovmf_2025.02-8ubuntu3.2_all.deb ovmf-pkg
+sha256sum ovmf-pkg/usr/share/ovmf/OVMF.fd    # 83e3549c…d2be
 ```
 
 `apt-get download` checks the package against the archive's signed index.
-The SHA-256 in the profile was read from the file installed on a TDX host;
-the package, downloaded from Launchpad and unpacked with `dpkg-deb -x`, gave
-the same SHA-256.
+For `2025.02-8ubuntu3` (`a8135e3d…a72e`) the SHA-256 in the profile was read
+from the file installed on a TDX host, and the package, downloaded from
+Launchpad and unpacked with `dpkg-deb -x`, gave the same SHA-256. For
+`2025.02-8ubuntu3.2` the TD measurement it gives was reproduced from the file
+on a test TD (MRTD, the RTMR0 events, the TD measurement) before the
+profile's ACPI digests were regenerated.
 
 ## What a match proves, and what it does not
 

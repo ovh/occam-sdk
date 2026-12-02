@@ -1,7 +1,7 @@
 ---
 title: "Attestation Service - the attested decision plane"
 excerpt: "Putting the code that decides, and the key that signs, where the operator cannot reach them - and every input that still comes from outside"
-updated: 2026-11-11
+updated: 2026-11-30
 status: built
 ---
 
@@ -527,12 +527,15 @@ recompute with `sev-snp-measure` from artefacts the operator supplies (the
 launch bundle, `occam-dp-bundle fetch`, published by every deploy).
 The build packs the archive deterministically (modes
 normalised, times 0, paths sorted, owners 0:0, inodes renumbered) and writes
-a manifest of every input beside it, and the repository has the tools to
-rebuild the three binaries from a commit and to hold a published archive to
-them. These tools are not part of this documentation set: the steps need a
-clone of the oCCAM repository at the published commit (Python 3 and, for
-the binaries, by rustup the Rust the commit's tools pin, 1.100.0; for the archive, GNU cpio 2.13 or
-later). The deploy builds the three binaries from the commit, and a nightly
+a manifest of every input beside it. The sources of each deployed version
+and the procedure that rebuilds its three binaries are public, in the
+`occam-transparency` repository (`https://github.com/ovh/occam-transparency`):
+one commit per deployed version, tagged `dp-` and the first 12 hexadecimal
+characters of its measurement, whose `MANIFEST.json` names the commit the
+release log's statement names, the measurement and the three binaries'
+SHA-256. Its `README.md` gives the commands: fetch the launch bundle,
+extract the binaries from its archive, rebuild them from the tag (Python 3,
+git and, by rustup, Rust 1.100.0), compare. The deploy builds the three binaries from the commit, and a nightly
 check on the operator's host rebuilds the archive equal to the one in
 service (observed). No second machine has rebuilt it
 yet, and the Ubuntu inputs are recorded, not pinned.
@@ -545,7 +548,7 @@ Each item is recorded and not scheduled unless it says otherwise.
 |---|---|---|---|
 | - | **Receipts** (phase 5): an append-only log of every signed result | the operator saying something different to somebody else, undetected | Not written. Its narrower cousin, the release log of the decision-plane measurements (RFC 9162, heads signed by the offline release key), is in service: the release key exists, signed statements are published in the regional bucket; no releaser observed requiring it |
 | - | **`tee` as the default deployment** | results signed by an OKMS key the operator can use | The chart writes `okms` on the api-gw pods; `tee` is a routing choice (`decision-plane-route.sh --to-guest`) |
-| - | **A reproducible build of the decision-plane image** | a measurement that is only the operator's number | Partly there: the deploy builds the binaries from the commit and a nightly check on the operator's host rebuilds the archive equal to the one in service (observed); no second machine has reproduced it, and the Ubuntu inputs are recorded, not pinned |
+| - | **A reproducible build of the decision-plane image** | a measurement that is only the operator's number | Partly there: the deploy builds the binaries from the commit and a nightly check on the operator's host rebuilds the archive equal to the one in service (observed); the binaries rebuild byte for byte from `occam-transparency`'s export of a commit (measured on one machine; the repository's first push not yet observed); no second machine has reproduced the archive, and the Ubuntu inputs are recorded, not pinned |
 | - | **Agent packages served from the guest** | the `/agent/*` downloads being served outside the measured guest | Not built. What refuses a substituted agent is the launch measurement of a measured direct boot, not the download |
 | I1 | **Enrolment and a CA born in the guest**: `enrollment-svc` joins the three services, agent certificates signed by a CA key generated in the guest and bound into the report | the operator minting an agent certificate | A CA that changes at every boot (agents re-enrol on restart), or a CA key sealed with `SNP_GET_DERIVED_KEY`, which configfs-tsm does not offer |
 | I2 | **mTLS terminated in the guest** (`ssl-passthrough` on its own host name) | the proxy, and root on the host, asserting an identity | A second host name and certificate; worth little without I1 |

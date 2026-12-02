@@ -64,6 +64,14 @@ AUDIT_LOG_DIR = "/var/log/occam"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 #: A line of the SEV-SNP host check: state, item, detail.
 CHECK_LINE = re.compile(r"^\s{2}(OK|TODO|REBOOT|BIOS|REFUSED|SKIP)\s+(.{28}) (.*)$")
+# The audit's own lines that the counts count against the host: "  [FAIL] ..."
+# and "  [WARN] ...".
+FINDING_LINE = re.compile(r"^\s+\[(FAIL|WARN)\] (.*)$")
+# The audit's firmware posture lines (section 4b): one per security bulletin,
+# and the verdict.
+POSTURE_LINE = re.compile(r"^\s+\[(PASS|WARN|INFO)\] TCB posture (?!verdict:)(\S+): (met|behind|no_value|unread)\b ?-? ?(.*)$")
+POSTURE_VERDICT = re.compile(r"TCB posture verdict: (current|behind|unknown) \(baseline revision (\d+|\?)")
+POSTURE_PLATFORM = re.compile(r"Platform TCB \(snphost, [^)]*\): (\S+)")
 
 
 __all__ = [
@@ -119,6 +127,10 @@ def script_env(*, cp: str | None = None) -> dict[str, str]:
     env["OCCAM_HOST_AUDIT_CMD"] = "sudo occam-host audit"
     env["OCCAM_HOST_CONFIGURE_CMD"] = "sudo occam-host configure --yes"
     env["OCCAM_IMAGE_GUEST"] = str(IMAGE_GUEST)
+    # The audit judges the platform TCB with this package's own posture
+    # reader and the baseline it ships (section 4b), run as a file.
+    env["OCCAM_TCB_PYTHON"] = sys.executable
+    env["OCCAM_TCB_POSTURE_PY"] = str(Path(__file__).resolve().parent / "tcb_posture.py")
     env.setdefault("OCCAM_AUDIT_LOG_DIR", AUDIT_LOG_DIR)
     if cp is not None:
         env["OCCAM_OPENSTACK_AMDSEV_CP"] = cp
@@ -137,9 +149,15 @@ def host_tee_argv(mode: str, *, openstack: bool, dry_run: bool) -> list[str]:
 
 def parse_report(text: str) -> dict:
     """The audit's and the check's output, read into one document: the
-    verdict, the TEE type, the audit's counts, and the check's items."""
+    verdict, the TEE type, the audit's counts, each of the audit's FAIL and
+    WARN lines (``findings``, what the counts count), the check's items, and
+    the firmware posture against the security bulletins (``tcb_posture``:
+    the platform TCB read, the verdict, one entry per bulletin with its
+    status, ``met``, ``behind``, ``no_value`` or ``unread``), ``None`` when
+    the audit did not judge it."""
     plain = ANSI.sub("", text)
-    out: dict = {"verdict": "unknown", "tee_type": None, "counts": {}, "items": [], "left": None}
+    out: dict = {"verdict": "unknown", "tee_type": None, "counts": {}, "findings": [], "items": [], "left": None,
+                 "tcb_posture": None}
     m = re.search(r"oCCAM READY - TEE type: (\S+)", plain)
     if m:
         out["verdict"], out["tee_type"] = "READY", m.group(1)
@@ -149,9 +167,27 @@ def parse_report(text: str) -> dict:
     if m:
         out["counts"] = dict(zip(("pass", "fail", "warn", "skip"), map(int, m.groups())))
     for line in plain.splitlines():
+        f = FINDING_LINE.match(line)
+        if f:
+            out["findings"].append({"state": f.group(1), "detail": f.group(2).strip()})
+        pl = POSTURE_LINE.match(line)
+        if pl:
+            posture = out["tcb_posture"] or {"platform_tcb": None, "verdict": None, "baseline_revision": None,
+                                             "advisories": []}
+            posture["advisories"].append({"id": pl.group(2), "status": pl.group(3), "detail": pl.group(4).strip()})
+            out["tcb_posture"] = posture
         c = CHECK_LINE.match(line)
         if c:
             out["items"].append({"state": c.group(1), "item": c.group(2).strip(), "detail": c.group(3).strip()})
+    m = POSTURE_VERDICT.search(plain)
+    if m:
+        posture = out["tcb_posture"] or {"platform_tcb": None, "advisories": []}
+        posture["verdict"] = m.group(1)
+        posture["baseline_revision"] = int(m.group(2)) if m.group(2).isdigit() else None
+        out["tcb_posture"] = posture
+    m = POSTURE_PLATFORM.search(plain)
+    if m and out["tcb_posture"] is not None:
+        out["tcb_posture"]["platform_tcb"] = m.group(1)
     m = re.search(r"(\d+) item\(s\) left", plain)
     if m:
         out["left"] = int(m.group(1))

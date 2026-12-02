@@ -58,6 +58,7 @@ from .client import (
     FAIL_CODES,
     REVOCATION_REASONS,
     ROOT_ROTATION_MODES,
+    SIGNATURE_RETRIES,
     OccamClient,
 )
 from .errors import (
@@ -67,6 +68,7 @@ from .errors import (
     OccamConnectionError,
     OccamError,
     RevocationCheckFailed,
+    SignatureNotConfirmed,
     StreamEnded,
     VerificationError,
 )
@@ -93,6 +95,7 @@ from .verify import (
     require_signed_policy,
     release_receipt_name_commitment,
     require_snp_tcb,
+    require_tcb_posture,
     result_lifetime_from_discovery,
     revocation_url,
     verify_release_receipt,
@@ -108,6 +111,7 @@ __all__ = [
     "RELEASE_RECEIPT_TYP",
     "ROOT_ROTATION_MODES",
     "REVOCATION_REASONS",
+    "SIGNATURE_RETRIES",
     "ApiError",
     "AttestationResult",
     "AuthError",
@@ -120,6 +124,7 @@ __all__ = [
     "ResultLifetime",
     "RevocationCheckFailed",
     "RevocationStatus",
+    "SignatureNotConfirmed",
     "StreamEnded",
     "VerificationError",
     "VerifyOptions",
@@ -133,6 +138,7 @@ __all__ = [
     "require_gpu",
     "require_signed_policy",
     "require_snp_tcb",
+    "require_tcb_posture",
     "result_lifetime_from_discovery",
     "revocation_url",
     "verify_release_receipt",

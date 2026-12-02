@@ -23,6 +23,7 @@ __all__ = [
     "OccamConnectionError",
     "OccamError",
     "RevocationCheckFailed",
+    "SignatureNotConfirmed",
     "StreamEnded",
     "VerificationError",
 ]
@@ -88,6 +89,53 @@ class OccamConnectionError(ApiError, AuthError):
     caller catching either still catches it; catch this one to tell "not
     reached" from "refused".
     """
+
+
+class SignatureNotConfirmed(OccamError):
+    """A signature submission the service could not be shown to hold.
+
+    Raised by :meth:`occam.client.OccamClient.submit_policy_signature_confirmed`
+    and :meth:`~occam.client.OccamClient.submit_whitelist_signature_confirmed`
+    when a submission had no answer, or a 502, 503 or 504, and reading the
+    state back did not show it stored: the retries were spent, the state could
+    not be read, or another signature moved the epoch meanwhile. A refusal
+    (a 4xx) of the first submission is not this error: it is raised as the
+    :class:`ApiError` it is.
+
+    Whatever the caller changed before signing is then **changed and not
+    signed**: while the policy set matches no signature, every attestation of
+    the tenant is refused; while the whitelist does, every enrolment that
+    requires a signed whitelist is. The message says which, and how to finish.
+
+    :attr:`what` is ``"policy set"`` or ``"enrolment whitelist"``;
+    :attr:`tenant_id` the tenant named to the call (``None`` for a tenant's
+    own token); :attr:`epoch` the epoch signed at; :attr:`state` the last state
+    read back, or ``None``; :attr:`cause` the last error, or ``None``;
+    :attr:`unsigned` ``True`` when the state read back matches no signature,
+    ``False`` when another signature covers it, ``None`` when the state is not
+    known; :attr:`remedy` what finishes it, in a sentence or a command.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        what: str,
+        tenant_id: str | None,
+        epoch: int,
+        state: dict | None = None,
+        cause: Exception | None = None,
+        unsigned: bool | None = None,
+        remedy: str = "",
+    ) -> None:
+        self.what = what
+        self.tenant_id = tenant_id
+        self.epoch = epoch
+        self.state = state
+        self.cause = cause
+        self.unsigned = unsigned
+        self.remedy = remedy
+        super().__init__(message)
 
 
 class StreamEnded(OccamError):

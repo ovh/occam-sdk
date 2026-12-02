@@ -11,7 +11,7 @@
 
 The same program runs as ``occam-share-releaser`` (the console script of an
 installed SDK) or ``python -m occam.share_releaser``. It is in
-the SDK so that a customer with ``pip install occam-sdk`` and no checkout has
+the SDK so that a customer with the installed SDK and no checkout has
 it; ``occam-image releaser OUT`` starts it for a registered image.
 
 WHAT THIS IS FOR
@@ -131,6 +131,20 @@ so a holder of such a key, above the operator's floor and below yours, is
 refused. A result of a service that predates `signing` carries none and is
 held to `committed` only, the gap left open for it
 (`occam.verify.require_snp_tcb` says more).
+
+THE PLATFORM'S FIRMWARE POSTURE (SECURITY BULLETINS)
+
+A result names the platform's posture against oCCAM's security-bulletin
+baseline, `cpu_claims.tcb_posture` (current, behind or unknown, and per
+bulletin met, behind or no_value). This releaser reads it and recomputes it
+from the result's TCB levels against the baseline its SDK ships
+(`occam.verify.require_tcb_posture`): --show-advisories prints each
+result's advisories and refuses nothing; --refuse-advisory ID (repeatable)
+answers a share only when that bulletin is met, AMD-SB-3059 for instance;
+--require-posture current answers only a platform current on every
+bulletin, `unknown` refused (a generation a bulletin gives no value for).
+A claim that disagrees with the recomputation under the same baseline is
+refused. Checked after the TCB floor and before the nonce is spent.
 
 THE NONCE: A RESULT IS FOR ONE RELEASE, NOT FOR ITS HOUR
 
@@ -265,8 +279,9 @@ from .release_statement import load_public_key, read_statements, retired_measure
 from .relying_party_nonce import new as new_nonce
 from .secret_wrap import wrap_for
 from .signer_evidence import UntrustedMeasurement, verify_signer_evidence
+from . import tcb_posture
 from .verify import (TDX_TEE_TYPES, AttestationResult, _decode_jws, _verify_token, parse_snp_tcb_floor,
-                     require_gpu, require_snp_tcb)
+                     require_gpu, require_snp_tcb, require_tcb_posture)
 
 __all__ = ["main"]
 
@@ -421,6 +436,50 @@ def snp_tcb_refusal(claims, floor):
     except (VerificationError, ValueError, KeyError, TypeError) as e:
         return "the SEV-SNP TCB does not meet --min-snp-tcb: %s" % e
     return None
+
+
+def advisories_text(claims):
+    """``AMD-SB-3059 behind (snp>=8), ...`` for a verified result, or why
+    its posture cannot be read: --show-advisories' words, never a refusal."""
+    try:
+        items = tcb_posture.list_advisories(AttestationResult.from_claims(claims))
+    except (ValueError, KeyError, TypeError) as e:
+        return "posture unreadable (%s)" % e
+    if not items:
+        return "none listed"
+    out = []
+    for a in items:
+        more = " (%s)" % tcb_posture.missing_text(a.missing) if a.missing else ""
+        flag = " [the claim says %s]" % a.claim_status if a.disagrees else ""
+        out.append("%s %s%s%s" % (a.id, a.status, more, flag))
+    return ", ".join(out)
+
+
+def posture_refusal(claims, refuse_advisories, require_posture):
+    """-> None when the posture requirement holds (or there is none), else why.
+
+    `occam.verify.require_tcb_posture` on the claims this releaser verified,
+    as `snp_tcb_refusal` does for the floor.
+    """
+    if not refuse_advisories and not require_posture:
+        return None
+    try:
+        require_tcb_posture(AttestationResult.from_claims(claims), current=require_posture == "current",
+                            advisories=tuple(refuse_advisories or ()))
+    except (VerificationError, ValueError, KeyError, TypeError) as e:
+        return "the platform's TCB posture does not meet --refuse-advisory/--require-posture: %s" % e
+    return None
+
+
+def check_posture_options(args):
+    """Warn at start about a --refuse-advisory no baseline of this SDK names:
+    such an identifier is met only if the result's own claim says so (an
+    Intel advisory listed by the result is behind by definition)."""
+    base = tcb_posture.packaged_baseline()
+    for aid in getattr(args, "refuse_advisory", None) or []:
+        if base.entry(aid) is None:
+            sys.stderr.write("  note: --refuse-advisory %s is not in this SDK's baseline (revision %d): a share "
+                             "is answered only when the result's own claim says it is met\n" % (aid, base.revision))
 
 
 def check_policy_claim(claims, signer, min_epoch):
@@ -1303,6 +1362,18 @@ def make_handler(shares, args, tee, nonces):
                 why = snp_tcb_refusal(claims, snp_floor)
                 if why:
                     claims = None
+            # The platform's posture against the security bulletins, before
+            # the nonce: a result refused for it spends none.
+            show = getattr(args, "show_advisories", False)
+            if claims is not None and show:
+                sys.stderr.write("advisories of %s (attestation %s): %s\n"
+                                 % (claims.get("enclave_id") or claims.get("ueid"), claims.get("jti"),
+                                    advisories_text(claims)))
+            if claims is not None:
+                why = posture_refusal(claims, getattr(args, "refuse_advisory", None),
+                                      getattr(args, "require_posture", None))
+                if why:
+                    claims = None
             # The GPU requirement, before the nonce: a
             # result refused for its GPUs spends none.
             gpu_count = getattr(args, "require_gpu", None)
@@ -1483,6 +1554,15 @@ def main(argv=None):
                          "(cpu_claims.snp_tcb.committed) meets this floor, component by component, "
                          "FMC when both name one (occam.verify.require_snp_tcb); a TDX result is "
                          "not held to it")
+    ap.add_argument("--show-advisories", action="store_true",
+                    help="print each verified result's security advisories (cpu_claims.tcb_posture, recomputed "
+                         "against this SDK's baseline: occam.tcb_posture.list_advisories); refuses nothing")
+    ap.add_argument("--refuse-advisory", action="append", default=[], metavar="ID",
+                    help="answer a share only on a result whose platform meets this security bulletin "
+                         "(AMD-SB-3059 for instance; repeatable): occam.verify.require_tcb_posture")
+    ap.add_argument("--require-posture", choices=["current"],
+                    help="current: answer a share only on a platform current on every bulletin of the "
+                         "baseline; unknown (a generation a bulletin gives no value for) is refused")
     ap.add_argument("--require-wrap-v2", action="store_true",
                     help="answer a share only to an enclave whose verdict names its X-Wing key "
                          "(enclave_encryption_key_xwing), wrapped with secret_wrap v2 (HPKE, X-Wing, "
@@ -1595,6 +1675,14 @@ def main(argv=None):
     if args.min_snp_tcb:
         sys.stderr.write("  requiring a SEV-SNP committed TCB >= %s (component by component; "
                          "a TDX result is not held to it)\n" % snp_tcb_floor_text(args.min_snp_tcb))
+    if args.refuse_advisory or args.require_posture or args.show_advisories:
+        base = tcb_posture.packaged_baseline()
+        sys.stderr.write("  security-bulletin baseline revision %d (sha256 %s)%s%s%s\n"
+                         % (base.revision, base.digest,
+                            ", requiring %s met" % ", ".join(args.refuse_advisory) if args.refuse_advisory else "",
+                            ", requiring a current posture" if args.require_posture else "",
+                            ", showing each result's advisories" if args.show_advisories else ""))
+        check_posture_options(args)
     if args.require_wrap_v2:
         sys.stderr.write("  requiring secret_wrap v2: a verdict naming no X-Wing key gets nothing\n")
     if args.require_gpu:

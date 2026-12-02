@@ -1,7 +1,7 @@
 ---
 title: "Put the agent inside the measurement"
 excerpt: "Booting so that MEASUREMENT covers the binary that talks to this service, and computing the value before the machine runs"
-updated: 2026-11-11
+updated: 2026-11-30
 status: built
 ---
 
@@ -169,7 +169,7 @@ On the machine that holds the artefacts and your tenant key, the customer
 path - measure, add to your policy, re-sign:
 
 ```bash
-# your machine, from a checkout of the repository
+# your machine, from a checkout of the public SDK repository, https://github.com/ovh/occam-sdk
 python examples/onboard_tenant.py \
     --cp "$OCCAM" --client-secret-file client_secret --client-id "$CLIENT_ID" \
     --key tenant.pem --key-password-file tenant.pass \

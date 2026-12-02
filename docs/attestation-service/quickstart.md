@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - Quickstart"
 excerpt: "One cVM enrolled, judged by a policy you signed, and its signed result validated the way a Relying Party would"
-updated: 2026-11-11
+updated: 2026-12-01
 status: built
 ---
 
@@ -87,7 +87,7 @@ whole VM image whose disks open only after it attests is
 | CPU | AMD EPYC 9135 (Turin), 1 socket |
 | Host OS / kernel | Ubuntu 24.04.5 LTS, kernel `7.0.0-38-generic` (an SNP host needs 6.11 or later), command line `mem_encrypt=on kvm_amd.sev=1 kvm_amd.sev_es=1` - **never `iommu=pt`**, which turns SEV-SNP off |
 | SEV firmware | API 1.58 build 6 |
-| Guest stack | QEMU 10.0.0; OVMF AmdSev **RELEASE**, edk2 `6abc1c0658` |
+| Guest stack | QEMU 10.0.0; OVMF AmdSev **RELEASE**, edk2 `edk2-stable202611` (`556dcfb466`), SHA-256 `9bc9ce1f…28e6` |
 
 Other hardware may work; none has been tried.
 

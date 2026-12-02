@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "snp-ch-stage0-2c-2g",
+  "tee": "SEV_SNP",
+  "ovmf": {
+    "sha256": "4b4c2a3c877cdae6eb4c4a8642288d28155ec4df0fbbe5bd168d65951d6e25d9",
+    "source": "Oak's stage0 (project-oak/oak 51814eefcdd50d58866a1f13268e162718b82a54, built in Oak's development container) with oCCAM's two stage0 patches (the kernel hashes table checked, VMPCK0 left to the kernel), the raw firmware, never the IGVM file; published by the control plane as oak-stage0-51814eef-occam-4b4c2a3c: occam-firmware fetch, or occam-image register --firmware, fetches it and checks its SHA-256"
+  },
+  "vcpus": 2,
+  "memory": "2G",
+  "snp": {
+    "vmm": "cloud-hypervisor",
+    "sev_features": 1
+  },
+  "tdx": null,
+  "launch_hint": "buildigvm 58264592c62ca8828de4874870de0fd2e8ae3dbf --firmware <stage0> --output stage0-2cpu.igvm --cpucount 2 sev-snp; cloud-hypervisor v55.0 (built --features kvm,igvm,sev_snp,fw_cfg) --platform sev_snp=on --igvm stage0-2cpu.igvm --kernel vmlinuz --initramfs initrd.img --cmdline \"$(cat cmdline)\" --fw-cfg-config e820=on,kernel=on,cmdline=on,initramfs=on,acpi_table=on --cpus boot=2 --memory size=2048M --disk path=root.img,readonly=on,image_type=raw path=data.img,image_type=raw; the IGVM's --cpucount equals --cpus boot, no max above it; no CPU signature enters this launch's measurement (its save areas carry rdx 0)"
+}

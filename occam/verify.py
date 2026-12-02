@@ -45,7 +45,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils as asym_utils
 
-from . import _https, gpu_binding
+from . import _https, gpu_binding, tcb_posture as _tcb_posture
 from ._b64 import b64url_decode
 from .errors import RevocationCheckFailed, VerificationError
 from .measurement import MEASUREMENT_HEX_LENGTHS
@@ -69,6 +69,7 @@ __all__ = [
     "require_signed_policy",
     "release_receipt_name_commitment",
     "require_snp_tcb",
+    "require_tcb_posture",
     "result_lifetime_from_discovery",
     "revocation_url",
     "verify",
@@ -266,6 +267,61 @@ class AttestationResult:
         cpu = self.other.get("cpu_claims")
         value = cpu.get("snp_tcb") if isinstance(cpu, dict) else None
         return value if isinstance(value, dict) else None
+
+    @property
+    def tcb_posture(self) -> dict[str, Any] | None:
+        """``cpu_claims.tcb_posture`` - the platform's firmware posture
+        against oCCAM's security-bulletin baseline - or ``None``.
+
+        ``{"baseline": {"revision", "digest"}, "level", "verdict",
+        "advisories": [{"id", "status", "missing"?}]}``: ``verdict``
+        ``current``, ``behind`` or ``unknown`` (never ``current`` for lack of
+        data), each advisory ``met``, ``behind`` (with the components it
+        misses) or ``no_value``. ``None`` from a service that predates it.
+        Read, never trusted: :func:`occam.tcb_posture.read_claim` checks it,
+        :func:`occam.tcb_posture.list_advisories` recomputes it from
+        :attr:`snp_tcb` against the baseline this SDK ships, and
+        :func:`require_tcb_posture` refuses on it. It decides nothing in the
+        result itself: ``tcb_status`` stays ``NotPublished`` on SEV-SNP.
+        """
+        cpu = self.other.get("cpu_claims")
+        value = cpu.get("tcb_posture") if isinstance(cpu, dict) else None
+        return value if isinstance(value, dict) else None
+
+    def advisories(self) -> list[_tcb_posture.Advisory]:
+        """The security advisories this result names, as the result says them.
+
+        Read from the posture claim (:attr:`tcb_posture`), and for a TDX
+        result without one from Intel's ``intel_tcb.level.advisory_ids``
+        (each ``behind``: Intel lists the advisories a level is exposed
+        to, in its standard TCB info, which can lag the evaluation the
+        baseline's Intel entries are read from; an advisory it does not list
+        is not thereby met). Each carries its CVEs and page when the baseline this SDK ships
+        knows it. Nothing is recomputed here:
+        :func:`occam.tcb_posture.list_advisories` does that, and says where
+        the claim and the recomputation differ.
+
+        :raises ValueError: the claim is present and malformed.
+        """
+        base = _tcb_posture.packaged_baseline()
+        claim = self.tcb_posture
+        out = []
+        if claim is not None:
+            for a in _tcb_posture.read_claim(claim).advisories:
+                e = base.entry(a.id)
+                out.append(_tcb_posture.Advisory(
+                    id=a.id, status=a.status, cves=e.cves if e else (), url=_tcb_posture.advisory_url(a.id, base),
+                    missing=dict(a.missing), claim_status=a.status, summary=e.summary if e else None,
+                    of_interest=a.of_interest))
+            return out
+        level = (self.intel_tcb or {}).get("level")
+        ids = level.get("advisory_ids") if isinstance(level, dict) else None
+        if isinstance(ids, list):
+            for aid in dict.fromkeys(i for i in ids if isinstance(i, str) and i):
+                out.append(_tcb_posture.Advisory(
+                    id=aid, status="behind", url=_tcb_posture.advisory_url(aid, base), claim_status="behind",
+                    of_interest=aid in base.intel_of_interest))
+        return out
 
     @property
     def is_composite(self) -> bool:
@@ -987,7 +1043,16 @@ def _cpu_claim(claims: dict[str, Any], name: str) -> Any:
 
 #: One component of a floor: ASCII digits only, so that what ``int()`` also
 #: reads (a sign, an underscore, a digit of another script) is refused.
-_TCB_COMPONENT = re.compile(r"[0-9]+")
+_TCB_COMPONENT = re.compile(r"\+?[0-9]+")
+
+# The characters Rust's ``str::trim`` removes (Unicode ``White_Space``), which
+# the service's parser trims from each component. Python's ``str.strip()``
+# also removes U+001C to U+001F, which Rust keeps: named here so the two read
+# one set.
+_RUST_WHITESPACE = (
+    "\t\n\x0b\x0c\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
+    "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+)
 
 
 def parse_snp_tcb_floor(spec: str) -> dict[str, int]:
@@ -996,11 +1061,13 @@ def parse_snp_tcb_floor(spec: str) -> dict[str, int]:
     The form of the service's own floor, ``OCCAM_SNP_MIN_TCB``, read by
     the service's ``TcbVersion::parse`` and held there by ``the_floor_spec_parses_four_components_and_nothing_else``:
     four or five comma-separated components, each an integer from 0 to 255,
-    spaces around a component ignored; the fifth is Turin's FMC, written last
-    so that a four-component floor keeps its meaning.
+    white space around a component ignored; the fifth is Turin's FMC, written
+    last so that a four-component floor keeps its meaning.
 
-    One difference, deliberate: Rust's ``u8::from_str`` accepts a leading
-    ``+``; this refuses it, and anything else that is not ASCII digits.
+    The service's rule exactly, ``str::trim`` then ``u8::from_str``, held to
+    the shared vectors (``tcb_posture.json``, section ``floor``): a leading
+    ``+`` is accepted, as a floor already configured on a deployment may
+    carry one; anything else that is not ASCII digits is refused.
 
     :returns: ``{"bl", "tee", "snp", "ucode"}`` in that order, with ``"fmc"``
         after them when the spec has a fifth component.
@@ -1008,7 +1075,7 @@ def parse_snp_tcb_floor(spec: str) -> dict[str, int]:
     """
     if not isinstance(spec, str):
         raise ValueError(f"{spec!r} is not a floor: write it bl,tee,snp,ucode[,fmc]")
-    parts = [p.strip() for p in spec.split(",")]
+    parts = [p.strip(_RUST_WHITESPACE) for p in spec.split(",")]
     values: list[int] = []
     if len(parts) in (4, 5):
         for part in parts:
@@ -1235,6 +1302,86 @@ def require_snp_tcb(result: AttestationResult, floor: str | Mapping[str, int]) -
             raise VerificationError("cpu_claims.snp_tcb.signing is not an object")
         _hold_snp_tcb_level("signing", signing, wanted)
     return dict(committed)
+
+
+def require_tcb_posture(
+    result: AttestationResult,
+    *,
+    current: bool = False,
+    advisories: Collection[str] = (),
+    baseline: _tcb_posture.Baseline | None = None,
+    generation: str | None = None,
+) -> _tcb_posture.PostureView:
+    """Require that an **already verified** result's platform is patched.
+
+    The posture is read from the result's claim, ``cpu_claims.tcb_posture``,
+    and recomputed here from ``cpu_claims.snp_tcb`` (on TDX from
+    ``cpu_claims.intel_tcb``'s PCK SVNs and ``TEE_TCB_SVN``, against the
+    baseline's Intel entries, never from Intel's ``tcb_status``) against
+    ``baseline``: the one this SDK ships when ``None``, or yours
+    (:func:`occam.tcb_posture.load_baseline`), so that you need not trust the
+    service's. A decision rests on both sides: ``behind`` when either says
+    so, ``current`` or ``met`` only when every side that judged says so.
+
+    - ``current=True``: the verdict must be ``current``. ``unknown`` is
+      refused (a generation no bulletin gives a value for, no baseline,
+      nothing to judge).
+    - ``advisories``: each identifier must be ``met`` (an AMD bulletin or
+      an Intel advisory of the baseline: what it requires of the result's
+      generation or FMSPC reached; an FMSPC the baseline covers and the
+      advisory does not name is met). An identifier neither side knows is
+      refused, and so is one listed ``behind`` in a TDX claim of an
+      earlier service (``intel_tcb_level``: Intel's verdict).
+
+    A claim that disagrees with the recomputation under the **same**
+    baseline is refused whatever was asked: one of the two is wrong. The
+    SEV-SNP generation is ``generation`` when you give it, else the one the
+    claim names; with neither (a claim of a generation the verifier did not
+    know, or no claim at all) nothing is recomputed: the claim is then
+    accepted only when it was computed with the very baseline you hold (its
+    digest), and refused otherwise.
+
+    :returns: the :class:`occam.tcb_posture.PostureView` the decision rests on.
+    :raises ValueError: nothing required (neither ``current`` nor an
+        advisory).
+    :raises VerificationError: naming the rule, and for an advisory behind
+        the components it misses.
+    """
+    wanted = list(advisories)
+    if not current and not wanted:
+        raise ValueError("require_tcb_posture: name what you require, current=True or advisories")
+    base = baseline if baseline is not None else _tcb_posture.packaged_baseline()
+    try:
+        view = _tcb_posture.posture_of(result, base, generation=generation)
+    except ValueError as e:
+        raise VerificationError(f"the result's TCB posture cannot be read: {e}") from None
+    if view.claim is None and view.recomputed is None:
+        raise VerificationError("the result's TCB posture is unknown: " + "; ".join(view.notes))
+    if view.same_baseline:
+        diff = [a.id for a in view.advisories if a.disagrees]
+        if diff or view.claim.verdict != view.recomputed.verdict:
+            raise VerificationError(
+                "the result's posture claim disagrees with its recomputation under the same baseline "
+                f"(the claim says {view.claim.verdict}, the recomputation {view.recomputed.verdict}"
+                + (f"; {', '.join(diff)}" if diff else "") + ")")
+    if view.recomputed is None and view.claim.baseline_digest != base.digest:
+        raise VerificationError(
+            "the result's TCB posture could not be recomputed (" + "; ".join(view.notes) + ") and its claim "
+            "was judged with another baseline than yours: pass the generation, or the service's baseline")
+    if current and view.verdict != "current":
+        behind = [a for a in view.advisories if a.status == "behind"]
+        detail = "; ".join(f"{a.id} misses {_tcb_posture.missing_text(a.missing) or 'its fix'}" for a in behind)
+        raise VerificationError(f"the platform's TCB posture is {view.verdict}, not current"
+                                + (f": {detail}" if detail else ""))
+    for aid in wanted:
+        a = next((x for x in view.advisories if x.id == aid), None)
+        if a is None:
+            raise VerificationError(f"advisory {aid}: neither the result's claim nor the baseline judges it")
+        if a.status != "met":
+            need = f", missing {_tcb_posture.missing_text(a.missing)}" if a.missing else ""
+            fw = f" (install {a.firmware} or later)" if a.firmware else ""
+            raise VerificationError(f"advisory {aid} is {a.status}{need}{fw}")
+    return view
 
 
 def require_signed_policy(

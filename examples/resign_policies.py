@@ -49,6 +49,7 @@ from dataclasses import dataclass, field
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from occam import OccamClient, OccamError  # noqa: E402
+from occam import SIGNATURE_RETRIES  # noqa: E402
 from occam import tenant_signing as ts  # noqa: E402
 
 
@@ -244,10 +245,15 @@ def main() -> int:
                         help="delete this policy from the service and the file, then re-sign the rest")
     ap.add_argument("--dry-run", action="store_true", help="check and say what would be done; change nothing")
     ap.add_argument("--insecure", action="store_true", help="skip TLS verification (testing only)")
+    ap.add_argument("--retries", type=int, default=SIGNATURE_RETRIES, choices=range(0, 11), metavar="N",
+                    help="send a request again up to N times (0 to 10) on no answer or a 502, 503 or 504, "
+                         "never on a 4xx; a signature is read back before it is sent again, at the same "
+                         "epoch (default %(default)s, about a minute; 0 turns it off)")
     a = ap.parse_args()
 
     secret = first_line(a.client_secret_file, "--client-secret-file") if a.client_secret_file else None
-    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure)
+    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure,
+                         retries=a.retries)
     password = first_line(a.key_password_file, "--key-password-file").encode() if a.key_password_file else None
     try:
         key = ts.load_key_file(a.key, password)
@@ -298,8 +304,9 @@ def run(a: argparse.Namespace, client: OccamClient, key, doc: object, defs: list
             say("--dry-run: nothing submitted")
             return 0
         tenant = state["tenant_id"]
-        client.submit_policy_signature(epoch, ts.sign_policy_set(key, tenant, epoch, plan.definitions),
-                                       tenant_id=a.tenant_id)
+        client.submit_policy_signature_confirmed(
+            epoch, ts.sign_policy_set(key, tenant, epoch, plan.definitions), tenant_id=a.tenant_id,
+            remedy="run this same command again: it signs the set the service holds", log=say)
         after_state = client.get_policy_signature(a.tenant_id)
         if not after_state.get("signature_matches_current_set"):
             print("[resign] the service does not report the new signature as matching the stored set",

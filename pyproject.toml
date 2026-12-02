@@ -95,11 +95,12 @@ include = ["occam*"]
 # builder's Docker context, guest scripts and launch profiles; the Kubernetes
 # node and inference recipes' files, copied into the customer's QCOW2; the
 # NRI plugin's allowlist schema, applied before an allowlist is signed; the
-# TEE host scripts occam-host runs; the test kit's offline vectors.
+# TEE host scripts occam-host runs; the security-bulletin baseline the TCB
+# posture is judged with; the test kit's offline vectors.
 [tool.setuptools.package-data]
 occam = ["py.typed", "_image_assets/*.txt", "_image_assets/*.sh", "_image_assets/builder/*",
          "_image_assets/profiles/*.json", "_k8s_node/*",
-         "_k8s_schema/*.json", "_inference_node/*", "_host/*",
+         "_k8s_schema/*.json", "_inference_node/*", "_host/*", "_tcb/*",
          "testing/vectors/*"]
 
 [tool.pytest.ini_options]

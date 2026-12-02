@@ -1,7 +1,7 @@
 ---
 title: "Sign your policies"
 excerpt: "Make the policy that decides your attestations one you signed, so an operator who rewrites a row gets a refusal instead of a pass"
-updated: 2026-11-11
+updated: 2026-12-01
 status: built
 ---
 
@@ -280,8 +280,9 @@ curl -X POST "$OCCAM/api/v1/policies/signature" -H "Authorization: Bearer $TOKEN
 ```
 
 SDK: `client.set_whitelist_key(...)`, then
-`client.submit_policy_signature(epoch, signature)`. The signature is verified
-over the rows as stored, never over anything you send. Expected (`200`):
+`client.submit_policy_signature_confirmed(epoch, signature)`
+(`submit_policy_signature` sends the `POST` once and no more). The signature
+is verified over the rows as stored, never over anything you send. Expected (`200`):
 
 ```json
 { "tenant_id": "<uuid>", "set_epoch": 1, "policy_count": 1, "signer": "<thumbprint>" }
@@ -336,6 +337,21 @@ or deleting: it never signs. **Deleting** a policy of such a tenant is
 `resign_policies.py --delete <name>`: it checks that the store is your file,
 deletes, drops the policy from your file and signs the rest.
 
+**A transient failure on the signature** *(written and tested against
+stubs; not provoked on the live service)*. A lost answer, or a 502, 503 or
+504, on the signature right after a write is exactly when the window must
+not stay open. Every SDK tool that writes then signs submits through
+`submit_policy_signature_confirmed` (and `submit_whitelist_signature_confirmed`
+for gate 2): it reads `GET /api/v1/policies/signature` back, takes "the epoch
+in force is the one I signed and `signature_matches_current_set` is `true`"
+as the signature stored, and otherwise sends the SAME signature at the SAME
+epoch again, after 0.5 s, 1 s, 2 s, ..., `--retries` times (7 by default,
+about a minute; `--retries 0` turns it off). It never signs at a second
+epoch, and a 4xx is final. When it gives up it says `... is CHANGED AND NOT
+SIGNED: every attestation of the tenant is refused until it is` and names
+the command that finishes it: the same command again, which writes nothing
+twice and signs what the service holds.
+
 **Recovering a set left unsigned** - by a write made some other way, or by a
 service that did not yet refuse it: `resign_policies.py` alone signs the
 stored set again at the next epoch, only when your key is the signer and
@@ -353,6 +369,18 @@ only when the policy has one, so no digest signed before moved. A node whose
 root pins your key loads it only once your signature verifies there.
 `occam-k8s allowlist set` writes it and signs the set
 (`11-kubernetes-nodes.md`, section 7).
+
+**A firmware posture requirement is signed too** *(deployed, `report` included)*. A
+policy may carry `tcb_posture_required` (`none`, `current`, `advisories` or
+`report`)
+and `tcb_posture_advisories` ([Define an attestation
+policy](define-an-attestation-policy.md#requiring-the-firmware-posture)).
+Write both in your definition; the SDK signs them as the trailer `0xFE 0x07`
+after every other, only when the requirement is not `none`, so no digest
+signed before moved, and its `create_policy_body` always sends both fields
+so that the stored policy is the one you signed. `report` has a mode byte of
+its own: moving a policy from logging to blocking, or back, is a change you
+sign.
 
 **Retiring a policy is a change too** *(observed, by
 `withdraw_measurement.py --retire-emptied`)*. A policy that cannot be deleted is retired with `POST
@@ -476,6 +504,7 @@ and `GET /api/v1/attestations`.
 | `403` "The rotation is not signed by the outgoing key" | `rotation_signature` from another key, or for another `key_epoch` | Sign with the key in force, at `key_epoch + 1` |
 | `400`, `OCCAM_ERR_014`, "key_epoch must be greater than N; a rotation that does not advance it replays" | `PUT /whitelist/key` with a `key_epoch` not above the stored one (checked before the signature) | Rotate at `key_epoch + 1`, reading the current value from `GET /api/v1/whitelist/signature` |
 | `503 OCCAM_ERR_016` | audit-svc could not record the submission, so nothing was put in force | Retry once audit-svc is back |
+| `SignatureNotConfirmed`: "the policy set signature ... at epoch N: ...; the policy set is CHANGED AND NOT SIGNED: every attestation of the tenant is refused until it is. To finish: ..." | A tool wrote a policy, then its signature had no answer or a 502, 503 or 504 for longer than its `--retries`, or the epoch moved meanwhile | Run the command it names (the same command again) once the service answers; if it says another signature moved the epoch, read `GET /api/v1/policies/signature` first |
 | `onboard_tenant.py` / `enable_signed_policies` raises before any key | A digest differs between your file and the service | Nothing was registered; correct the field named |
 
 **When writing a policy**:

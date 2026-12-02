@@ -136,4 +136,6 @@ def test_the_sdks_exceptions_are_occam_errors():
                     and not issubclass(cls, OccamError)):
                 outside.append(f"{info.name}.{name}")
     assert sorted(outside) == ["k8s_join.JoinIncomplete", "k8s_join.JoinRefused", "k8s_join.NetIncomplete",
-                               "k8s_join.NetRefused", "k8s_join.ServerUnavailable"]
+                               "k8s_join.NetRefused", "k8s_join.ServerUnavailable",
+                               # host-audit.sh runs tcb_posture.py as a script, on the standard library alone
+                               "tcb_posture.BaselineRefused"]

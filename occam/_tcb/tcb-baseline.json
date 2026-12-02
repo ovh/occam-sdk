@@ -1,0 +1,134 @@
+{
+  "schema": "occam-tcb-baseline/v1",
+  "revision": 3,
+  "issued": "2026-12-01",
+  "amd": [
+    {
+      "id": "AMD-SB-3059",
+      "cves": ["CVE-2026-0462"],
+      "published": "2026-11-10",
+      "summary": "a malicious hypervisor attacking SEV-SNP guests",
+      "source": "https://www.amd.com/en/resources/product-security/bulletin/AMD-SB-3059.html",
+      "fixed": {
+        "Turin": {"firmware": "TurinPI_1.0.0.C", "sev_firmware": "SEV 1.3A.0A", "min": {"snp": 8}},
+        "Genoa": {"firmware": "GenoaPI_1.0.0.K", "sev_firmware": "SEV 1.3A.04", "min": {"snp": 30}},
+        "Milan": {"firmware": "MilanPI-SP3_1.0.0.L", "sev_firmware": "SEV 1.3A.03", "min": {"snp": 31}}
+      }
+    }
+  ],
+  "intel": {
+    "advisories_of_interest": [],
+    "tdx_platforms": {
+      "00a06d080000": {"tcb_evaluation": 22, "tdx_modules": ["TDX_01", "TDX_03"], "source": "https://api.trustedservices.intel.com/tdx/certification/v4/tcb?fmspc=00a06d080000&update=early"},
+      "70a06d070000": {"tcb_evaluation": 22, "tdx_modules": ["TDX_01", "TDX_03"], "source": "https://api.trustedservices.intel.com/tdx/certification/v4/tcb?fmspc=70a06d070000&update=early"},
+      "b0c06f000000": {"tcb_evaluation": 22, "tdx_modules": ["TDX_01", "TDX_03"], "source": "https://api.trustedservices.intel.com/tdx/certification/v4/tcb?fmspc=b0c06f000000&update=early"}
+    },
+    "tdx": [
+      {
+        "id": "INTEL-SA-01314",
+        "cves": ["CVE-2025-22885"],
+        "published": "2026-02-10",
+        "summary": "2025.4 IPU, Intel TDX module advisory",
+        "source": "https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-01314.html",
+        "fixed": {
+          "00a06d080000": {"tcb_date": "2026-02-11", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 13, "TDX_03": 7}}},
+          "70a06d070000": {"tcb_date": "2026-02-11", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 13, "TDX_03": 7}}},
+          "b0c06f000000": {"tcb_date": "2026-02-11", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 13, "TDX_03": 7}}}
+        }
+      },
+      {
+        "id": "INTEL-SA-01379",
+        "cves": ["CVE-2025-31936"],
+        "published": "2026-08-11",
+        "summary": "Intel Xeon 6 processor firmware advisory",
+        "source": "https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-01379.html",
+        "fixed": {
+          "00a06d080000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}},
+          "70a06d070000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}
+        }
+      },
+      {
+        "id": "INTEL-SA-01397",
+        "cves": ["CVE-2025-27572", "CVE-2025-27940", "CVE-2025-30513", "CVE-2025-31944", "CVE-2025-32007", "CVE-2025-32467"],
+        "published": "2026-02-10",
+        "summary": "2026.1 IPU, Intel TDX module advisory",
+        "source": "https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-01397.html",
+        "fixed": {
+          "00a06d080000": {"tcb_date": "2026-02-11", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 13, "TDX_03": 7}}},
+          "70a06d070000": {"tcb_date": "2026-02-11", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 13, "TDX_03": 7}}},
+          "b0c06f000000": {"tcb_date": "2026-02-11", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 13, "TDX_03": 7}}}
+        }
+      },
+      {
+        "id": "INTEL-SA-01404",
+        "cves": ["CVE-2025-31938"],
+        "published": "2026-08-11",
+        "summary": "Intel Xeon 6 processor with Intel TDX advisory",
+        "source": "https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-01404.html",
+        "fixed": {
+          "00a06d080000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}},
+          "70a06d070000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}
+        }
+      },
+      {
+        "id": "INTEL-SA-01419",
+        "cves": ["CVE-2025-31356"],
+        "published": "2026-08-11",
+        "summary": "2026.2 IPU, Intel TDX module advisory",
+        "source": "https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-01419.html",
+        "fixed": {
+          "00a06d080000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 15, "TDX_03": 9}}},
+          "70a06d070000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 15, "TDX_03": 9}}},
+          "b0c06f000000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 15, "TDX_03": 9}}}
+        }
+      },
+      {
+        "id": "INTEL-SA-01428",
+        "cves": ["CVE-2025-35973"],
+        "published": "2026-08-11",
+        "summary": "Intel processor firmware advisory",
+        "source": "https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-01428.html",
+        "fixed": {
+          "00a06d080000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}},
+          "70a06d070000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}
+        }
+      },
+      {
+        "id": "INTEL-SA-01436",
+        "cves": ["CVE-2026-20705", "CVE-2026-20775", "CVE-2026-20885"],
+        "published": "2026-08-11",
+        "summary": "2026.3 IPU, Intel TDX module advisory",
+        "source": "https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-01436.html",
+        "fixed": {
+          "00a06d080000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 15, "TDX_03": 9}}},
+          "70a06d070000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 15, "TDX_03": 9}}},
+          "b0c06f000000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"tdx_module": {"TDX_01": 15, "TDX_03": 9}}}
+        }
+      },
+      {
+        "id": "INTEL-SA-01439",
+        "cves": ["CVE-2026-20898"],
+        "published": "2026-08-11",
+        "summary": "Intel Xeon processor with Alias Checking Trusted Module advisory",
+        "source": "https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-01439.html",
+        "fixed": {
+          "00a06d080000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}},
+          "70a06d070000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}},
+          "b0c06f000000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [5, 5, 2, 2, 6, 1, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 11, "tdx": [5, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}
+        }
+      },
+      {
+        "id": "INTEL-SA-01442",
+        "cves": ["CVE-2026-20713", "CVE-2026-20901"],
+        "published": "2026-08-11",
+        "summary": "2026.3 IPU, Intel Xeon processor firmware advisory",
+        "source": "https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-01442.html",
+        "fixed": {
+          "00a06d080000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}},
+          "70a06d070000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [8, 8, 2, 2, 7, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 13, "tdx": [5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}},
+          "b0c06f000000": {"tcb_date": "2026-08-12", "tcb_evaluation": 22, "min": {"sgx": [5, 5, 2, 2, 6, 1, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0], "pcesvn": 11, "tdx": [5, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}
+        }
+      }
+    ]
+  }
+}

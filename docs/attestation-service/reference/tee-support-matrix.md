@@ -305,11 +305,17 @@ manufacturer-verified currency on the strength of a number an operator typed.
 `NotPublished` claims nothing about currency at all.
 
 **On TDX, nothing either - and `strict` can pass.** Intel publishes a
-verdict, so a TDX attestation can be proven current: `UpToDate` is observed,
-which `strict` accepts and which it refuses on every SEV-SNP
-attestation. What it does not give you is an operator floor: an Intel verdict
-other than `UpToDate` or `SwHardeningNeeded` refuses, and nothing lets you
-demand more than Intel does.
+verdict: `UpToDate` is observed, which `strict` accepts and which it refuses
+on every SEV-SNP attestation. That verdict is read from Intel's standard TCB
+info, which lags the evaluation Intel publishes early (`update=early`): when
+last read, the standard feed (evaluation 20) called this deployment's TDX
+hosts `UpToDate` while the early one (evaluation 22) lists advisories
+against them. `UpToDate` is Intel's word on the standard feed, not "current".
+An Intel verdict other than `UpToDate` or `SwHardeningNeeded` refuses. To
+demand more, use the TCB posture (`cpu_claims.tcb_posture`), judged against
+oCCAM's signed baseline and its Intel entries read from the newer evaluation,
+and a policy's posture requirement; for TDX this is written and tested, not
+deployed yet.
 
 **Intel SGX** is not supported: it was removed, its verifier
 never having run against an SGX quote.

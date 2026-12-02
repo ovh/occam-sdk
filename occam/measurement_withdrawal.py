@@ -109,6 +109,14 @@ unchanged.
 back in the shape it was read in. The client's own errors (:class:`ApiError`
 and the rest of :class:`OccamError`) are not wrapped: a caller tells a refusal
 of this procedure (:class:`WithdrawRefused`) from a failure of the service.
+Each signature goes through the client's ``submit_*_signature_confirmed``: a
+lost answer or a 502, 503 or 504 is read back and the same signature sent
+again at the same epoch when nothing was stored, as many times as the client's
+``retries``; when that cannot be confirmed,
+:class:`occam.errors.SignatureNotConfirmed` says what is left unsigned, and
+running the same withdrawal again finishes it (above). A whitelist row
+already gone when removed (a DELETE the client sent again after a transient
+failure whose first one landed) counts as removed.
 """
 
 from __future__ import annotations
@@ -123,7 +131,7 @@ from typing import Any
 
 from . import tenant_signing as ts
 from ._files import write_text_atomic
-from .errors import OccamError
+from .errors import NotFound, OccamError
 
 __all__ = ["LIVE_ENCLAVES_TEXT", "REASONS", "WithdrawRefused", "WithdrawResult", "normalise_measurement",
            "reseal", "withdraw_measurement", "withdraw_measurements"]
@@ -132,6 +140,12 @@ __all__ = ["LIVE_ENCLAVES_TEXT", "REASONS", "WithdrawRefused", "WithdrawResult",
 #: (``*"live enclave(s) last attested with"*``) to retry the withdrawal while
 #: an old node still heartbeats.
 LIVE_ENCLAVES_TEXT = "live enclave(s) last attested with"
+
+#: What finishes a withdrawal whose signature could not be confirmed (said by
+#: :class:`occam.errors.SignatureNotConfirmed`): the same withdrawal run again
+#: signs what this one left unsigned, as step 0 reads it.
+RUN_AGAIN = ("run the same withdrawal again: it changes nothing twice and signs again what this run left "
+             "unsigned")
 
 #: Every refusal's reason, a closed set.
 REASONS = ("bad_measurement", "not_signer", "not_listed", "no_usage", "stale_unknown", "live_enclaves",
@@ -245,7 +259,8 @@ def _sign_whitelist(client: Any, key: Any, tenant: str, t: str | None, wl: dict[
                               "sign_whitelist), after "
                               "checking every row", reason="whitelist_unexpected")
     epoch = int(wl["set_epoch"]) + 1
-    out = client.submit_whitelist_signature(epoch, ts.sign_whitelist(key, tenant, epoch, held_rows), tenant_id=t)
+    out = client.submit_whitelist_signature_confirmed(epoch, ts.sign_whitelist(key, tenant, epoch, held_rows),
+                                                      tenant_id=t, remedy=RUN_AGAIN, log=log)
     log(f"whitelist re-signed at epoch {epoch}: {out.get('measurement_count')} measurement(s)")
     for row in held_rows:
         log(f"  signed {row}")
@@ -284,7 +299,8 @@ def reseal(
     defs = _defs(json.loads(path.read_text(encoding="utf-8")))
     if _set_left_unsigned(state, defs, policies, touching=False):
         epoch = int(state["set_epoch"]) + 1
-        client.submit_policy_signature(epoch, ts.sign_policy_set(key, tenant, epoch, defs), tenant_id=t)
+        client.submit_policy_signature_confirmed(epoch, ts.sign_policy_set(key, tenant, epoch, defs), tenant_id=t,
+                                                 remedy=RUN_AGAIN, log=log)
         result.policy_set_epoch = epoch
         log(f"the policy set was left unsigned by an interrupted run: re-signed at epoch {epoch}")
     allowed = {str(r).lower() for r in allowed_rows}
@@ -524,7 +540,8 @@ def withdraw_measurements(
                                   "signing; the tenant stays refused until a matching set is signed",
                                   reason="digests_differ")
         epoch = int(state["set_epoch"]) + 1
-        client.submit_policy_signature(epoch, ts.sign_policy_set(key, tenant, epoch, defs), tenant_id=t)
+        client.submit_policy_signature_confirmed(epoch, ts.sign_policy_set(key, tenant, epoch, defs), tenant_id=t,
+                                                 remedy=RUN_AGAIN, log=log)
         result.policy_set_epoch = epoch
         write_text_atomic(path, json.dumps(doc, indent=2) + "\n")
         log(f"policy set re-signed at epoch {epoch}; {policies} updated")
@@ -532,7 +549,13 @@ def withdraw_measurements(
     # 2. whitelist: every row removed, then ONE signature over the rows read
     # at step 0, less the values
     for m in ms:
-        r = client.remove_measurement(m, tenant_id=t)
+        try:
+            r = client.remove_measurement(m, tenant_id=t)
+        except NotFound:
+            # A DELETE the client sent again after a 502, 503 or 504 whose
+            # first one landed: the row is gone, which is what was asked.
+            log(("" if len(ms) == 1 else f"{m[:16]}... ") + "already off the whitelist")
+            continue
         log(("" if len(ms) == 1 else f"{m[:16]}... ") + f"removed from the whitelist (audited: {r.get('audited')})")
     wl = client.get_whitelist_signature(t)
     if wl.get("public_key"):

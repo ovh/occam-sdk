@@ -1,7 +1,7 @@
 ---
 title: "Build a cVM image and get it attested"
 excerpt: "Turn your Ubuntu cloud QCOW2 into a cVM whose encrypted, dm-verity-checked root and encrypted /data open only after the cVM has attested - occam-image build, verify, register and releaser, on AMD SEV-SNP and Intel TDX"
-updated: 2026-11-20
+updated: 2026-12-01
 status: built
 ---
 
@@ -272,10 +272,18 @@ occam-image profiles
 
 ```text
 profiles of the copy packaged in occam-sdk 1.1.0 (…/site-packages/occam/_image_assets):
-snp-epyc-v4-2c-2g  SEV_SNP  2 vCPU  2G  firmware sha256 1eb00a4ec5e48a4ffe2719be46e721289759a4cc7c322956f79dccd20e034d7a
-    firmware from: sudo ./build-amdsev-ovmf.sh (RELEASE, edk2 6abc1c0658): /opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd
-tdx-u2510-4c-8g  TDX  4 vCPU  8G  firmware sha256 a8135e3ddf1a3217cf36fa579c3cd24baed74a7879a656a5d7097e828af0a72e
-    firmware from: Ubuntu 25.10 package ovmf 2025.02-8ubuntu3 (ovmf_2025.02-8ubuntu3_all.deb): /usr/share/ovmf/OVMF.fd
+snp-ch-stage0-2c-2g  SEV_SNP  2 vCPU  2G  firmware sha256 4b4c2a3c877cdae6eb4c4a8642288d28155ec4df0fbbe5bd168d65951d6e25d9
+    firmware from: Oak's stage0 (project-oak/oak 51814eefcdd50d58866a1f13268e162718b82a54, built in Oak's development container) with oCCAM's two stage0 patches (the kernel hashes table checked, VMPCK0 left to the kernel), the raw firmware, never the IGVM file; published by the control plane as oak-stage0-51814eef-occam-4b4c2a3c: occam-firmware fetch, or occam-image register --firmware, fetches it and checks its SHA-256
+snp-epyc-v4-2c-2g  SEV_SNP  2 vCPU  2G  firmware sha256 9bc9ce1f1ad3769325f6fead0d391be002708e3353e01b3b3a886925232c28e6
+    firmware from: AMD's AmdSev OVMF, a RELEASE build of edk2 556dcfb466 (edk2-stable202611), published by the control plane as amdsev-release-556dcfb466-9bc9ce1f: occam-firmware fetch, or occam-image build --firmware, fetches it and checks its SHA-256
+snp-epyc-v4-4c-8g  SEV_SNP  4 vCPU  8G  firmware sha256 9bc9ce1f1ad3769325f6fead0d391be002708e3353e01b3b3a886925232c28e6
+    firmware from: AMD's AmdSev OVMF, a RELEASE build of edk2 556dcfb466 (edk2-stable202611), published by the control plane as amdsev-release-556dcfb466-9bc9ce1f: occam-firmware fetch, or occam-image build --firmware, fetches it and checks its SHA-256
+tdx-u2510-4c-8g  TDX  4 vCPU  8G  firmware sha256 83e3549c312d98f6dfa21676826a8d1f18f90cc3ff35699c459b7ce4497ed2be
+    firmware from: Ubuntu 25.10 package ovmf 2025.02-8ubuntu3.2 (ovmf_2025.02-8ubuntu3.2_all.deb): /usr/share/ovmf/OVMF.fd
+    images: its ACPI digests are an image launch
+tdx-u2604-b300x8-16c-64g  TDX  16 vCPU  64G  firmware sha256 a8135e3ddf1a3217cf36fa579c3cd24baed74a7879a656a5d7097e828af0a72e
+    firmware from: Ubuntu 25.10 package ovmf 2025.02-8ubuntu3 (ovmf_2025.02-8ubuntu3_all.deb): /usr/share/ovmf/OVMF.fd, published as ubuntu-25.10-ovmf-2025.02-8ubuntu3
+    gpu: 8 functions 0000:1a:00.0 0000:40:00.0 0000:62:00.0 0000:73:00.0 0000:9a:00.0 0000:bd:00.0 0000:df:00.0 0000:f0:00.0 (a GPU image: --weights-image and --weights-root-hash, or --weights-size)
     images: its ACPI digests are an image launch
 ```
 
@@ -287,7 +295,7 @@ OVMF and check it:
 
 ```bash
 # your Linux machine
-sha256sum OVMF.fd      # must print the profile's 1eb00a4e…034d7a
+sha256sum OVMF.fd      # must print the profile's 9bc9ce1f…28e6
 ```
 
 A profile is a promise about the host: the cVM must be launched with exactly
@@ -561,8 +569,7 @@ occam-image releaser out/ --release-key release-key.pub.pem --release-log https:
 ```
 
 Take the release key's public half once, from the bucket
-(`https://<storage-host>/release-log/release-key.pub.pem`) or the oCCAM repository
-(`release-key.pub.pem`), and **compare its key id
+(`https://<storage-host>/release-log/release-key.pub.pem`), and **compare its key id
 with one you obtained outside the control plane** (the operator's
 announcement, your contract): `python -c "from occam import release_statement as r;
 print(r.key_id(r.load_public_key(open('release-key.pub.pem','rb').read())))"` must print
@@ -759,7 +766,7 @@ its launch shape is the one `image-guest.sh` applies (the profile's QEMU
 package version, 4 vCPU, 8G, those devices).
 
 ```bash
-# the TEE host, as root, from a checkout of oCCAM (SEV-SNP: or the SDK's occam/_image_assets)
+# the TEE host, as root: image-guest.sh as `occam-host scripts --out DIR` writes it (the SDK's occam/_image_assets)
 sudo ./image-guest.sh out/ --ovmf <the profile's firmware> --enrolment-credential image.credential
 ```
 
@@ -888,7 +895,7 @@ occam-image build --qcow2 app.qcow2 --profile tdx-u2510-4c-8g --key-mode split \
 occam-image verify out/ --firmware --cp "$OCCAM"
 # after register (--firmware --credential-out FILE), on the TDX host
 occam-image releaser out/ --decision-plane-measurement <HEX96> --listen 127.0.0.1:8099
-# the launcher (step 6), as root on the TDX host, from a checkout of oCCAM
+# the launcher (step 6), as root on the TDX host: image-guest.sh as `occam-host scripts --out DIR` writes it
 sudo ./image-guest.sh out/ --ovmf OVMF.fd --enrolment-credential FILE
 ```
 

@@ -1,7 +1,7 @@
 ---
 title: "Confidential inference from an OpenAI client"
 excerpt: "occam-ci-proxy: an OpenAI-compatible API on 127.0.0.1 that verifies the inference VM, then encrypts each request end to end to a key born in it - your client changes only its base_url"
-updated: 2026-11-16
+updated: 2026-11-30
 status: built
 ---
 
@@ -155,6 +155,9 @@ unsigned one and kept the previous list.
 | `--image-measurement` | the measurement of the inference image | the image's owner, who built and registered it |
 | `--tee-type`, `--tcb-status` | what you accept: `TDX_WITH_NVIDIA_GPU` or `SEV_SNP_WITH_NVIDIA_GPU` with GPUs, `TDX` or `SEV_SNP` without; `UpToDate`, and `NotPublished` for SEV-SNP | your decision |
 | `--require-gpu`, `--gpu-hwmodel` | the fewest GPUs, and the chips you accept | your decision |
+| `--refuse-advisory ID` (optional, repeatable) | accept the inference VM only when its platform meets this security bulletin, `AMD-SB-3059` for instance (`occam.verify.require_tcb_posture`, refusal rule `tcb_posture`). On an Intel TDX VM the service as deployed names Intel's verdict, its advisories each `behind`, so naming an `INTEL-SA` advisory refuses every VM Intel lists it for; an `INTEL-SA` advisory judged against the level that fixes it needs a newer service (written and tested, not yet deployed) and an SDK that ships baseline revision 3 | your decision |
+| `--require-posture current` (optional) | accept only a platform current on every bulletin of the baseline the SDK ships (on Intel TDX: as deployed, current only when Intel's verdict is `UpToDate` and lists no advisory; with a newer service, not yet deployed, every Intel entry of the baseline met, an FMSPC it does not cover `unknown` and refused) | your decision |
+| `--show-advisories` (optional) | name each accepted key's advisories in the proxy's log; refuses nothing | off |
 | `--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]` (1.1.0, optional) | a floor for the decision plane's own SEV-SNP evidence: its committed and launch TCB and its VCEK's level | your decision; without it no such floor applies |
 | `--policy-id` (optional) | the policy the result must name | the image's owner |
 

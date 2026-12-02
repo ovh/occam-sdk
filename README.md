@@ -25,8 +25,10 @@ You take the operator's word that nobody looks, and that includes us, who run oC
 **What oCCAM changes.** Your workload runs in a confidential VM whose memory the processor encrypts,
 and no secret reaches it until the chip's signed measurement of what booted matches the value you
 approved. You do not have to take the verifier's word either: anyone can recompute its measurement
-from the published launch bundle, and every release of it is written in a signed, append-only log,
-so the operator cannot quietly serve you a build the log does not hold.
+from the published launch bundle, rebuild its binaries from the sources each version publishes in
+[github.com/ovh/occam-transparency](https://github.com/ovh/occam-transparency), and every release of
+it is written in a signed, append-only log, so the operator cannot quietly serve you a build the log
+does not hold.
 
 **What you still trust.** The AMD, Intel and NVIDIA silicon and their keys. Side channels,
 availability and keys you choose to let the service store whole are outside what this proves
@@ -56,7 +58,12 @@ Everything a tenant and a Relying Party need on **their own** side, in one `pip 
 - **Sign what you approve** (your policies, your whitelist, your enrolment credentials) with a key
   that never leaves your machine.
 - **Build a confidential VM** from an ordinary QCOW2 with `occam-image`, and recompute its launch
-  measurement yourself before you register it.
+  measurement yourself before you register it. On SEV-SNP the service also computes the measurement
+  of a launch by Cloud Hypervisor from Oak's stage0 (`compute_measurement(..., vmm="cloud-hypervisor")`).
+- **Check the firmware against security bulletins**: each result names its platform's posture
+  (`current`, `behind` or `unknown`, per AMD or Intel bulletin), which `occam.tcb_posture` recomputes
+  from the result's own TCB levels against the baseline the SDK ships, for AMD SEV-SNP and Intel TDX;
+  `occam.verify.require_tcb_posture` and your signed policy can refuse a platform behind.
 - **Keep your secrets yours**: release them through the service after attestation, split them so
   that the service never holds a whole key, or serve them entirely from your side with your own
   releaser.
@@ -93,8 +100,12 @@ python -m pip install occam_sdk-1.1.0-py3-none-any.whl              # verificati
 python -m pip install 'occam_sdk-1.1.0-py3-none-any.whl[image]'     # adds sev-snp-measure, to recompute SEV-SNP measurements
 ```
 
-**From a checkout** of the public repository, at its root:
-`python -m pip install '.[image]'`.
+**From a checkout** of the public repository, at the release's signed tag:
+
+```bash
+git clone --branch occam-sdk-v1.1.0 https://github.com/ovh/occam-sdk
+python -m pip install './occam-sdk[image]'
+```
 
 Python 3.10 or later (tested on 3.12, on Linux and Windows). One required dependency, `cryptography>=50.0.1`
 (ES256, the AMD certificate chain, the tenant's signatures, ML-KEM-768). The
