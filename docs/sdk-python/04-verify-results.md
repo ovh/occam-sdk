@@ -1,7 +1,7 @@
 ---
 title: "Verify results"
 excerpt: "Relying Party: verify an Attestation Result with public GETs only, pin the signed policy, look up revocation, and check the key that signed it"
-updated: 2026-11-30
+updated: 2026-12-03
 status: built
 ---
 
@@ -197,17 +197,16 @@ Each step, and why:
   `behind` with the components it misses, or `no_value`. On SEV-SNP the
   level judged is the lowest of `committed`, `launch` and `signing`, so a
   guest started before a firmware update stays `behind` until relaunched. On
-  TDX, a result of the service as deployed carries Intel's verdict and its
-  advisories (`level` `intel_tcb_level`); a newer service (written and tested,
-  not yet deployed) judges TDX exactly as SEV-SNP,
+  TDX, the service judges exactly as SEV-SNP,
   against the baseline's Intel entries (the level that fixes each `INTEL-SA`
   advisory per platform family, FMSPC, read from Intel's early TCB
   information): the level judged is the PCK certificate's SGX components and
   PCESVN and the TD report's `TEE_TCB_SVN` (`level` `pck_and_tee_tcb_svn`),
   `missing` names the TDX parts below (`sgx`, `pcesvn`, `tdx`,
   `tdx_module`), and an FMSPC the baseline does not cover is `unknown`. The
-  SDK reads both forms, and its recomputation of a TDX result is the new
-  rule (unreleased).
+  SDK reads both forms (a stored result of before carries Intel's verdict,
+  `level` `intel_tcb_level`), and its recomputation of a TDX result is the
+  new rule.
   `result.advisories()` lists what the result says;
   `occam.tcb_posture.list_advisories(result)` recomputes it from the
   result's own TCB levels against the baseline you hold and reports a claim

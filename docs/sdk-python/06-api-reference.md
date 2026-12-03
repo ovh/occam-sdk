@@ -1,7 +1,7 @@
 ---
 title: "SDK reference"
 excerpt: "Every public symbol and command of occam-sdk 1.1.0, its signature as the code declares it, and one example"
-updated: 2026-12-01
+updated: 2026-12-03
 status: built
 ---
 
@@ -407,15 +407,21 @@ result's `enclave_encryption_key` claim. Interop with the Rust unwrap is
 | `PUBKEY_LEN` | `65` | none |
 | `wrap_v2` | `wrap_v2(recipient_pubkey: bytes, plaintext: bytes) -> dict[str, Any]`: `{"v": 2, "enc", "ct"}`, HPKE base mode, single-shot, X-Wing (KEM 0x647a), HKDF-SHA256, AES-256-GCM through `cryptography`'s own HPKE; `info` = `DOMAIN_V2` then the 1216-byte key, the AAD empty; `VerificationError` if the key is not an X-Wing key | `wrap_v2(unb64u(result.other["enclave_encryption_key_xwing"]), share)` |
 | `unwrap_v2` | `unwrap_v2(seed: bytes, wrapped: dict[str, Any]) -> bytes`, the recipient's side, the 32-byte X-Wing seed; one `VerificationError` for every failed step | `unwrap_v2(seed, w) == share` |
-| `wrap_for` | `wrap_for(p256_pubkey, xwing_pubkey, plaintext) -> dict or None`: v2 whenever an X-Wing key is given (never v1 then), v1 to the P-256 key otherwise, `None` without either; `occam_shared::secret_wrap::wrap_for`'s choice | `wrap_for(p, x, share)["v"] == 2` |
+| `wrap_for` | `wrap_for(p256_pubkey, xwing_pubkey, plaintext, mlkem1024p384_pubkey=None) -> dict or None`: v3 whenever an MLKEM1024-P384 key is given (never v2 or v1 then), else v2 whenever an X-Wing key is given (never v1 then), v1 to the P-256 key otherwise, `None` without any; `occam_shared::secret_wrap::wrap_for`'s choice | `wrap_for(p, x, share)["v"] == 2` |
 | `xwing_public_key` | `xwing_public_key(seed: bytes) -> bytes`, the 1216-byte public key of a seed | none |
 | `DOMAIN_V2`, `XWING_PUBKEY_LEN` | `b"occam/secret-wrap/v2"`, `1216` | none |
 | `VERSION`, `VERSION_V2`, `XWING_ENC_LEN`, `XWING_SEED_LEN` | `1`, `2` (the wire's `v`), `1120` (a v2 `enc`), `32` | none |
+| `wrap_v3` | `wrap_v3(recipient_pubkey: bytes, plaintext: bytes) -> dict[str, Any]`: `{"v": 3, "enc", "ct"}`, HPKE base mode, single-shot, MLKEM1024-P384 (KEM 0x0051), HKDF-SHA384, AES-256-GCM through `cryptography`'s own HPKE; `info` = `DOMAIN_V3` then the 1665-byte key, the AAD empty; `VerificationError` if the key is not such a key | `wrap_v3(unb64u(result.other["enclave_encryption_key_mlkem1024p384"]), share)` |
+| `unwrap_v3` | `unwrap_v3(seed: bytes, wrapped: dict[str, Any]) -> bytes`, the recipient's side, the 32-byte seed; one `VerificationError` for every failed step | `unwrap_v3(seed, w) == share` |
+| `mlkem1024p384_public_key` | `mlkem1024p384_public_key(seed: bytes) -> bytes`, the 1665-byte public key of a seed | none |
+| `DOMAIN_V3`, `MLKEM1024P384_PUBKEY_LEN` | `b"occam/secret-wrap/v3"`, `1665` | none |
 
 `OccamClient.get_secret_wrap_policy(tenant_id)` and
 `require_secret_wrap_v2(tenant_id, *, force=False)` read
 and set the tenant's requirement of v2 (`GET`/`PUT
 /tenants/{id}/secret-wrap-policy`, one-way; every tenant from 2027-01-01).
+`require_secret_wrap_v3(tenant_id, *, force=False)` sets the requirement of
+v3 the same way (one-way, no date for every tenant; v2 left as it is).
 
 ## Enrolment credentials, `occam.enrolment_credential` (on your machine)
 
@@ -552,7 +558,7 @@ the reason on a refusal; [Verify results](04-verify-results.md#the-decision-plan
 
 ## Confidential inference
 
-X-Wing only, the API key list signed. The procedure is
+MLKEM1024-P384 only (HKDF-SHA384, AES-256-GCM; it replaces X-Wing), the API key list signed. The procedure is
 [chapter 12](12-confidential-inference-proxy.md); `occam-ci-proxy --gateway
 URL --issuer URL --audience A (--decision-plane-measurement HEX96 ... |
 --release-key F --release-statements PATH) [--min-dp-snp-tcb FLOOR]
@@ -565,8 +571,8 @@ statements together, their measurements added).
 | Module | Public symbols |
 |---|---|
 | `occam.inference_binding` | `ci_key_nonce(key_config, *, not_after, client_nonce) -> bytes`, the nonce a gateway's result carries; `eat_nonce(nonce) -> str`; `BindingRefused` (`.refusal` one of `REFUSALS`); `CI_KEY_NONCE_DOMAIN`, `NONCE_LEN` (32), `EAT_NONCE_CHARS` (43), `MAX_KEY_CONFIG_BYTES` (2048) |
-| `occam.ohttp` | RFC 9458 and 9292: `parse_key_config`, `KeyConfig`, `encapsulate_request`, `ClientResponseContext`, `encode_request`, `decode_response`, `check_available` (raises `OhttpError` on a `cryptography` without ML-KEM-768), and the gateway's half for tests (`decapsulate_request`, `GatewayResponseContext`, `decode_request`, `encode_response`, `BinaryRequest`, `BinaryResponse`); the chunked response of a streamed answer (`ChunkedResponseReader`, `open_chunked_response`, `ChunkSealer`, `StreamTruncated`, `CHUNKED_RESPONSE_TYPE`, `MAX_CHUNK_CIPHERTEXT`); `OhttpError`, `BinaryHttpError`; `SUITE` (`KEM_XWING`, `KDF_HKDF_SHA256`, `AEAD_AES_256_GCM`), `AEAD_AES_128_GCM` |
-| `occam.hpke_xwing` | HPKE base mode with X-Wing over `cryptography`: `XWING` (an `XWingKem`), `key_schedule`, `setup_base_sender`, `setup_base_receiver`, `labeled_extract`, `labeled_expand`, `Context` (`seal`, `open`, `export`), `HpkeError`; `KEM_XWING`, `KDF_HKDF_SHA256`, `AEAD_AES_128_GCM`, `AEAD_AES_256_GCM`, `AEAD_CHACHA20_POLY1305` |
+| `occam.ohttp` | RFC 9458 and 9292: `parse_key_config`, `KeyConfig`, `encapsulate_request`, `ClientResponseContext`, `encode_request`, `decode_response`, `check_available` (raises `OhttpError` on a `cryptography` without ML-KEM-1024), and the gateway's half for tests (`decapsulate_request`, `GatewayResponseContext`, `decode_request`, `encode_response`, `BinaryRequest`, `BinaryResponse`); the chunked response of a streamed answer (`ChunkedResponseReader(secret, enc, aead_id, *, kdf_id)`, `open_chunked_response`, `ChunkSealer(secret, enc, aead_id, response_nonce, *, kdf_id)`, `StreamTruncated`, `CHUNKED_RESPONSE_TYPE`, `MAX_CHUNK_CIPHERTEXT`; the response keys derived with the suite's KDF); `OhttpError`, `BinaryHttpError`; `SUITE` (`KEM_MLKEM1024_P384`, `KDF_HKDF_SHA384`, `AEAD_AES_256_GCM`), `KDF_HKDF_SHA256`, `AEAD_AES_128_GCM` |
+| `occam.hpke_mlkem1024p384` | HPKE base mode with MLKEM1024-P384 over `cryptography` (formerly `occam.hpke_xwing`): `MLKEM1024_P384` (an `MlKem1024P384Kem`), `key_schedule`, `setup_base_sender`, `setup_base_receiver`, `labeled_extract(..., *, kdf_id)`, `labeled_expand(..., *, kdf_id)`, `Context` (`seal`, `open`, `export`), `HpkeError`; `KEM_MLKEM1024_P384`, `KDF_HKDF_SHA256`, `KDF_HKDF_SHA384`, `AEAD_AES_128_GCM`, `AEAD_AES_256_GCM`, `AEAD_CHACHA20_POLY1305` |
 | `occam.ci_wire` | the gateway's three routes (`KEYS_PATH`, `ATTESTATION_PATH`, `OHTTP_PATH`): `GatewayClient(base_url, *, timeout=30.0, context=None, allow_http=False)` (`keys()`, `attestation(key_id, nonce)`, `ohttp(enc_request)`, `ohttp_exchange(enc_request) -> OhttpAnswer`), `GatewayKey`, `OhttpAnswer`, `GatewayError`, `KeyRefused`, `OHTTP_KEY_PROBLEM` |
 | `occam.ci_proxy` | `ProxyPolicy` (every value yours: issuer, audience, decision-plane and image measurements, TEE types, TCB statuses, GPUs, policy id, result age, release statements and keys, and since 1.1.0 `dp_snp_tcb_floor`; built with `ProxyPolicy.of(...)`, which checks every value, `.pins()` the measurements in force), `verify_gateway_key(gateway, policy, *, now=None, allow_http=False, context=None, log=None) -> VerifiedKey`, `Proxy` (`current_key`, `forget_key`, `forward`), `serve(proxy, host, port)` (loopback only), `ProxyRefused`, `Streamed`, `error_event`, `ROUTES`, `main` |
 | `occam.ci_api_keys` | `sign` 1.1.0: `fingerprint(key) -> str`, `new_key() -> str`, `parse_list(text: bytes) -> list[str]` (the gateway's rules), `render_list(fingerprints, *, comment=None) -> bytes`, `sign(key, image_id, text, *, last_epoch=None, now_ms=None) -> (bytes, int)` (the list signed by the tenant's policy key for one image, and its epoch); `ApiKeyListError`; `SECRET_NAME` (`"ci-api-keys"`), `MAX_KEY_BYTES`, `MAX_KEYS`, `MAX_LIST_BYTES`; `python -m occam.ci_api_keys new \| fingerprint \| check \| sign` |
@@ -846,7 +852,7 @@ bl,tee,snp,ucode[,fmc]` holds every decision-plane evidence to a SEV-SNP
 floor (also on `occam-image releaser` and `occam-ci-proxy`, and
 `verify_signer_evidence(snp_tcb_floor=...)`); without `--min-dp-snp-tcb`
 the releaser prints a warning at start. `--require-wrap-v2` refuses
-a v1 wrap; `--require-gpu N`, `--gpu-hwmodel H` and `--gpu-share NAME`
+a v1 wrap, `--require-wrap-v3` a v2 or v1 one; `--require-gpu N`, `--gpu-hwmodel H` and `--gpu-share NAME`
 answer a share only on a result whose GPUs were verified;
 `--min-snp-tcb` holds the cVM's own SEV-SNP result to your floor.
 The release-log options are built and tested; a published log exists (the

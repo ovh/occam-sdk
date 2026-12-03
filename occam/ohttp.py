@@ -10,10 +10,11 @@ Appendix A, RFC 9292 section 5), byte for byte, in
 
 # HPKE
 
-HPKE (RFC 9180) is :mod:`occam.hpke_xwing`: RFC 9180's base-mode key schedule and exporter and X-Wing
-(``draft-ietf-hpke-pq-05``, KEM ``0x647a``) over ``cryptography``'s ML-KEM-768,
-X25519, SHA3-256, SHAKE256 and HKDF, held to the draft's Appendix A.5 vectors
-and to ``cryptography``'s own single-shot X-Wing HPKE both ways.
+HPKE (RFC 9180) is :mod:`occam.hpke_mlkem1024p384`: RFC 9180's base-mode key
+schedule and exporter and MLKEM1024-P384 (``draft-ietf-hpke-pq-05``, KEM
+``0x0051``) over ``cryptography``'s ML-KEM-1024, P-384 ECDH, SHA3-256,
+SHAKE256 and HKDF, held to the draft's Appendix A.6 vectors and to
+``cryptography``'s own single-shot MLKEM1024-P384 HPKE both ways.
 
 # What it does
 
@@ -26,7 +27,8 @@ and to ``cryptography``'s own single-shot X-Wing HPKE both ways.
   decrypts the response with (section 4.4: ``secret = Export("message/bhttp
   response", max(Nn, Nk))``, ``prk = Extract(enc ‖ response_nonce,
   secret)``, ``key = Expand(prk, "key", Nk)``, ``nonce = Expand(prk,
-  "nonce", Nn)``).
+  "nonce", Nn)``, Extract and Expand those of the suite's KDF: HKDF-SHA384
+  for the one suite).
 - :func:`decapsulate_request` and :meth:`GatewayResponseContext.seal`: the
   gateway's half, which the SDK's tests use to play a gateway. The product's
   gateway is ``occam-ci-gateway`` (Rust).
@@ -46,12 +48,12 @@ and to ``cryptography``'s own single-shot X-Wing HPKE both ways.
   informational responses skipped, truncation read as RFC 9292 section 3.8
   says).
 
-Only one KEM is read: X-Wing. :data:`SUITE` is the one suite confidential
-inference accepts:
+Only one KEM is read: MLKEM1024-P384 (X-Wing in earlier releases).
+:data:`SUITE` is the one suite confidential inference accepts:
 a key configuration naming any other KEM is refused at parsing, so the client
 has no classical suite to fall back to. The RFC's example, in DHKEM(X25519)
-and AES-128-GCM, is reachable only through the private ``_kem`` argument the
-tests pass with a KEM of their own.
+and AES-128-GCM with HKDF-SHA256, is reachable only through the private
+``_kem`` argument the tests pass with a KEM of their own.
 """
 
 from __future__ import annotations
@@ -64,14 +66,15 @@ from cryptography.hazmat.primitives import hashes, hmac
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDFExpand
 
-from . import hpke_xwing
+from . import hpke_mlkem1024p384 as hpke
 from .errors import OccamError
 
 __all__ = [
     "AEAD_AES_128_GCM",
     "AEAD_AES_256_GCM",
     "KDF_HKDF_SHA256",
-    "KEM_XWING",
+    "KDF_HKDF_SHA384",
+    "KEM_MLKEM1024_P384",
     "SUITE",
     "BinaryHttpError",
     "CHUNKED_RESPONSE_TYPE",
@@ -93,21 +96,25 @@ __all__ = [
     "parse_key_config",
 ]
 
-KEM_XWING = hpke_xwing.KEM_XWING
-KDF_HKDF_SHA256 = 0x0001
+KEM_MLKEM1024_P384 = hpke.KEM_MLKEM1024_P384
+KDF_HKDF_SHA256 = hpke.KDF_HKDF_SHA256
+KDF_HKDF_SHA384 = hpke.KDF_HKDF_SHA384
 AEAD_AES_128_GCM = 0x0001
 AEAD_AES_256_GCM = 0x0002
 
-#: The one suite confidential inference accepts: X-Wing
-#: (MLKEM768-X25519), HKDF-SHA256, AES-256-GCM.
-SUITE = (KEM_XWING, KDF_HKDF_SHA256, AEAD_AES_256_GCM)
+#: The one suite confidential inference accepts: MLKEM1024-P384, HKDF-SHA384,
+#: AES-256-GCM (draft-ietf-hpke-pq-05 A.6's suite).
+SUITE = (KEM_MLKEM1024_P384, KDF_HKDF_SHA384, AEAD_AES_256_GCM)
 
-#: The KEMs this module reads: X-Wing alone (Npk 1216, Nenc 1120).
-_KEMS = {KEM_XWING: hpke_xwing.XWING}
+#: The KEMs this module reads: MLKEM1024-P384 alone (Npk 1665, Nenc 1665).
+_KEMS = {KEM_MLKEM1024_P384: hpke.MLKEM1024_P384}
 #: Npk of each KEM this module reads (draft-ietf-hpke-pq-05 section 4).
 _NPK = {kem_id: kem.npk for kem_id, kem in _KEMS.items()}
 #: (Nk, Nn) of each AEAD (RFC 9180 section 7.3).
 _AEAD = {AEAD_AES_128_GCM: (16, 12), AEAD_AES_256_GCM: (32, 12)}
+#: The hash of each KDF this module implements: the response's Extract and
+#: Expand are the suite's KDF (RFC 9458 section 4.4).
+_KDF_HASH = {KDF_HKDF_SHA256: hashes.SHA256, KDF_HKDF_SHA384: hashes.SHA384}
 
 _REQUEST_LABEL = b"message/bhttp request"
 _RESPONSE_LABEL = b"message/bhttp response"
@@ -123,15 +130,15 @@ class BinaryHttpError(OhttpError):
 
 
 def check_available() -> None:
-    """Raise :class:`OhttpError` now when this ``cryptography`` has no ML-KEM-768.
+    """Raise :class:`OhttpError` now when this ``cryptography`` has no ML-KEM-1024.
 
     ``occam-ci-proxy`` calls it at its start, so that a missing primitive is
     said before the first request.
     """
     try:
-        hpke_xwing.XWING.public_key(bytes(32))
+        hpke.MLKEM1024_P384.public_key(bytes(32))
     except Exception as exc:  # noqa: BLE001 - ImportError, UnsupportedAlgorithm and HpkeError alike
-        raise OhttpError(f"X-Wing is not available with this cryptography: {exc}") from exc
+        raise OhttpError(f"MLKEM1024-P384 is not available with this cryptography: {exc}") from exc
 
 
 def _kem_of(kem_id: int, kem=None):
@@ -164,9 +171,9 @@ class KeyConfig:
 def parse_key_config(raw: bytes, *, _kem=None) -> KeyConfig:
     """One key configuration, read whole: no byte may follow it.
 
-    :param _kem: a KEM other than X-Wing, for the RFC's worked example in the
-        tests only.
-    :raises OhttpError: a KEM this module does not read (any but X-Wing), a
+    :param _kem: a KEM other than MLKEM1024-P384, for the RFC's worked example
+        in the tests only.
+    :raises OhttpError: a KEM this module does not read (any but MLKEM1024-P384), a
         length that does not hold, an empty or odd list of algorithms, or
         trailing bytes.
     """
@@ -195,7 +202,7 @@ def parse_key_config(raw: bytes, *, _kem=None) -> KeyConfig:
 
 
 def _check_suite(kdf_id: int, aead_id: int) -> None:
-    if kdf_id != KDF_HKDF_SHA256 or aead_id not in _AEAD:
+    if kdf_id not in _KDF_HASH or aead_id not in _AEAD:
         raise OhttpError(f"the suite 0x{kdf_id:04x}/0x{aead_id:04x} is not one this client implements")
 
 
@@ -206,13 +213,16 @@ def _header(key_id: int, kem_id: int, kdf_id: int, aead_id: int) -> bytes:
 # ── RFC 9458 section 4.4: the response key schedule ─────────────────────────
 
 
-def _response_keys(secret: bytes, enc: bytes, response_nonce: bytes, aead_id: int) -> tuple[bytes, bytes]:
+def _response_keys(
+    secret: bytes, enc: bytes, response_nonce: bytes, aead_id: int, kdf_id: int
+) -> tuple[bytes, bytes]:
     nk, nn = _AEAD[aead_id]
-    h = hmac.HMAC(enc + response_nonce, hashes.SHA256())  # HKDF-Extract(salt, IKM)
+    algorithm = _KDF_HASH[kdf_id]
+    h = hmac.HMAC(enc + response_nonce, algorithm())  # HKDF-Extract(salt, IKM)
     h.update(secret)
     prk = h.finalize()
-    key = HKDFExpand(hashes.SHA256(), nk, b"key").derive(prk)
-    nonce = HKDFExpand(hashes.SHA256(), nn, b"nonce").derive(prk)
+    key = HKDFExpand(algorithm(), nk, b"key").derive(prk)
+    nonce = HKDFExpand(algorithm(), nn, b"nonce").derive(prk)
     return key, nonce
 
 
@@ -223,13 +233,14 @@ class ClientResponseContext:
     _secret: bytes
     _enc: bytes
     _aead_id: int
+    _kdf_id: int
     _chunked_secret: bytes = b""
 
     def chunked_reader(self) -> "ChunkedResponseReader":
         """A reader of this request's chunked response."""
         if not self._chunked_secret:
             raise OhttpError("this context exported no chunked response secret")
-        return ChunkedResponseReader(self._chunked_secret, self._enc, self._aead_id)
+        return ChunkedResponseReader(self._chunked_secret, self._enc, self._aead_id, kdf_id=self._kdf_id)
 
     def open(self, enc_response: bytes) -> bytes:
         """The Binary HTTP response inside ``enc_response`` (``response_nonce ‖ ct``).
@@ -242,7 +253,7 @@ class ClientResponseContext:
         enc_response = bytes(enc_response)
         if len(enc_response) < n + 16:
             raise OhttpError(f"the encapsulated response is {len(enc_response)} bytes, too short to hold one")
-        key, nonce = _response_keys(self._secret, self._enc, enc_response[:n], self._aead_id)
+        key, nonce = _response_keys(self._secret, self._enc, enc_response[:n], self._aead_id, self._kdf_id)
         try:
             return AESGCM(key).decrypt(nonce, enc_response[n:], b"")
         except Exception as exc:  # noqa: BLE001 - InvalidTag and length errors alike
@@ -260,7 +271,7 @@ def encapsulate_request(
     """``(enc_request, context)``: the request sealed to ``config`` (RFC 9458 section 4.3).
 
     :param kdf_id: the KDF chosen; it must be one ``config`` offers with ``aead_id``.
-    :param _kem: a KEM other than X-Wing (with a fixed ephemeral key), for the
+    :param _kem: a KEM other than MLKEM1024-P384 (with a fixed ephemeral key), for the
         RFC's worked example in the tests only. Never pass it otherwise.
     :raises OhttpError: the pair is not offered, or not implemented, or the
         public key does not hold.
@@ -271,16 +282,18 @@ def encapsulate_request(
     kem = _kem_of(config.kem_id, _kem)
     hdr = _header(config.key_id, config.kem_id, kdf_id, aead_id)
     try:
-        enc, ctx = hpke_xwing.setup_base_sender(
+        enc, ctx = hpke.setup_base_sender(
             kem, config.public_key, _REQUEST_LABEL + b"\x00" + hdr, kdf_id=kdf_id, aead_id=aead_id
         )
-    except hpke_xwing.HpkeError as exc:
+    except hpke.HpkeError as exc:
         raise OhttpError(str(exc)) from exc
     ct = ctx.seal(bytes(request), b"")
     nk, nn = _AEAD[aead_id]
     secret = ctx.export(_RESPONSE_LABEL, max(nk, nn))
     chunked = ctx.export(_CHUNKED_RESPONSE_LABEL, max(nk, nn))
-    return hdr + enc + ct, ClientResponseContext(_secret=secret, _enc=enc, _aead_id=aead_id, _chunked_secret=chunked)
+    return hdr + enc + ct, ClientResponseContext(
+        _secret=secret, _enc=enc, _aead_id=aead_id, _kdf_id=kdf_id, _chunked_secret=chunked
+    )
 
 
 # ── the gateway's half, for tests ────────────────────────────────────────────
@@ -293,19 +306,20 @@ class GatewayResponseContext:
     _secret: bytes
     _enc: bytes
     _aead_id: int
+    _kdf_id: int
     _chunked_secret: bytes = b""
 
     def chunked(self, *, _response_nonce: bytes | None = None) -> "ChunkSealer":
         """A sealer of a chunked response; its ``response_nonce`` goes first."""
         nk, nn = _AEAD[self._aead_id]
         rn = os.urandom(max(nk, nn)) if _response_nonce is None else _response_nonce
-        return ChunkSealer(self._chunked_secret, self._enc, self._aead_id, rn)
+        return ChunkSealer(self._chunked_secret, self._enc, self._aead_id, rn, kdf_id=self._kdf_id)
 
     def seal(self, response: bytes, *, _response_nonce: bytes | None = None) -> bytes:
         """``response_nonce ‖ ct`` (RFC 9458 section 4.4)."""
         nk, nn = _AEAD[self._aead_id]
         rn = os.urandom(max(nk, nn)) if _response_nonce is None else _response_nonce
-        key, nonce = _response_keys(self._secret, self._enc, rn, self._aead_id)
+        key, nonce = _response_keys(self._secret, self._enc, rn, self._aead_id, self._kdf_id)
         return rn + AESGCM(key).encrypt(nonce, bytes(response), b"")
 
 
@@ -314,8 +328,8 @@ def decapsulate_request(
 ) -> tuple[bytes, GatewayResponseContext]:
     """``(request, context)``: a gateway opening ``enc_request`` with its key.
 
-    :param private_key: the KEM's serialized private key (X-Wing's 32 bytes).
-    :param _kem: a KEM other than X-Wing, for the RFC's example in the tests only.
+    :param private_key: the KEM's serialized private key (MLKEM1024-P384's 32-byte seed).
+    :param _kem: a KEM other than MLKEM1024-P384, for the RFC's example in the tests only.
     :raises OhttpError: another key id or KEM, a suite the configuration does
         not offer, or a ciphertext that does not open.
     """
@@ -331,7 +345,7 @@ def decapsulate_request(
     kem = _kem_of(kem_id, _kem)
     enc, ct = enc_request[7 : 7 + kem.nenc], enc_request[7 + kem.nenc :]
     try:
-        ctx = hpke_xwing.setup_base_receiver(
+        ctx = hpke.setup_base_receiver(
             kem, bytes(private_key), enc, _REQUEST_LABEL + b"\x00" + enc_request[:7], kdf_id=kdf_id, aead_id=aead_id
         )
         request = ctx.open(ct, b"")
@@ -340,7 +354,9 @@ def decapsulate_request(
     nk, nn = _AEAD[aead_id]
     secret = ctx.export(_RESPONSE_LABEL, max(nk, nn))
     chunked = ctx.export(_CHUNKED_RESPONSE_LABEL, max(nk, nn))
-    return request, GatewayResponseContext(_secret=secret, _enc=enc, _aead_id=aead_id, _chunked_secret=chunked)
+    return request, GatewayResponseContext(
+        _secret=secret, _enc=enc, _aead_id=aead_id, _kdf_id=kdf_id, _chunked_secret=chunked
+    )
 
 
 # ── draft-ietf-ohai-chunked-ohttp-05 section 6.2: a chunked response ──
@@ -390,8 +406,10 @@ class ChunkedResponseReader:
     nothing is read after a successful close.
     """
 
-    def __init__(self, secret: bytes, enc: bytes, aead_id: int) -> None:
-        self._secret, self._enc, self._aead_id = bytes(secret), bytes(enc), aead_id
+    def __init__(self, secret: bytes, enc: bytes, aead_id: int, *, kdf_id: int) -> None:
+        if kdf_id not in _KDF_HASH:
+            raise OhttpError(f"the KDF 0x{kdf_id:04x} is not one this client implements")
+        self._secret, self._enc, self._aead_id, self._kdf_id = bytes(secret), bytes(enc), aead_id, kdf_id
         self._n = max(*_AEAD[aead_id])
         self._buf = b""
         self._aead: AESGCM | None = None
@@ -431,7 +449,7 @@ class ChunkedResponseReader:
             if len(self._buf) < self._n:
                 return out
             nonce, self._buf = self._buf[: self._n], self._buf[self._n :]
-            key, self._base = _response_keys(self._secret, self._enc, nonce, self._aead_id)
+            key, self._base = _response_keys(self._secret, self._enc, nonce, self._aead_id, self._kdf_id)
             self._aead = AESGCM(key)
         while not self._final and (limit is None or len(out) < limit):
             got = _read_varint(self._buf, 0)
@@ -479,10 +497,10 @@ def open_chunked_response(reader: ChunkedResponseReader, body: bytes) -> list[by
 class ChunkSealer:
     """Seals the chunks of one response, in order (the gateway's half, for tests)."""
 
-    def __init__(self, secret: bytes, enc: bytes, aead_id: int, response_nonce: bytes) -> None:
+    def __init__(self, secret: bytes, enc: bytes, aead_id: int, response_nonce: bytes, *, kdf_id: int) -> None:
         if len(response_nonce) != max(*_AEAD[aead_id]):
             raise OhttpError("the response nonce is not max(Nn, Nk) bytes")
-        key, self._base = _response_keys(bytes(secret), bytes(enc), bytes(response_nonce), aead_id)
+        key, self._base = _response_keys(bytes(secret), bytes(enc), bytes(response_nonce), aead_id, kdf_id)
         self._aead = AESGCM(key)
         self.response_nonce = bytes(response_nonce)
         self._counter = 0

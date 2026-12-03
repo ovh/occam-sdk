@@ -30,8 +30,8 @@ classifiers = [
 
 # One dependency: ES256 verification, the AMD certificate chain (RSA-PSS,
 # verified with `verify_directly_issued_by`), the tenant's signatures and
-# ML-KEM-768 for X-Wing. 50.0.1 is the first version without the known
-# advisories of the 45 line (GHSA-g6cj-pr64-35w5 among them) and the first
+# ML-KEM (ML-KEM-768 for X-Wing, ML-KEM-1024 for MLKEM1024-P384). 50.0.1 is
+# the first version without the known advisories of the 45 line (GHSA-g6cj-pr64-35w5 among them) and the first
 # whose wheels carry ML-KEM. The admin client uses the standard library only:
 # an SDK that imposes an HTTP client imposes its versions on every project
 # that installs it.
@@ -42,8 +42,8 @@ dependencies = ["cryptography>=50.0.1"]
 # own machine, the same version the image builder container pins.
 [project.optional-dependencies]
 image = ["sev-snp-measure==0.0.13"]
-# Empty: HPKE with X-Wing is `occam.hpke_xwing`, over `cryptography`. Kept so
-# that `pip install 'occam-sdk[ci]'` still installs.
+# Empty: the inference channel's HPKE is `occam.hpke_mlkem1024p384`, over
+# `cryptography`. Kept so that `pip install 'occam-sdk[ci]'` still installs.
 ci = []
 
 [project.urls]

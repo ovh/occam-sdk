@@ -1,7 +1,7 @@
 ---
 title: "Keys and trust - the whole attestation setup"
 excerpt: "Every key the attestation workflow uses: what it is, where it lives, who can reach it, and what breaks if it is lost"
-updated: 2026-11-11
+updated: 2026-12-03
 status: built
 ---
 
@@ -105,6 +105,7 @@ written to disk. `cert_store.rs` enforces this, and `MtlsIdentity` is
 |---|---|---|---|---|
 | **Agent identity keypair** | ECDSA P-256 | At enrolment, by the agent | Agent RAM | Its public half goes into the CSR and comes back as the agent's mTLS client certificate, signed by the tenant CA. Its private half authenticates every later call in the TLS handshake |
 | **Enclave encryption keypair** | P-256 (ECDH) | At enrolment, by the agent | Agent RAM | The public half is registered with the control plane (`enclaves.encryption_pubkey`) and committed in every attestation quote. Released secrets and shares are encrypted **to it** (`secret_wrap` v1, ECIES) when the agent registered no X-Wing key, so the plaintext never exists in the control plane |
+| **Enclave MLKEM1024-P384 keypair** (written and tested, not yet deployed) | MLKEM1024-P384: ML-KEM-1024 + P-384, hybrid post-quantum; its private half a 32-byte seed | At enrolment, by the agent, beside the other two | Agent RAM | Its public half (1665 bytes) is registered beside them, every key bound by the enrolment binding v4, and named in the result as `enclave_encryption_key_mlkem1024p384`. Released secrets and shares are then encrypted to it with `secret_wrap` v3 (HPKE MLKEM1024-P384, HKDF-SHA384, AES-256-GCM), never v2 or v1 |
 | **Enclave X-Wing keypair** | X-Wing: ML-KEM-768 + X25519, hybrid post-quantum; its private half a 32-byte seed | At enrolment, by the agent, beside the P-256 keypair | Agent RAM | Its public half (1216 bytes) is registered beside the P-256 key, both bound by the enrolment binding v3, and named in the result as `enclave_encryption_key_xwing`. Released secrets and shares are then encrypted to it with `secret_wrap` v2 (HPKE X-Wing, HKDF-SHA256, AES-256-GCM), never v1: a release recorded today stays unreadable to a future quantum computer while ML-KEM-768 or X25519 holds |
 | **TEE attestation key** | AMD VCEK (ECDSA P-384) | In silicon, by the manufacturer | The CPU's Secure Processor | Signs the attestation report. Neither the node nor oCCAM can extract it |
 | **Disk key** (disk-bound node only) | 32 random bytes, a LUKS2 key file | By `provision-disk-bound-node.py`, then split 2-of-2 | Whole only inside the guest, under `/run/occam/secrets/disk-data` until `/data` is opened, then shredded | Unlocks the node's LUKS2 `/data`. See [Bind a node's disk](../how-to/bind-a-node-disk.md) |
@@ -122,15 +123,17 @@ PCK and quoting enclave key: see
 and the README's figure.
 
 The confidential inference gateway (`occam-ci-gateway`, in the inference
-cVM or TD) holds one more key born in TEE memory: its **HPKE key**, X-Wing
-(ML-KEM-768 + X25519, KEM `0x647a`), current for 24 hours by default, then
+cVM or TD) holds one more key born in TEE memory: its **HPKE key**,
+MLKEM1024-P384 (ML-KEM-1024 + P-384, KEM `0x0051`; X-Wing, ML-KEM-768 +
+X25519, before), current for 24 hours by default, then
 accepted 10 minutes more and erased, never written to disk. It is published
 as an OHTTP key configuration at `GET /ci/v1/keys`, each configuration bound
 to an Attestation Result by `occam_shared::inference_binding`, so a client
 encrypts its prompt only to a key the verdict vouches for, and the answer
-comes back under the same HPKE context (HKDF-SHA256, AES-256-GCM). Built and
-tested; run once in a TD with eight NVIDIA B300 GPUs, in no measured image
-yet ([Confidential inference proxy](../../sdk-python/12-confidential-inference-proxy.md)).
+comes back under the same HPKE context (HKDF-SHA384, AES-256-GCM). One
+suite: a gateway or a client still on X-Wing is refused, so the gateway and
+the SDK move together. Built and tested, not deployed; X-Wing run once in a
+TD with eight NVIDIA B300 GPUs, in no measured image yet ([Confidential inference proxy](../../sdk-python/12-confidential-inference-proxy.md)).
 
 Losing the first four is not a recovery problem: the agent restarts,
 generates fresh keys and enrols again, which is the point of their being
@@ -150,8 +153,17 @@ that both ends use**:
 enrolment    ud = SHA256("occam/enrolment/v2\0" ‖ enrolment_nonce
                          ‖ u32_be(len csr) ‖ csr ‖ encryption_pubkey) ‖ 0^32
                                                                  occam_shared::enrolment_binding (v2)
+             v3, with an X-Wing key: "occam/enrolment/v3\0" ‖ nonce
+                         ‖ lp(csr) ‖ lp(p256) ‖ lp(xwing)
+             v4, with an MLKEM1024-P384 key (not yet deployed): "occam/enrolment/v4\0"
+                         ‖ nonce ‖ lp(csr) ‖ lp(p256) ‖ lp(xwing, empty when absent)
+                         ‖ lp(mlkem1024p384)             lp(x) = u32_be(len x) ‖ x
 attestation  ud = SHA256(server_nonce ‖ enclave_id) ‖ SHA256(encryption_pubkey)
                                    (‖ 0^32 when no key is sent)  occam_shared::attest_binding
+             with a post-quantum key, the second half commits to every key:
+             SHA256("occam/attest-keys/v1\0" ‖ lp(p256) ‖ lp(xwing)), or
+             SHA256("occam/attest-keys/v2\0" ‖ lp(p256) ‖ lp(xwing, empty when absent)
+                    ‖ lp(mlkem1024p384))                 (not yet deployed)
 report_data = SHA256(ud) ‖ 0^32                                 written into the report
                                                                  occam_shared::quote_report_data
 ```
@@ -162,7 +174,11 @@ A key that is not a P-256 point is refused with a 400, and so is a key other
 than the one the enclave registered at enrolment. It never falls back to the
 zero tail.
 
-The enrolment line is binding **v2**; the
+The enrolment line is binding **v2** for an agent with a P-256 key alone,
+**v3** when it also registers an X-Wing key, and **v4** (written and tested,
+not yet deployed) when it also registers an MLKEM1024-P384 key: one function
+chooses, on both ends, from the keys sent, so an older agent keeps its
+binding byte for byte. The
 older v1 binding, which bound nothing the service chose, is refused. The `enrolment_nonce` comes from
 `POST /v1/enroll/nonce` and is issued and checked by enrollment-svc alone
 (`occam_shared::enrolment_nonce`); the agent only carries it. It is not a key
@@ -579,6 +595,15 @@ two bound by the enrolment binding v3 and named in the result as
 `info` = `"occam/secret-wrap/v2" ‖ recipient key` and an empty AAD, never the
 ECIES form then. A tenant may require v2; from 2027-01-01 every tenant does.
 
+**v3, ML-KEM-1024** (written and tested, not yet deployed): an enclave whose
+agent also registered an MLKEM1024-P384 key (ML-KEM-1024, the parameter set
+CNSA 2.0 approves, with P-384; 1665 bytes; its private half a 32-byte seed
+in RAM only), bound with the others by the enrolment binding v4 and named in
+the result as `enclave_encryption_key_mlkem1024p384`, receives HPKE base
+mode, single-shot, KEM 0x0051, HKDF-SHA384, AES-256-GCM, with `info` =
+`"occam/secret-wrap/v3" ‖ recipient key`, never v2 or v1 then. A tenant may
+require v3; no date requires it for every tenant.
+
 `occam-verify` reimplements the unwrapping **independently** in
 Rust (v2 with its own HPKE key schedule over RustCrypto's `x-wing`), and
 `occam.secret_wrap` in the Python SDK is the customer-side wrapping half (v2
@@ -918,6 +943,32 @@ will build on something that is not there.
   is published. A releaser that is given neither still
   pins the decision-plane measurement.
 
+## Post-quantum cryptography: where it stands
+
+The threat is *harvest now, decrypt later*: traffic recorded today and
+opened once a quantum computer can break X25519, P-256 or P-384. What
+matters against it is key agreement; a signature is checked when it is used,
+so a quantum computer later cannot make a past verification accept.
+
+| What | Algorithm today | State |
+|---|---|---|
+| Released secrets and shares (disk keys, application secrets, the weights key) | `secret_wrap` v2: HPKE X-Wing (ML-KEM-768 + X25519), HKDF-SHA256, AES-256-GCM, to the agent's X-Wing key; v1 (ECIES P-256) only for an agent without one | Deployed |
+| Released secrets and shares, CNSA 2.0 level | `secret_wrap` v3: HPKE MLKEM1024-P384 (ML-KEM-1024 + P-384), HKDF-SHA384, AES-256-GCM, to the agent's MLKEM1024-P384 key, never v2 or v1 then; a tenant may require it | Written and tested, not yet deployed: it deploys with the next release |
+| TLS to the service (the ingress) | `X25519MLKEM768` first, then X25519 and P-256; with the next release also `SecP384r1MLKEM1024` (ML-KEM-1024 + P-384) to a client that offers it (browsers offer `X25519MLKEM768`) | `X25519MLKEM768` deployed and observed; `SecP384r1MLKEM1024` not yet deployed |
+| TLS between the services, and the agent's | `X25519MLKEM768` first, then X25519 and P-256 | Deployed; the ML-KEM-1024 hybrid waits for the TLS library to offer it |
+| Confidential inference, prompts and answers | HPKE X-Wing only (ML-KEM-768 + X25519); a move to MLKEM1024-P384 is decided <!-- inference channel: update when its ML-KEM-1024 work ships --> | Built and tested; not offered as a service |
+| Confidential Kubernetes, node to node (WireGuard) | X25519, no preshared key | Classical: a post-quantum preshared key per pair of nodes is decided <!-- WireGuard: update when its preshared key ships --> |
+| Signatures: results, receipts, your policy and whitelist signatures, enrolment credentials, the release statement, certificates | ECDSA P-256 (the vendors' chains: ECDSA P-384, RSA) | Classical by design; hybrid options (ECDSA P-256 + ML-DSA-87, both required) studied, not decided |
+| Storage | AES-256-GCM (OKMS keys, audit details), LUKS2 AES-256 | About 128 bits against a quantum computer; classical by design |
+
+A hybrid scheme stays secret as long as either half holds. Every key and
+cryptographic operation of the service is listed, with its algorithm,
+holder and lifetime, in a CycloneDX 1.6 cryptographic bill of materials
+(CBOM), published with one software bill of materials (SBOM) per shipped
+artefact and regenerated at each release; the Python SDK's SBOM ships in
+its package source as `sbom.cdx.json`. Ask your operator for the service's
+CBOM and SBOMs.
+
 ## Errors and refusals that name a key
 
 | Call | Answer | Meaning | Fix |
@@ -943,6 +994,12 @@ will build on something that is not there.
   (`X25519MLKEM768`): the service's ingress offers it first and the
   services' own TLS uses it, both observed (a classical client is served in
   X25519); the agent's handshake through the ingress is not observed yet.
+- **ML-KEM-1024 (MLKEM1024-P384) in service**: `secret_wrap` v3, the
+  agent's MLKEM1024-P384 key, the claim
+  `enclave_encryption_key_mlkem1024p384` and `SecP384r1MLKEM1024` at the
+  ingress are written and tested, not yet deployed; no v3 release and no
+  ML-KEM-1024 handshake observed. See
+  [Post-quantum cryptography](#post-quantum-cryptography-where-it-stands).
   Signatures (results, receipts, the tenant's signatures, certificates) and
   AES-256 at rest stay classical by design: a signature is checked when it
   is used, and AES-256 keeps about 128 bits against a quantum computer.

@@ -12,10 +12,10 @@ For each key it encrypts to, and before the first byte of any request is
 sent to the gateway, the proxy:
 
 1. fetches the gateway's key configurations (:mod:`occam.ci_wire`) and keeps
-   one that offers the one accepted suite, X-Wing (MLKEM768-X25519, a
-   hybrid post-quantum KEM), HKDF-SHA256, AES-256-GCM, whose
-   ``not_after`` is ahead; a configuration of any other KEM is passed over,
-   never used;
+   one that offers the one accepted suite, MLKEM1024-P384 (ML-KEM-1024 and
+   P-384, a hybrid post-quantum KEM), HKDF-SHA384, AES-256-GCM, whose
+   ``not_after`` is ahead; a configuration of any other KEM (X-Wing, the
+   suite of earlier releases, among them) is passed over, never used;
 2. draws a fresh client nonce (:func:`occam.relying_party_nonce.new`) and
    asks the gateway for an attestation result over that key;
 3. verifies the key that signed the result with the decision plane's signer
@@ -348,8 +348,8 @@ def _choose_key(keys: list[GatewayKey], now: int) -> tuple[GatewayKey, ohttp.Key
     best, why = None, "key_config"
     for k in keys:
         if len(k.key_config) >= 3 and int.from_bytes(k.key_config[1:3], "big") != kem:
-            # A KEM other than X-Wing, DHKEM(P-256) among them: no classical
-            # suite to fall back to.
+            # A KEM other than MLKEM1024-P384, X-Wing and DHKEM(P-256) among
+            # them: no weaker suite to fall back to.
             why = "key_suite" if why == "key_config" else why
             continue
         try:
@@ -369,7 +369,7 @@ def _choose_key(keys: list[GatewayKey], now: int) -> tuple[GatewayKey, ohttp.Key
     if best is None:
         text = {
             "key_config": "no key configuration of the gateway reads, under its own key_id",
-            "key_suite": "no key configuration offers X-Wing (MLKEM768-X25519), HKDF-SHA256, AES-256-GCM",
+            "key_suite": "no key configuration offers MLKEM1024-P384, HKDF-SHA384, AES-256-GCM",
             "key_expired": "every key configuration in the accepted suite is past its not_after",
         }[why]
         raise ProxyRefused(why, text)

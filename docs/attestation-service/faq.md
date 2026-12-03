@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - FAQ"
 excerpt: "The questions people actually ask, including the awkward ones"
-updated: 2026-11-11
+updated: 2026-12-03
 status: built
 ---
 
@@ -120,7 +120,10 @@ have a hybrid post-quantum key agreement:
   generates in memory and registers at enrolment. A release to an enclave that registered an X-Wing key is
   wrapped in v2, and its agent refuses a v1 wrap beside it; an older
   agent still gets ECIES P-256 (v1). A tenant can require v2, and from
-  2027-01-01 every tenant does.
+  2027-01-01 every tenant does. Written and tested, not yet deployed: v3,
+  HPKE MLKEM1024-P384 (ML-KEM-1024, the parameter set CNSA 2.0 approves,
+  with P-384) to a further key the agent registers, never v2 or v1 then; a
+  tenant can require it.
 - **Confidential inference**: prompts and answers encrypted end to end with
   HPKE X-Wing only, to a key born in the attested VM (built and tested; a
   question answered end to end through the gateway in a TD on HGX B300,
@@ -129,12 +132,14 @@ have a hybrid post-quantum key agreement:
 X-Wing stays secret as long as either ML-KEM-768 or X25519 holds. TLS
 offers the hybrid `X25519MLKEM768` first, at the service's ingress and
 between the services (observed); a client
-that offers only classical groups is served in X25519.
+that offers only classical groups is served in X25519. The ingress also
+offers `SecP384r1MLKEM1024` once the next release is deployed. Confidential
+Kubernetes traffic between nodes (WireGuard) is still X25519 alone.
 Signatures (Attestation Results, receipts, your policy signatures,
 certificates) stay classical on purpose: a signature is checked when it is
 used, so a quantum computer later cannot make a past verification accept.
 AES-256 at rest keeps about 128 bits against a quantum computer. See
-[Keys and trust](reference/keys-and-trust.md#not-yet-available).
+[Keys and trust, post-quantum cryptography](reference/keys-and-trust.md#post-quantum-cryptography-where-it-stands).
 
 ### How is this different from IONOS's confidential VMs?
 

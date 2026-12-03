@@ -1,7 +1,7 @@
 ---
 title: "Architecture - how oCCAM works end to end"
 excerpt: "The reference for a customer architect and an auditor: every component, every workflow, every key, and what is measured, built, written or absent"
-updated: 2026-12-01
+updated: 2026-12-03
 status: built
 ---
 
@@ -1014,11 +1014,17 @@ Each item is absent or unobserved today; the as-built
   (ML-KEM-768 + X25519, KEM `0x647a`), HKDF-SHA256, AES-256-GCM, to an X-Wing
   key the agent registers beside its P-256 key (enrolment binding v3), never
   ECIES then, a tenant able to require it (`require_secret_wrap_v2`) and every
-  tenant from 2027-01-01; and the confidential inference channel, X-Wing
-  only, to the gateway's key born in the attested VM. TLS offers the hybrid
+  tenant from 2027-01-01; and the confidential inference channel, one
+  suite, to the gateway's key born in the attested VM: X-Wing in what is
+  deployed, MLKEM1024-P384 (ML-KEM-1024 + P-384, HKDF-SHA384, AES-256-GCM)
+  built and tested, not deployed, the inference images to
+  rebuild. TLS offers the hybrid
   `X25519MLKEM768` first (the ingress and the services, observed; a
   classical client gets X25519); signatures and AES-256 at rest stay
-  classical by design ([Keys and trust](keys-and-trust.md#not-yet-available)).
+  classical by design. ML-KEM-1024 is written and tested, not yet deployed: `secret_wrap` v3
+  (HPKE MLKEM1024-P384, HKDF-SHA384) to an MLKEM1024-P384 key the agent
+  registers (enrolment binding v4), and `SecP384r1MLKEM1024` at the ingress
+  ([Keys and trust](keys-and-trust.md#post-quantum-cryptography-where-it-stands)).
 - **The epoch floors against the database superuser**: the signed
   whitelist's floor, `whitelist_epoch_floor`, refused a rollback, and the
   policy set's, `policy_set_epoch_floor`, one after every evaluator

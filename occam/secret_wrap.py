@@ -40,6 +40,24 @@ whenever the enclave registered an X-Wing key, never v1 then.
 
 Held, with the Rust halves, to one set of test vectors, anchored on
 draft-ietf-hpke-pq-05 Appendix A.5.1.
+
+Version 3 (ML-KEM-1024 in place of ML-KEM-768, the parameter set CNSA 2.0
+approves, always hybrid): HPKE base mode, single-shot, suite KEM 0x0051
+MLKEM1024-P384, KDF 0x0002 HKDF-SHA384, AEAD 0x0002 AES-256-GCM, through
+``cryptography``'s own HPKE (``KEM.MLKEM1024_P384``, in 50.0.1)::
+
+    info    <- b"occam/secret-wrap/v3" || recipient_pk     # the 1665-byte key
+    aad     <- empty
+    enc, ct <- SealBase(recipient_pk, info, aad, plaintext)
+
+The wire form is ``{"v": 3, "enc": b64url(1665 bytes), "ct": b64url}``. An
+MLKEM1024-P384 key is the ML-KEM-1024 encapsulation key (1568 bytes) then the
+uncompressed P-384 point (97); its private half is a 32-byte seed, expanded by
+SHAKE256 to 112 bytes (the ML-KEM ``d || z``, then the P-384 scalar, refused
+when zero or not below the order). ``wrap_for`` takes v3 whenever the enclave
+registered such a key, never v2 or v1 then. Held, with the Rust halves, to
+the v3 test vectors, anchored on draft-ietf-hpke-pq-05 Appendix A.6.1 (exactly
+this suite).
 """
 
 from __future__ import annotations
@@ -66,6 +84,16 @@ XWING_ENC_LEN = 1120
 XWING_SEED_LEN = 32
 VERSION_V2 = 2
 _MLKEM768_PK_LEN = 1184
+
+DOMAIN_V3 = b"occam/secret-wrap/v3"
+MLKEM1024P384_PUBKEY_LEN = 1665
+MLKEM1024P384_ENC_LEN = 1665
+MLKEM1024P384_SEED_LEN = 32
+VERSION_V3 = 3
+_MLKEM1024_PK_LEN = 1568
+_P384_ORDER = int(
+    "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973", 16
+)
 _TAG_LEN = 16
 _B64URL = re.compile(r"[A-Za-z0-9_-]*")
 
@@ -79,6 +107,11 @@ __all__ = [
     "seal_v2_with_info",
     "open_v2_with_info",
     "xwing_public_key",
+    "wrap_v3",
+    "unwrap_v3",
+    "mlkem1024p384_public_key",
+    "DOMAIN_V3",
+    "MLKEM1024P384_PUBKEY_LEN",
     "DOMAIN",
     "DOMAIN_V2",
     "PUBKEY_LEN",
@@ -246,11 +279,98 @@ def unwrap_v2(seed: bytes, wrapped: dict[str, Any]) -> bytes:
     return open_v2_with_info(seed, enc, ct, DOMAIN_V2 + xwing_public_key(seed))
 
 
-def wrap_for(p256_pubkey: bytes | None, xwing_pubkey: bytes | None, plaintext: bytes) -> dict[str, Any] | None:
+# --- v3: HPKE with MLKEM1024-P384 --------------------------------------------
+
+def _suite_v3():
+    from cryptography.hazmat.primitives import hpke  # noqa: PLC0415 - cryptography 50 or newer
+
+    return hpke.Suite(hpke.KEM.MLKEM1024_P384, hpke.KDF.HKDF_SHA384, hpke.AEAD.AES_256_GCM)
+
+
+def _mlkem1024p384_public(raw: bytes):
+    from cryptography.hazmat.primitives import hpke  # noqa: PLC0415
+    from cryptography.hazmat.primitives.asymmetric import mlkem  # noqa: PLC0415
+
+    if len(raw) != MLKEM1024P384_PUBKEY_LEN:
+        raise VerificationError("the recipient key is not a 1665-byte MLKEM1024-P384 public key")
+    try:
+        return hpke.MLKEM1024P384PublicKey(
+            mlkem.MLKEM1024PublicKey.from_public_bytes(raw[:_MLKEM1024_PK_LEN]),
+            ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP384R1(), raw[_MLKEM1024_PK_LEN:]),
+        )
+    except ValueError as e:
+        raise VerificationError(f"the recipient key is not an MLKEM1024-P384 public key: {e}") from e
+
+
+def _mlkem1024p384_parts(seed: bytes):
+    import hashlib  # noqa: PLC0415
+
+    from cryptography.hazmat.primitives.asymmetric import mlkem  # noqa: PLC0415
+
+    if len(seed) != MLKEM1024P384_SEED_LEN:
+        raise VerificationError("an MLKEM1024-P384 private key is a 32-byte seed")
+    expanded = hashlib.shake_256(seed).digest(112)
+    scalar = int.from_bytes(expanded[64:112], "big")
+    if not 0 < scalar < _P384_ORDER:
+        raise VerificationError("this seed's P-384 candidate is not a scalar")
+    return (
+        mlkem.MLKEM1024PrivateKey.from_seed_bytes(expanded[:64]),
+        ec.derive_private_key(scalar, ec.SECP384R1()),
+    )
+
+
+def mlkem1024p384_public_key(seed: bytes) -> bytes:
+    """The 1665-byte MLKEM1024-P384 public key of a 32-byte seed."""
+    m, e = _mlkem1024p384_parts(seed)
+    raw = serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    point = serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    return m.public_key().public_bytes(*raw) + e.public_key().public_bytes(*point)
+
+
+def wrap_v3(recipient_pubkey: bytes, plaintext: bytes) -> dict[str, Any]:
+    """Wrap ``plaintext`` to an enclave's MLKEM1024-P384 key (1665 bytes), v3.
+    A fresh encapsulation every call, so two wraps share no bytes."""
+    recipient = _mlkem1024p384_public(recipient_pubkey)
+    out = _suite_v3().encrypt(plaintext, recipient, info=DOMAIN_V3 + recipient_pubkey)
+    return {"v": VERSION_V3, "enc": _b64(out[:MLKEM1024P384_ENC_LEN]), "ct": _b64(out[MLKEM1024P384_ENC_LEN:])}
+
+
+def unwrap_v3(seed: bytes, wrapped: dict[str, Any]) -> bytes:
+    """The recipient's side of v3, for a Relying Party that holds the seed and
+    for the tests. One refusal for every failed step."""
+    from cryptography.hazmat.primitives import hpke  # noqa: PLC0415
+
+    if wrapped.get("v") != VERSION_V3 or set(wrapped) != {"v", "enc", "ct"}:
+        raise VerificationError(f"not a v3 wrapped secret (v={wrapped.get('v')!r})")
+    try:
+        if not all(_B64URL.fullmatch(wrapped[k]) for k in ("enc", "ct")):
+            raise ValueError("not base64url")
+        enc = _unb64(wrapped["enc"])
+        ct = _unb64(wrapped["ct"])
+    except (KeyError, ValueError, TypeError) as e:
+        raise VerificationError("malformed wrapped secret") from e
+    if len(enc) != MLKEM1024P384_ENC_LEN or len(ct) < _TAG_LEN:
+        raise VerificationError("malformed wrapped secret")
+    private = hpke.MLKEM1024P384PrivateKey(*_mlkem1024p384_parts(seed))
+    try:
+        return _suite_v3().decrypt(enc + ct, private, info=DOMAIN_V3 + mlkem1024p384_public_key(seed))
+    except Exception as e:  # noqa: BLE001 - one refusal for every failed step, by design
+        raise VerificationError("the wrapped secret does not open with this key") from e
+
+
+def wrap_for(
+    p256_pubkey: bytes | None,
+    xwing_pubkey: bytes | None,
+    plaintext: bytes,
+    mlkem1024p384_pubkey: bytes | None = None,
+) -> dict[str, Any] | None:
     """The choice of the version, as ``occam_shared::secret_wrap::wrap_for``
-    makes it: v2 to the X-Wing key whenever there is one (never v1 then), v1
-    to the P-256 key otherwise, ``None`` (nothing to wrap to) without either.
+    makes it: v3 to the MLKEM1024-P384 key whenever there is one (never v2 or
+    v1 then), else v2 to the X-Wing key whenever there is one (never v1 then),
+    v1 to the P-256 key otherwise, ``None`` (nothing to wrap to) without any.
     An empty key counts as none; a key that does not parse is refused."""
+    if mlkem1024p384_pubkey:
+        return wrap_v3(mlkem1024p384_pubkey, plaintext)
     if xwing_pubkey:
         return wrap_v2(xwing_pubkey, plaintext)
     if p256_pubkey:

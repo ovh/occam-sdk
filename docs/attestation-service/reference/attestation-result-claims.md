@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - Attestation result claims"
 excerpt: "The result token, field by field, and where it must go to be interoperable"
-updated: 2026-12-01
+updated: 2026-12-03
 status: built
 ---
 
@@ -165,7 +165,7 @@ flat shape reads nothing and, if careless, fails open.
 | `cpu_claims.tcb_status` | string | always | `UpToDate`, `SwHardeningNeeded`, `ConfigurationNeeded`, `ConfigurationAndSwHardeningNeeded`, `OutOfDate`, `Revoked`, `Unknown`, `NotPublished`. **PascalCase, and `Sw` not `SW`** - `TcbStatus` carries no serde rename. See [Statuses](statuses.md#tcb-status) |
 | `cpu_claims.snp_tcb` | object | SEV-SNP | The report's four TCB levels - `reported`, `current`, `committed`, `launch` - each `{bl, tee, snp, ucode}`, plus `fmc` on Turin (EPYC 9005) only - the FMC SPL, absent (never `null` or `0`) on Milan and Genoa, so their results keep four fields; and `signing`, the level of the VCEK that verified the report's signature (observed on a real SEV-SNP result), absent (never `null`) from a result of a service that predates it |
 | `cpu_claims.intel_tcb` | object | TDX | What Intel's verdict rests on - see below |
-| `cpu_claims.tcb_posture` | object | when the service computed one | The platform's firmware against oCCAM's curated bulletin baseline: `{baseline: {revision, digest} or null, generation (SEV-SNP: Milan, Genoa, Turin), level, verdict, advisories}`. `verdict` `current` (every bulletin gives a value for this generation and each is met), `behind` (one is not), `unknown` (no bulletin, one without a value for this generation, or no baseline: never `current` for lack of data). SEV-SNP judges the lowest of `snp_tcb.committed`, `launch` and `signing` (`level` `lowest_of_committed_launch_signing`), one advisory per bulletin `{id, status met, behind or no_value, missing}`; TDX, as deployed, takes Intel's `status` (`level` `intel_tcb_level`, `UpToDate` is `current`) and names the matched level's `advisoryIDs`, each `behind`, `of_interest` when the baseline names it. *Written and tested, not yet deployed:* TDX judged exactly as SEV-SNP against the baseline's Intel entries (`level` `pck_and_tee_tcb_svn`: the PCK certificate's sixteen SGX components and PCESVN and the TD report's `TEE_TCB_SVN`, as `intel_tcb` carries them), one advisory per Intel entry `{id, status met, behind or no_value, missing}`, `missing` naming the TDX parts below (`sgx`, `pcesvn`, `tdx`, `tdx_module`) with the value required, an FMSPC the baseline does not cover `unknown`, `of_interest` never written; Intel's `tcb_status` is then not the posture's input. A claim with `level` `intel_tcb_level` stays readable in stored records. **A warning by itself**: no result is refused for it unless the deciding policy sets `tcb_posture_required` ([Requiring the firmware posture](../how-to/define-an-attestation-policy.md#requiring-the-firmware-posture), refusal code `tcb_posture_behind`); it states compliance with oCCAM's baseline, not AMD's or Intel's word. The baseline in service is the discovery document's `tcb_baseline`. Absent (never `null`) from a result of a service that predates it |
+| `cpu_claims.tcb_posture` | object | when the service computed one | The platform's firmware against oCCAM's curated bulletin baseline: `{baseline: {revision, digest} or null, generation (SEV-SNP: Milan, Genoa, Turin), level, verdict, advisories}`. `verdict` `current` (every bulletin gives a value for this generation and each is met), `behind` (one is not), `unknown` (no bulletin, one without a value for this generation, or no baseline: never `current` for lack of data). SEV-SNP judges the lowest of `snp_tcb.committed`, `launch` and `signing` (`level` `lowest_of_committed_launch_signing`), one advisory per bulletin `{id, status met, behind or no_value, missing}`; TDX is judged exactly as SEV-SNP against the baseline's Intel entries (`level` `pck_and_tee_tcb_svn`: the PCK certificate's sixteen SGX components and PCESVN and the TD report's `TEE_TCB_SVN`, as `intel_tcb` carries them), one advisory per Intel entry `{id, status met, behind or no_value, missing}`, `missing` naming the TDX parts below (`sgx`, `pcesvn`, `tdx`, `tdx_module`) with the value required, an FMSPC the baseline does not cover `unknown`, `of_interest` never written; Intel's `tcb_status` is not the posture's input. A claim with `level` `intel_tcb_level` stays readable in stored records. **A warning by itself**: no result is refused for it unless the deciding policy sets `tcb_posture_required` ([Requiring the firmware posture](../how-to/define-an-attestation-policy.md#requiring-the-firmware-posture), refusal code `tcb_posture_behind`); it states compliance with oCCAM's baseline, not AMD's or Intel's word. The baseline in service is the discovery document's `tcb_baseline`. Absent (never `null`) from a result of a service that predates it |
 | `cpu_claims.tdx` | object | TDX | The registers `measurement` is the digest of - see below |
 | `gpu_claims` | `null` or array | always | `null` on every CPU result and on a CPU-only composite result (profile v2); an array on a composite result under EAT profile v3: see [GPU claims](#gpu-claims) |
 | `policy_result` | string | always | `pass`. **A result is issued only when the attestation passed**, so `fail` never reaches a token - the reason lives on the attestation record's `fail_reason`. An enclave no policy decides is refused; an older version of the service passed it as `no-policy`, with the nil UUID in `policy_id` |
@@ -340,6 +340,19 @@ result without it keeps its bytes. When it is present a share releaser wraps
 to it with `secret_wrap` v2 (HPKE, X-Wing, hybrid post-quantum), never v1:
 `occam-share-releaser` requires the request's `recipient_pubkey_xwing_b64` to
 equal it, and with `--require-wrap-v2` refuses a result without it.
+
+**`enclave_encryption_key_mlkem1024p384`** (written and tested, not yet
+deployed): the enclave's MLKEM1024-P384 public key (1665 bytes: the
+ML-KEM-1024 encapsulation key, then the uncompressed P-384 point,
+base64url), present exactly when the attestation request sent
+`encryption_pubkey_mlkem1024p384` and the quote committed to every key
+(`attest_binding::committed_keys`, the set v2), held to the key the enclave
+registered at enrolment; an enclave that registered one must name it. Absent
+otherwise, and then not serialised. When it is present a release, and a
+share releaser, wrap to it with `secret_wrap` v3 (HPKE, MLKEM1024-P384,
+HKDF-SHA384, AES-256-GCM), never v2 or v1: `occam-share-releaser` requires
+the request's `recipient_pubkey_mlkem1024p384_b64` to equal it, and with
+`--require-wrap-v3` refuses a result without it.
 
 **The key is the registered one.** The service checks
 that the quote committed to the key **and** that it equals the key the

@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - Limitations"
 excerpt: "What the service does not do, stated plainly"
-updated: 2026-12-01
+updated: 2026-12-03
 status: built
 ---
 
@@ -920,7 +920,10 @@ automatically; it is built and tested by hand before a deploy.
 **Images are unsigned**, because the deployment has no registry and no
 admission controller that would check a signature. The deploy writes a
 CycloneDX SBOM for each image, as a file beside the agent packages
-(`.build/sbom/`): with no registry, there is nothing to attach it to.
+(`.build/sbom/`): with no registry, there is nothing to attach it to. The
+release's SBOMs (one per shipped artefact) and its CBOM are read from the
+repository's sources and locks, not from the built artefacts: a binary, a
+wheel or an image is not scanned.
 
 **The agent package checks are defence in depth, not the binding control.**
 `--verify okms` is real only with `--signing-key-sha256`, and that pin is

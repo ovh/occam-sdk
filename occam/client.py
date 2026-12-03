@@ -1803,8 +1803,10 @@ class OccamClient:
         ``require_secret_wrap_v2`` (its setting), ``effective_required`` (with
         the cutover of 2027-01-01), ``cutover``, and
         ``enclaves_without_xwing_key`` (live enclaves whose agent registered
-        no X-Wing key, which receive nothing once v2 is required). An older
-        service answers 404 here."""
+        no X-Wing key, which receive nothing once v2 is required); a service
+        with secret_wrap v3 also answers ``require_secret_wrap_v3`` and
+        ``enclaves_without_mlkem1024p384_key``. An older service answers 404
+        here."""
         return self._call("GET", f"/api/v1/tenants/{urllib.parse.quote(tenant_id, safe='')}/secret-wrap-policy")
 
     def require_secret_wrap_v2(self, tenant_id: str, *, force: bool = False) -> dict[str, Any]:
@@ -1819,6 +1821,21 @@ class OccamClient:
             "PUT",
             f"/api/v1/tenants/{urllib.parse.quote(tenant_id, safe='')}/secret-wrap-policy",
             {"require_secret_wrap_v2": True, "force": bool(force)},
+        )
+
+    def require_secret_wrap_v3(self, tenant_id: str, *, force: bool = False) -> dict[str, Any]:
+        """Require ``secret_wrap`` v3 (HPKE with MLKEM1024-P384, ML-KEM-1024
+        being the parameter set CNSA 2.0 approves) for every release to the
+        tenant - ``PUT /tenants/{id}/secret-wrap-policy`` with
+        ``require_secret_wrap_v3`` true, v2 left as it is (v3 is the
+        stronger floor). One-way. 409 while live enclaves of the tenant
+        registered no MLKEM1024-P384 key (``enclaves_without_mlkem1024p384_key``),
+        unless ``force``, which the audit entry records. No date turns it on
+        for every tenant."""
+        return self._call(
+            "PUT",
+            f"/api/v1/tenants/{urllib.parse.quote(tenant_id, safe='')}/secret-wrap-policy",
+            {"require_secret_wrap_v3": True, "force": bool(force)},
         )
 
     # ── automatic revocation of stale enclaves (0.6.0) ──

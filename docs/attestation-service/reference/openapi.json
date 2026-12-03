@@ -3081,6 +3081,42 @@
           }
         }
       },
+      "WrappedSecretV3": {
+        "type": "object",
+        "required": [
+          "v",
+          "enc",
+          "ct"
+        ],
+        "additionalProperties": false,
+        "description": "A secret encrypted to the enclave's registered MLKEM1024-P384 key: HPKE (RFC 9180) base mode, single-shot, suite KEM 0x0051 MLKEM1024-P384 (hybrid post-quantum, ML-KEM-1024 being the parameter set CNSA 2.0 approves), KDF 0x0002 HKDF-SHA384, AEAD 0x0002 AES-256-GCM (draft-ietf-hpke-pq-05 Appendix A.6's suite); `info` is \"occam/secret-wrap/v3\" followed by the recipient's 1665-byte public key, the AAD empty. Returned whenever the enclave registered an MLKEM1024-P384 key, never the v2 or v1 form then. `occam_shared::secret_wrap` carries the scheme; `occam-verify` and the SDK's `occam.secret_wrap` are held to the same fixture.",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "enum": [
+              3
+            ],
+            "description": "Scheme version 3.",
+            "examples": [
+              3
+            ]
+          },
+          "enc": {
+            "type": "string",
+            "description": "The MLKEM1024-P384 encapsulation, base64url, 1665 bytes. Fresh per release.",
+            "examples": [
+              "kT9q..."
+            ]
+          },
+          "ct": {
+            "type": "string",
+            "description": "AES-256-GCM output with its 16-byte tag, base64url.",
+            "examples": [
+              "Q7pA..."
+            ]
+          }
+        }
+      },
       "ReleaseResponse": {
         "type": "object",
         "required": [
@@ -3097,6 +3133,9 @@
               },
               {
                 "$ref": "#/components/schemas/WrappedSecretV2"
+              },
+              {
+                "$ref": "#/components/schemas/WrappedSecretV3"
               }
             ]
           },
@@ -3300,6 +3339,16 @@
               "mH4b..."
             ]
           },
+          "encryption_pubkey_mlkem1024p384": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The enclave's MLKEM1024-P384 public key (1665 bytes, base64url), sent beside `encryption_pubkey` by an agent that registered one. The quote then commits to every key: the key passed to the binding is `\"occam/attest-keys/v2\\0\" || u32be(65) || encryption_pubkey || u32be(len) || encryption_pubkey_xwing (empty when not sent) || u32be(1665) || encryption_pubkey_mlkem1024p384` (`occam_shared::attest_binding::committed_keys`). It must be the key the enclave registered at enrolment, and is REQUIRED when the enclave registered one; the result then names it in `enclave_encryption_key_mlkem1024p384`. Sent without `encryption_pubkey`, not such a key, or not the registered one: a 400 ValidationFailed.",
+            "examples": [
+              "kQ2c..."
+            ]
+          },
           "co_attestation": {
             "oneOf": [
               {
@@ -3437,7 +3486,7 @@
               "string",
               "null"
             ],
-            "description": "The Attestation Result, when one was issued. Its `enclave_encryption_key` claim is present exactly when the request sent `encryption_pubkey` and the quote committed to it; its `enclave_encryption_key_xwing` claim exactly when the request also sent `encryption_pubkey_xwing`, the quote committing to both."
+            "description": "The Attestation Result, when one was issued. Its `enclave_encryption_key` claim is present exactly when the request sent `encryption_pubkey` and the quote committed to it; its `enclave_encryption_key_xwing` claim exactly when the request also sent `encryption_pubkey_xwing`, the quote committing to both; its `enclave_encryption_key_mlkem1024p384` claim exactly when the request sent `encryption_pubkey_mlkem1024p384`."
           },
           "ttl_secs": {
             "type": "integer",
@@ -3459,7 +3508,7 @@
           "tee_type",
           "csr"
         ],
-        "description": "The CSR is a PKCS#10 CertificationRequest, not a certificate. Its self-signature is verified before anything is issued -- that is the proof of possession. The quote's user data must be `occam_shared::enrolment_binding::enrolment_user_data_v2(nonce, csr, encryption_pubkey)`: SHA256(\"occam/enrolment/v2\\0\" || nonce || u32be(len(csr)) || csr || encryption_pubkey), then 32 zero bytes, with an empty key when none is sent, where `nonce` is `enrolment_nonce`. The v1 binding, SHA256(csr || encryption_pubkey), is refused. Every byte field is a JSON array of integers, not a base64 string. The tenant is the one the `enrolment_authorization` names, proved over the same binding. With `encryption_pubkey_xwing`, the binding is v3: SHA256(\"occam/enrolment/v3\\0\" || nonce || u32be(len(csr)) || csr || u32be(len(encryption_pubkey)) || encryption_pubkey || u32be(len(encryption_pubkey_xwing)) || encryption_pubkey_xwing), then 32 zero bytes (`enrolment_user_data_for`); without it, v2.",
+        "description": "The CSR is a PKCS#10 CertificationRequest, not a certificate. Its self-signature is verified before anything is issued -- that is the proof of possession. The quote's user data must be `occam_shared::enrolment_binding::enrolment_user_data_v2(nonce, csr, encryption_pubkey)`: SHA256(\"occam/enrolment/v2\\0\" || nonce || u32be(len(csr)) || csr || encryption_pubkey), then 32 zero bytes, with an empty key when none is sent, where `nonce` is `enrolment_nonce`. The v1 binding, SHA256(csr || encryption_pubkey), is refused. Every byte field is a JSON array of integers, not a base64 string. The tenant is the one the `enrolment_authorization` names, proved over the same binding. With `encryption_pubkey_xwing`, the binding is v3: SHA256(\"occam/enrolment/v3\\0\" || nonce || u32be(len(csr)) || csr || u32be(len(encryption_pubkey)) || encryption_pubkey || u32be(len(encryption_pubkey_xwing)) || encryption_pubkey_xwing), then 32 zero bytes (`enrolment_user_data_for`); without it, v2. With `encryption_pubkey_mlkem1024p384`, the binding is v4: SHA256(\"occam/enrolment/v4\\0\" || nonce || u32be(len(csr)) || csr || u32be(len(encryption_pubkey)) || encryption_pubkey || u32be(len(encryption_pubkey_xwing)) || encryption_pubkey_xwing (empty when not sent) || u32be(len(encryption_pubkey_mlkem1024p384)) || encryption_pubkey_mlkem1024p384), then 32 zero bytes.",
         "properties": {
           "quote": {
             "type": "array",
@@ -3527,6 +3576,20 @@
             "description": "Optional. The enclave's X-Wing public key (1216 bytes) a released secret is wrapped to with secret_wrap v2 (HPKE, X-Wing), never v1 then. Requires `encryption_pubkey`; both are covered by the binding v3. Empty, sent without `encryption_pubkey`, or not an X-Wing key: refused (400) with its reason.",
             "minItems": 1216,
             "maxItems": 1216
+          },
+          "encryption_pubkey_mlkem1024p384": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "description": "Optional. The enclave's MLKEM1024-P384 public key (1665 bytes: the ML-KEM-1024 encapsulation key, then the uncompressed P-384 point) a released secret is wrapped to with secret_wrap v3 (HPKE, MLKEM1024-P384, HKDF-SHA384), never v2 or v1 then. Requires `encryption_pubkey`; every key is covered by the binding v4. Empty, sent without `encryption_pubkey`, or not such a key: refused (400) with its reason.",
+            "minItems": 1665,
+            "maxItems": 1665
           },
           "bootstrap_token": {
             "type": [
@@ -5414,7 +5477,9 @@
           "require_secret_wrap_v2",
           "effective_required",
           "cutover",
-          "enclaves_without_xwing_key"
+          "enclaves_without_xwing_key",
+          "require_secret_wrap_v3",
+          "enclaves_without_mlkem1024p384_key"
         ],
         "description": "A tenant's requirement of secret_wrap v2: when it applies, a release answers nothing to an enclave that registered no X-Wing key, neither the v1 form nor the clear one.",
         "properties": {
@@ -5442,7 +5507,16 @@
           "enclaves_without_xwing_key": {
             "type": "integer",
             "format": "int64",
-            "description": "The tenant's enclaves not revoked that registered no X-Wing key: older agents, which receive nothing once v2 is required."
+            "description": "The tenant's enclaves not revoked that registered neither an X-Wing nor an MLKEM1024-P384 key: older agents, which receive nothing once v2 is required."
+          },
+          "require_secret_wrap_v3": {
+            "type": "boolean",
+            "description": "The tenant's v3 setting `false` by default. One-way. No date turns it on for every tenant."
+          },
+          "enclaves_without_mlkem1024p384_key": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The tenant's enclaves not revoked that registered no MLKEM1024-P384 key, which receive nothing once v3 is required."
           }
         },
         "examples": [
@@ -5451,25 +5525,29 @@
             "require_secret_wrap_v2": false,
             "effective_required": false,
             "cutover": "2027-01-01T00:00:00Z",
-            "enclaves_without_xwing_key": 1
+            "enclaves_without_xwing_key": 1,
+            "require_secret_wrap_v3": false,
+            "enclaves_without_mlkem1024p384_key": 2
           }
         ]
       },
       "PutSecretWrapPolicyRequest": {
         "type": "object",
-        "required": [
-          "require_secret_wrap_v2"
-        ],
         "additionalProperties": false,
+        "description": "Each requirement is optional: absent leaves it as it is. A body naming neither is refused 400.",
         "properties": {
           "require_secret_wrap_v2": {
             "type": "boolean",
             "description": "`true` to require v2. `false` once it is true is refused 409: one-way."
           },
+          "require_secret_wrap_v3": {
+            "type": "boolean",
+            "description": "`true` to require v3 (HPKE, MLKEM1024-P384). `false` once it is true is refused 409: one-way."
+          },
           "force": {
             "type": "boolean",
             "default": false,
-            "description": "Turn it on although enclaves of the tenant registered no X-Wing key. Recorded in the audit entry."
+            "description": "Turn a requirement on although enclaves of the tenant registered no key that meets it. Recorded in the audit entry."
           }
         },
         "examples": [
@@ -16296,7 +16374,7 @@
       "get": {
         "operationId": "getSecretWrapPolicy",
         "summary": "Whether releases to the tenant require secret_wrap v2",
-        "description": "The tenant's `require_secret_wrap_v2`, whether v2 is required now (the setting, or the cutover of 2027-01-01), and how many of its live enclaves registered no X-Wing key. Your tenant, or any with `is_admin`; another tenant's is 404.",
+        "description": "The tenant's `require_secret_wrap_v2`, whether v2 is required now (the setting, or the cutover of 2027-01-01), and how many of its live enclaves registered no X-Wing key; the v3 setting and how many registered no MLKEM1024-P384 key. Your tenant, or any with `is_admin`; another tenant's is 404.",
         "tags": [
           "Tenants"
         ],
@@ -16313,7 +16391,9 @@
                   "require_secret_wrap_v2": false,
                   "effective_required": false,
                   "cutover": "2027-01-01T00:00:00Z",
-                  "enclaves_without_xwing_key": 1
+                  "enclaves_without_xwing_key": 1,
+                  "require_secret_wrap_v3": false,
+                  "enclaves_without_mlkem1024p384_key": 2
                 }
               }
             }
@@ -16409,7 +16489,7 @@
       "put": {
         "operationId": "putSecretWrapPolicy",
         "summary": "Require secret_wrap v2 for every release to the tenant",
-        "description": "**One-way.** Once on, a release answers nothing to an enclave that registered no X-Wing key: neither the v1 form (ECIES over P-256) nor the clear one; every other enclave receives the v2 form (HPKE, X-Wing), as it does already. Refused 409 while live enclaves of the tenant registered no X-Wing key, unless `force`; `false` once it is true is 409, and a trigger holds it. The `tenant.secret_wrap_policy_changed` entry is stored first. Unchanged: 200 with the current state and no entry.",
+        "description": "**One-way.** Once on, a release answers nothing to an enclave that registered no X-Wing key: neither the v1 form (ECIES over P-256) nor the clear one; every other enclave receives the v2 form (HPKE, X-Wing), as it does already. Refused 409 while live enclaves of the tenant registered no X-Wing key, unless `force`; `false` once it is true is 409, and a trigger holds it. The `tenant.secret_wrap_policy_changed` entry is stored first. Unchanged: 200 with the current state and no entry.\n\n`require_secret_wrap_v3`, the same way: once on, an enclave that registered no MLKEM1024-P384 key receives nothing (no v2, no v1, no clear form); 409 while live enclaves of the tenant hold no such key, unless `force`.",
         "tags": [
           "Tenants"
         ],
@@ -16426,7 +16506,9 @@
                   "require_secret_wrap_v2": true,
                   "effective_required": true,
                   "cutover": "2027-01-01T00:00:00Z",
-                  "enclaves_without_xwing_key": 0
+                  "enclaves_without_xwing_key": 0,
+                  "require_secret_wrap_v3": false,
+                  "enclaves_without_mlkem1024p384_key": 2
                 }
               }
             }
@@ -16446,8 +16528,23 @@
               }
             }
           },
+          "400": {
+            "description": "The body names neither requirement -- OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
           "409": {
-            "description": "`false` once it is true, or enclaves of the tenant registered no X-Wing key and `force` is not set -- OCCAM_ERR_014.",
+            "description": "`false` once it is true, or enclaves of the tenant registered no key meeting the requirement and `force` is not set -- OCCAM_ERR_014.",
             "content": {
               "application/json": {
                 "schema": {

@@ -97,6 +97,7 @@ X25519), HKDF-SHA256 and AES-256-GCM, a hybrid post-quantum wrap a recording
 of the TLS session cannot open later; never v1 then. A tenant may require v2
 (`PUT /tenants/{id}/secret-wrap-policy`, one-way), and from 2027-01-01 every
 tenant does: an enclave without an X-Wing key then receives nothing.
+**v3** (written and tested, not yet deployed): an enclave whose agent also registered an MLKEM1024-P384 key (ML-KEM-1024, the parameter set CNSA 2.0 approves, with P-384; 1665 bytes) receives `{"v": 3, "enc", "ct"}`, HPKE with MLKEM1024-P384, HKDF-SHA384 and AES-256-GCM, never v2 or v1 then. A tenant may require v3 (`require_secret_wrap_v3` on the same route, one-way); no date requires it for every tenant.
 
 **The release condition is a policy, not application code.** Which secret
 a workload may obtain is bound to an attestation policy, so loosening it is

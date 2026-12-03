@@ -1,7 +1,7 @@
 ---
 title: "Confidential inference from an OpenAI client"
 excerpt: "occam-ci-proxy: an OpenAI-compatible API on 127.0.0.1 that verifies the inference VM, then encrypts each request end to end to a key born in it - your client changes only its base_url"
-updated: 2026-11-30
+updated: 2026-12-03
 status: built
 ---
 
@@ -18,13 +18,15 @@ status: built
 > refuses (`--gateway` is `https://` only). The wire protocol is
 > `occam-ci/v1`. Nothing on this page is in production.
 >
-> **Post-quantum.** The one suite is X-Wing
-> (MLKEM768-X25519, a hybrid of ML-KEM-768 and X25519), HKDF-SHA256,
-> AES-256-GCM: a recording of your requests stays closed as long as either
-> half holds. There is no classical fallback: DHKEM(P-256) is not accepted
-> by the gateway or the proxy. An earlier proxy that still
-> used DHKEM(P-256) does not talk to a current gateway: install the current
-> SDK. Built and tested, not yet run against a deployed gateway.
+> **Post-quantum.** The one suite is MLKEM1024-P384 (HPKE KEM `0x0051`, a
+> hybrid of ML-KEM-1024 and P-384), HKDF-SHA384, AES-256-GCM: a recording
+> of your requests stays closed as long as either half holds. There is no
+> fallback: neither X-Wing (the previous suite, ML-KEM-768 and
+> X25519) nor DHKEM(P-256) is accepted by the gateway or the proxy. A proxy
+> of an earlier SDK does not talk to a current gateway, and this proxy
+> refuses a gateway still publishing X-Wing (`key_suite`): the gateway and
+> the SDK move together. Built and tested, not yet run against a deployed
+> gateway; the run on B300 hardware described above was made with X-Wing.
 
 **This page is for** a developer whose application already calls an
 OpenAI-compatible API and who must send prompts to a model running in a
@@ -33,7 +35,7 @@ confidential VM without the operator, or anything on the way, reading them.
 ## In two minutes
 
 1. Install the SDK with its `ci` extra (now empty, kept so that this line
-   still works; X-Wing needs `cryptography` with ML-KEM, which
+   still works; MLKEM1024-P384 needs `cryptography` with ML-KEM-1024, which
    every wheel of the SDK's floor has):
 
    ```
@@ -90,7 +92,7 @@ For each key it encrypts to, and before the first byte of a request is sent:
 | Check | Refusal code |
 |---|---|
 | At least one decision-plane and one image measurement are pinned by value or named by a valid release statement | `pins` |
-| The gateway's key uses the one accepted suite: X-Wing (MLKEM768-X25519, KEM `0x647a`), HKDF-SHA256, AES-256-GCM (DHKEM(P-256) is not accepted) | `key_suite`, `key_config` |
+| The gateway's key uses the one accepted suite: MLKEM1024-P384 (KEM `0x0051`), HKDF-SHA384, AES-256-GCM (X-Wing `0x647a` and DHKEM(P-256) are not accepted) | `key_suite`, `key_config` |
 | The key is not past its `not_after` | `key_expired` |
 | An attestation result is asked with a nonce the proxy has just drawn, bound to the key configuration and its `not_after` | `gateway`, `binding` |
 | The key that signed the result was born in the oCCAM decision plane: its SEV-SNP report verified to AMD's root, a decision-plane measurement you pinned, the key bound to the report. The control plane's published key set is never used | `signer` |
@@ -155,7 +157,7 @@ unsigned one and kept the previous list.
 | `--image-measurement` | the measurement of the inference image | the image's owner, who built and registered it |
 | `--tee-type`, `--tcb-status` | what you accept: `TDX_WITH_NVIDIA_GPU` or `SEV_SNP_WITH_NVIDIA_GPU` with GPUs, `TDX` or `SEV_SNP` without; `UpToDate`, and `NotPublished` for SEV-SNP | your decision |
 | `--require-gpu`, `--gpu-hwmodel` | the fewest GPUs, and the chips you accept | your decision |
-| `--refuse-advisory ID` (optional, repeatable) | accept the inference VM only when its platform meets this security bulletin, `AMD-SB-3059` for instance (`occam.verify.require_tcb_posture`, refusal rule `tcb_posture`). On an Intel TDX VM the service as deployed names Intel's verdict, its advisories each `behind`, so naming an `INTEL-SA` advisory refuses every VM Intel lists it for; an `INTEL-SA` advisory judged against the level that fixes it needs a newer service (written and tested, not yet deployed) and an SDK that ships baseline revision 3 | your decision |
+| `--refuse-advisory ID` (optional, repeatable) | accept the inference VM only when its platform meets this security bulletin, `AMD-SB-3059` for instance (`occam.verify.require_tcb_posture`, refusal rule `tcb_posture`). On an Intel TDX VM an `INTEL-SA` advisory is judged against the level that fixes it on the VM's platform (baseline revision 3, which this SDK ships); a result of an older service named Intel's verdict, its advisories each `behind` | your decision |
 | `--require-posture current` (optional) | accept only a platform current on every bulletin of the baseline the SDK ships (on Intel TDX: as deployed, current only when Intel's verdict is `UpToDate` and lists no advisory; with a newer service, not yet deployed, every Intel entry of the baseline met, an FMSPC it does not cover `unknown` and refused) | your decision |
 | `--show-advisories` (optional) | name each accepted key's advisories in the proxy's log; refuses nothing | off |
 | `--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]` (1.1.0, optional) | a floor for the decision plane's own SEV-SNP evidence: its committed and launch TCB and its VCEK's level | your decision; without it no such floor applies |

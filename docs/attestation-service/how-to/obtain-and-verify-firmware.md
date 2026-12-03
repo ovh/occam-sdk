@@ -1,7 +1,7 @@
 ---
 title: "Obtain and verify the firmware"
 excerpt: "The OVMF a launch measurement starts with, served by the control plane by its SHA-256 - and how to rebuild it and compare"
-updated: 2026-12-01
+updated: 2026-12-03
 status: built
 ---
 
@@ -94,9 +94,12 @@ oCCAM**: its SHA-256 is its address, its publication is audited, and the
 AMD Secure Processor measures its bytes at every launch. An ordinary Nova
 guest (role `cvm_nova`) boots Debian's generic firmware from its disk, so its
 measurement covers the firmware and the launch, not its OS; an `occam-image`
-cVM launched by Nova (role `cvm_nova_image`, built, not yet observed on a Nova host) boots
+cVM launched by Nova (role `cvm_nova_image`, observed on a Nova host) boots
 this firmware with measured direct boot. Each element says whether it was
-observed, built or is a target.*
+observed, built or is a target. The same image launched by Cloud Hypervisor
+boots Oak's stage0 instead of this OVMF, its measurement computed by the
+service, and is listed with the role `cvm_ch_image` (observed); the figure
+does not draw that lane.*
 
 ## 1. See what the control plane publishes
 

@@ -1,7 +1,7 @@
 ---
 title: "Attestation Service - EAT profile v2"
 excerpt: "The normative profile the Attestation Result names in its eat_profile claim"
-updated: 2026-12-01
+updated: 2026-12-03
 status: built
 ---
 
@@ -142,6 +142,7 @@ A result missing any of them is malformed and must be rejected.
 | `tenant_id` | Whose fleet the enclave belongs to | |
 | `policy` | The tenant-signed policy that decided - `{id, name, digest, set_epoch, signer}` | **Present only for a tenant that signs its policies**, and absent - not `null` - otherwise. Pin `digest`, `signer` and a minimum `set_epoch`; a Relying Party that requires signed policies refuses a result without it. See [the claim](attestation-result-claims.md#the-policy-claim) |
 | `enclave_encryption_key` | The enclave's encryption public key - uncompressed SEC1 P-256, base64url - that the attestation quote committed to (`SHA256` of it is the second half of the quote's user data) | **Wrap anything you release to this key and no other.** Present only when the agent sent its key; absent - not `null` - otherwise, and a releaser that wraps must refuse such a result. See [the claim](attestation-result-claims.md#the-enclave_encryption_key-claim) |
+| `enclave_encryption_key_xwing`, `enclave_encryption_key_mlkem1024p384` | The enclave's hybrid post-quantum public keys, X-Wing (ML-KEM-768 + X25519) and MLKEM1024-P384 (ML-KEM-1024 + P-384; written and tested, not yet deployed), each present only when the agent sent it and the quote committed to every key sent | **Wrap to the strongest key the result names**: MLKEM1024-P384, else X-Wing, else the P-256 key; an enclave that registered a post-quantum key must name it, and a release to it is never wrapped in a weaker form. See [the claim](attestation-result-claims.md#the-enclave_encryption_key-claim) |
 
 `policy_result` is `pass` on every result that exists: a result is issued
 only for an attestation that passed, so `fail` never reaches a token, and an
@@ -302,12 +303,11 @@ Compare it with your pinned value whole - never a prefix.
 > nothing (a policy that sets `tcb_posture_required` makes it refuse); the
 > profile documents (`/eat/profile/v2`, `/v3`) describe it under
 > `tcb_posture`. It is a reading of oCCAM's baseline, which a person keeps
-> from AMD's bulletins, never AMD's own statement. On TDX the deployed
-> posture is Intel's verdict (`level` `intel_tcb_level`); *written and
-> tested, not yet deployed*, a TDX posture judged like SEV-SNP's against the
-> baseline's Intel entries, read from Intel's early TCB information (`level`
-> `pck_and_tee_tcb_svn`), with `tcb_status` left Intel's word from the
-> standard feed.
+> from AMD's bulletins, never AMD's own statement. On TDX the posture is
+> judged like SEV-SNP's against the baseline's Intel entries, read from
+> Intel's early TCB information (`level` `pck_and_tee_tcb_svn`), with
+> `tcb_status` left Intel's word from the standard feed; a stored claim of
+> before, Intel's verdict (`level` `intel_tcb_level`), still reads.
 >
 > **On TDX, judge it from `intel_tcb`**. `tcb_status` is one word; `intel_tcb` says what it rests on - which
 > TCB info document (`issue_date`, `next_update`, evaluation data number), the

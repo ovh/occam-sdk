@@ -1,7 +1,7 @@
 ---
 title: "As-built - what works today"
 excerpt: "The demonstrable subset, and what a demo must not be allowed to imply"
-updated: 2026-12-01
+updated: 2026-12-03
 status: built
 ---
 
@@ -288,7 +288,9 @@ verification runs at every deploy. The customer's half of a split secret has non
 **A hybrid post-quantum wrap is deployed** (**built**):
 `secret_wrap` v2, HPKE X-Wing (ML-KEM-768 + X25519) to a second key the
 agent registers; an agent without that key still receives ECIES P-256 (v1).
-No v2 release has been read back yet.
+No v2 release has been read back yet. Its ML-KEM-1024 form, `secret_wrap` v3
+(HPKE MLKEM1024-P384, HKDF-SHA384) to a fourth agent key, is written and
+tested, not yet deployed: it is not to be shown.
 
 What must not be implied: that the split is automatic (the customer splits and
 runs a releaser); that the reference releaser has a `--jwks` mode (it
@@ -419,10 +421,13 @@ acknowledgement before a withdrawal and refuses one for a gate-2 tenant
 (above); Enclaves → Architecture draws interactive sequence diagrams of six
 workflows with the keys each uses. No screen for signed policies: the tools
 above drive them. A Transparency page (deployed, not recorded seen in a
-browser) shows an administrator the decision plane's launch bundle recorded
-for the measurement in service, the bundles recorded before it, the release
-log the discovery document names and the `occam-dp-bundle fetch` command a
-reader runs to verify; it verifies nothing itself. Each secret stored whole is
+browser) shows an administrator the release in service (the decision
+plane's launch bundle recorded for the measurement in service, its commit,
+links to the public transparency page opened on that measurement, to the
+bundle, to the occam-transparency tag of its sources and to the release log
+the discovery document names), the `occam-dp-bundle fetch` command a reader
+runs to verify, and in a History sub-tab, read only when opened, the bundles recorded before it; it verifies nothing itself and
+reads no release log entry (the public page does). Each secret stored whole is
 marked readable by the operator, the policy editor warns when a split secret
 is no longer required, and an image policy's declared key mode is shown
 (declared, not attested). The dashboard is in English by default, with a
@@ -605,7 +610,7 @@ acceptances, the full test sequence on an Intel TDX node. Customer page:
 | Intel TDX | **Works on one host, measured**: TDs on an Intel TDX host enrol and attest through the deployed control plane under the TD measurement, `SHA-384("occam/tdx-td/v1\0" ‖ MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2)` (registers in `cpu_claims.tdx`), computed by `/compute?tee_type=TDX` and stored `source = build`; Intel's verdict `UpToDate`; whole-key and split-key `occam-image` TDs observed. **Not to be shown as working:** two TDs of one image at once, a version-5 quote from a TD of ours (proven only on two genuine quotes published by others; accepted), an operator floor on Intel's verdict, a second TDX host, OVMF or QEMU build. The Intel TDX test host runs Ubuntu 25.10, out of support since July 2026 (open) |
 | Intel SGX | **Not supported**: no verifier, no TEE type, no agent path. The former SGX verifier was never run against an SGX quote |
 | GPU CC, CPU+GPU co-attestation | **Works on one host, observed**: on an NVIDIA HGX B300 host (VBIOS 97.10.86.00.0B, whose RIM NVIDIA publishes for chip SKU 887R), a TD holding the eight B300 attests `TDX_WITH_NVIDIA_GPU`, `UpToDate`, its eight GPUs read through NVML and verified by NVIDIA's NRAS (route A, no service key), and by the service's own route B; the result under EAT profile v3 with eight `gpu_claims`, `hwmodel` `GB110`, the audit entry `gpus:8 gpu_verdict_source:nras`, also under a policy with a signed GPU part. Also observed: the GPUs' ready state set by the agent; a VBIOS off the policy's list refused `gpu_requirement_not_met`; NRAS cut, the agent answered `503 OCCAM_ERR_012` and backing off; a GPU image built by `occam-image` (TD measurement computed by the service, `source = build`), its weights key released on GPU evidence and its weights volume opened; GPUs in `devtools` refused by their measurements. GPU compute right under CC with torch and transformers; vLLM 0.32.0 computes wrong on this chip (sm_103). **Not shown**: the CC and devtools mode enforced by the policy, a `SEV_SNP_WITH_NVIDIA_GPU` enclave, confidential inference end to end, a second GPU host. Powering off a TD that held the GPUs leaves its KVM VM alive and needs a host reboot (open). A GPU type alone is refused, and `AMD_MI300X` too (`tee_types_refused`); an attestation without GPU evidence is a CPU-only result (`gpu_claims` null), never an attested GPU: require the GPUs (`occam.require_gpu`), never the type |
-| Post-quantum encryption | Deployed (**built**): the confidential inference channel in HPKE X-Wing only (ML-KEM-768 + X25519, KEM `0x647a`, HKDF-SHA256, AES-256-GCM), to the gateway's key born in the attested VM; `secret_wrap` v2, HPKE X-Wing single-shot to an X-Wing key the agent registers beside its P-256 key (enrolment binding v3), a tenant able to require it and every tenant from 2027-01-01. An agent without an X-Wing key still receives ECIES P-256 (v1). **Not to be shown as working:** a post-quantum inference exchange (no inference gateway deployed); a v2 release until one is read back. Hybrid TLS (`X25519MLKEM768`) is observed at the service's ingress and between the services (a client without it is served in X25519; the agent's handshake through the ingress not observed). Signatures and AES-256 at rest stay classical by design |
+| Post-quantum encryption | Deployed (**built**): the confidential inference channel in HPKE X-Wing only (ML-KEM-768 + X25519, KEM `0x647a`, HKDF-SHA256, AES-256-GCM), to the gateway's key born in the attested VM; **built, not deployed**: that channel's one suite MLKEM1024-P384 (KEM `0x0051`, HKDF-SHA384, AES-256-GCM), X-Wing then refused, every inference image to rebuild; `secret_wrap` v2, HPKE X-Wing single-shot to an X-Wing key the agent registers beside its P-256 key (enrolment binding v3), a tenant able to require it and every tenant from 2027-01-01. An agent without an X-Wing key still receives ECIES P-256 (v1). **Not to be shown as working:** a post-quantum inference exchange (no inference gateway deployed); a v2 release until one is read back. Hybrid TLS (`X25519MLKEM768`) is observed at the service's ingress and between the services (a client without it is served in X25519; the agent's handshake through the ingress not observed). ML-KEM-1024 (`secret_wrap` v3 in MLKEM1024-P384, `SecP384r1MLKEM1024` at the ingress) is written and tested, not yet deployed. Signatures and AES-256 at rest stay classical by design. Every key and cryptographic operation is listed in the CBOM published with each release |
 | High availability | Single node, one database instance, one replica per service; only the decision plane has two guests. 99.5 % availability announced, not measured |
 | Air-gapped operation | Observed: air-gap turned on through the API with the TCP egress of the decision-plane guests and of the pods cut except to OKMS; ten minutes of SEV-SNP and TDX attestations from cache, no failure; the shared VCEK cache serving an enrolment after the verifier pods restarted; an enrolment refused at once with the cache emptied; everything restored. The pods' cut was not certain for up to 67 s (k3s's network-policy controller) |
 | Rotating an OKMS key in place | Refused for every key (`409` with the reason), observed on the tenant's PKI key |

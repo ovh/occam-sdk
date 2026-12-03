@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - TEE support matrix"
 excerpt: "Per TEE: what is checked, against which root of trust, and what state it is in"
-updated: 2026-11-23
+updated: 2026-12-03
 status: built
 ---
 
@@ -314,8 +314,8 @@ against them. `UpToDate` is Intel's word on the standard feed, not "current".
 An Intel verdict other than `UpToDate` or `SwHardeningNeeded` refuses. To
 demand more, use the TCB posture (`cpu_claims.tcb_posture`), judged against
 oCCAM's signed baseline and its Intel entries read from the newer evaluation,
-and a policy's posture requirement; for TDX this is written and tested, not
-deployed yet.
+and a policy's posture requirement; for TDX it is deployed and observed (a
+TDX enclave read `behind` while Intel's verdict said `UpToDate`).
 
 **Intel SGX** is not supported: it was removed, its verifier
 never having run against an SGX quote.

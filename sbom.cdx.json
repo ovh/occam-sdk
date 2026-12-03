@@ -1,0 +1,724 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "serialNumber": "urn:uuid:aefbc2ec-d168-5299-96f5-692489456396",
+ "version": 1,
+ "metadata": {
+  "tools": {
+   "components": [
+    {
+     "type": "application",
+     "name": "occam-gen-sbom",
+     "version": "2.0.0"
+    }
+   ]
+  },
+  "component": {
+   "type": "library",
+   "bom-ref": "pkg:pypi/occam-sdk@1.1.0",
+   "name": "occam-sdk",
+   "version": "1.1.0",
+   "purl": "pkg:pypi/occam-sdk@1.1.0",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ]
+  },
+  "properties": [
+   {
+    "name": "occam:ecosystem",
+    "value": "pypi"
+   },
+   {
+    "name": "occam:dependencies",
+    "value": "as pyproject.toml declares them: a range has no version, no lock file is shipped"
+   },
+   {
+    "name": "occam:files",
+    "value": "the files the wheel carries under the package, named without a hash: the release's SHA256SUMS states the wheel's"
+   },
+   {
+    "name": "occam:not-a-scanner",
+    "value": "derived from lock and manifest files; the built artefact was not inspected"
+   }
+  ]
+ },
+ "components": [
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/cryptography",
+   "name": "cryptography",
+   "purl": "pkg:pypi/cryptography",
+   "scope": "required",
+   "properties": [
+    {
+     "name": "occam:requirement",
+     "value": "cryptography>=50.0.1"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/sev-snp-measure@0.0.13#extra=image",
+   "name": "sev-snp-measure",
+   "purl": "pkg:pypi/sev-snp-measure@0.0.13",
+   "version": "0.0.13",
+   "scope": "optional",
+   "properties": [
+    {
+     "name": "occam:requirement",
+     "value": "sev-snp-measure==0.0.13"
+    },
+    {
+     "name": "occam:extra",
+     "value": "image"
+    }
+   ]
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/__init__.py",
+   "name": "occam/__init__.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_b64.py",
+   "name": "occam/_b64.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_cli.py",
+   "name": "occam/_cli.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_cli_examples.py",
+   "name": "occam/_cli_examples.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_files.py",
+   "name": "occam/_files.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_host/README.txt",
+   "name": "occam/_host/README.txt"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_host/host-audit.sh",
+   "name": "occam/_host/host-audit.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_host/host-snp.sh",
+   "name": "occam/_host/host-snp.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_host/host-tdx.sh",
+   "name": "occam/_host/host-tdx.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_host/host-tee.sh",
+   "name": "occam/_host/host-tee.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_https.py",
+   "name": "occam/_https.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/README.txt",
+   "name": "occam/_image_assets/README.txt"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/builder/Dockerfile",
+   "name": "occam/_image_assets/builder/Dockerfile"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/builder/build.py",
+   "name": "occam/_image_assets/builder/build.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/builder/pins.env",
+   "name": "occam/_image_assets/builder/pins.env"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/builder/tdx_launch.py",
+   "name": "occam/_image_assets/builder/tdx_launch.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/image-guest.sh",
+   "name": "occam/_image_assets/image-guest.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/image-init.sh",
+   "name": "occam/_image_assets/image-init.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/profiles/snp-ch-stage0-2c-2g.json",
+   "name": "occam/_image_assets/profiles/snp-ch-stage0-2c-2g.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/profiles/snp-epyc-v4-2c-2g.json",
+   "name": "occam/_image_assets/profiles/snp-epyc-v4-2c-2g.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/profiles/snp-epyc-v4-4c-8g.json",
+   "name": "occam/_image_assets/profiles/snp-epyc-v4-4c-8g.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/profiles/tdx-u2510-4c-8g.json",
+   "name": "occam/_image_assets/profiles/tdx-u2510-4c-8g.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_image_assets/profiles/tdx-u2604-b300x8-16c-64g.json",
+   "name": "occam/_image_assets/profiles/tdx-u2604-b300x8-16c-64g.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/50-occam-ci-socket.conf",
+   "name": "occam/_inference_node/50-occam-ci-socket.conf"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/51-occam-ci-api-keys.conf",
+   "name": "occam/_inference_node/51-occam-ci-api-keys.conf"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/52-occam-ci-policy.conf",
+   "name": "occam/_inference_node/52-occam-ci-policy.conf"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/README.txt",
+   "name": "occam/_inference_node/README.txt"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/ci-policy.env",
+   "name": "occam/_inference_node/ci-policy.env"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/gateway.env",
+   "name": "occam/_inference_node/gateway.env"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/occam-ci-api-keys.path",
+   "name": "occam/_inference_node/occam-ci-api-keys.path"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/occam-ci-api-keys.service",
+   "name": "occam/_inference_node/occam-ci-api-keys.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/occam-ci-api-keys.sh",
+   "name": "occam/_inference_node/occam-ci-api-keys.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/occam-ci-cuda-nodes.service",
+   "name": "occam/_inference_node/occam-ci-cuda-nodes.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/occam-ci-gateway.service",
+   "name": "occam/_inference_node/occam-ci-gateway.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/occam-ci-server-gpu.service",
+   "name": "occam/_inference_node/occam-ci-server-gpu.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/occam-ci-server.service",
+   "name": "occam/_inference_node/occam-ci-server.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/server.env",
+   "name": "occam/_inference_node/server.env"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_inference_node/vllm.env",
+   "name": "occam/_inference_node/vllm.env"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/50-occam-k8s-socket.conf",
+   "name": "occam/_k8s_node/50-occam-k8s-socket.conf"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/50-occam-k8s.toml",
+   "name": "occam/_k8s_node/50-occam-k8s.toml"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/51-occam-k8s-pod-socket.conf",
+   "name": "occam/_k8s_node/51-occam-k8s-pod-socket.conf"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/51-occam-k8s-policy.conf",
+   "name": "occam/_k8s_node/51-occam-k8s-policy.conf"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/52-occam-k8s-csi-socket.conf",
+   "name": "occam/_k8s_node/52-occam-k8s-csi-socket.conf"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/53-occam-k8s-refresh.conf",
+   "name": "occam/_k8s_node/53-occam-k8s-refresh.conf"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/README.txt",
+   "name": "occam/_k8s_node/README.txt"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/k3s-agent.yaml",
+   "name": "occam/_k8s_node/k3s-agent.yaml"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/k8s-node.env",
+   "name": "occam/_k8s_node/k8s-node.env"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/k8s-policy.env",
+   "name": "occam/_k8s_node/k8s-policy.env"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/modules.conf",
+   "name": "occam/_k8s_node/modules.conf"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k3s-agent.path",
+   "name": "occam/_k8s_node/occam-k3s-agent.path"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k3s-agent.service",
+   "name": "occam/_k8s_node/occam-k3s-agent.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-ca-check.path",
+   "name": "occam/_k8s_node/occam-k8s-ca-check.path"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-ca-check.service",
+   "name": "occam/_k8s_node/occam-k8s-ca-check.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-cri-reader.py",
+   "name": "occam/_k8s_node/occam-k8s-cri-reader.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-cri-reader.service",
+   "name": "occam/_k8s_node/occam-k8s-cri-reader.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-csi-driver.service",
+   "name": "occam/_k8s_node/occam-k8s-csi-driver.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-csi-provider.service",
+   "name": "occam/_k8s_node/occam-k8s-csi-provider.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-fence.service",
+   "name": "occam/_k8s_node/occam-k8s-fence.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-fence.sh",
+   "name": "occam/_k8s_node/occam-k8s-fence.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-modules-latch.service",
+   "name": "occam/_k8s_node/occam-k8s-modules-latch.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-modules-latch.sh",
+   "name": "occam/_k8s_node/occam-k8s-modules-latch.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-net-refresh.path",
+   "name": "occam/_k8s_node/occam-k8s-net-refresh.path"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-net-refresh.service",
+   "name": "occam/_k8s_node/occam-k8s-net-refresh.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-net.service",
+   "name": "occam/_k8s_node/occam-k8s-net.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-refuse.service",
+   "name": "occam/_k8s_node/occam-k8s-refuse.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-storage.service",
+   "name": "occam/_k8s_node/occam-k8s-storage.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-storage.sh",
+   "name": "occam/_k8s_node/occam-k8s-storage.sh"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-k8s-wg.service",
+   "name": "occam/_k8s_node/occam-k8s-wg.service"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_node/occam-runc",
+   "name": "occam/_k8s_node/occam-runc"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_k8s_schema/allowlist.schema.json",
+   "name": "occam/_k8s_schema/allowlist.schema.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_tcb/README.txt",
+   "name": "occam/_tcb/README.txt"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/_tcb/tcb-baseline.json",
+   "name": "occam/_tcb/tcb-baseline.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/agent_package.py",
+   "name": "occam/agent_package.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/ci_api_keys.py",
+   "name": "occam/ci_api_keys.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/ci_proxy.py",
+   "name": "occam/ci_proxy.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/ci_wire.py",
+   "name": "occam/ci_wire.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/client.py",
+   "name": "occam/client.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/credential_cli.py",
+   "name": "occam/credential_cli.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/dp_bundle.py",
+   "name": "occam/dp_bundle.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/enable_signed_policies.py",
+   "name": "occam/enable_signed_policies.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/enrolment_credential.py",
+   "name": "occam/enrolment_credential.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/errors.py",
+   "name": "occam/errors.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/firmware.py",
+   "name": "occam/firmware.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/gpu_binding.py",
+   "name": "occam/gpu_binding.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/host.py",
+   "name": "occam/host.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/hpke_mlkem1024p384.py",
+   "name": "occam/hpke_mlkem1024p384.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/image.py",
+   "name": "occam/image.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/inference_binding.py",
+   "name": "occam/inference_binding.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/inference_node.py",
+   "name": "occam/inference_node.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/k8s.py",
+   "name": "occam/k8s.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/k8s_binding.py",
+   "name": "occam/k8s_binding.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/k8s_controller.py",
+   "name": "occam/k8s_controller.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/k8s_host.py",
+   "name": "occam/k8s_host.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/k8s_join.py",
+   "name": "occam/k8s_join.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/k8s_node.py",
+   "name": "occam/k8s_node.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/k8s_pod.py",
+   "name": "occam/k8s_pod.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/k8s_secret_signature.py",
+   "name": "occam/k8s_secret_signature.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/k8s_upgrade.py",
+   "name": "occam/k8s_upgrade.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/keys_cli.py",
+   "name": "occam/keys_cli.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/measurement.py",
+   "name": "occam/measurement.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/measurement_withdrawal.py",
+   "name": "occam/measurement_withdrawal.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/ohttp.py",
+   "name": "occam/ohttp.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/okms_release.py",
+   "name": "occam/okms_release.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/policy_gpu.py",
+   "name": "occam/policy_gpu.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/py.typed",
+   "name": "occam/py.typed"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/release_log.py",
+   "name": "occam/release_log.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/release_statement.py",
+   "name": "occam/release_statement.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/relying_party_nonce.py",
+   "name": "occam/relying_party_nonce.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/revocation_stream.py",
+   "name": "occam/revocation_stream.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/secret_cli.py",
+   "name": "occam/secret_cli.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/secret_split.py",
+   "name": "occam/secret_split.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/secret_wrap.py",
+   "name": "occam/secret_wrap.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/share_releaser.py",
+   "name": "occam/share_releaser.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/signer_evidence.py",
+   "name": "occam/signer_evidence.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/tcb_posture.py",
+   "name": "occam/tcb_posture.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/tdx_image.py",
+   "name": "occam/tdx_image.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/tdx_measurement.py",
+   "name": "occam/tdx_measurement.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/tenant_signing.py",
+   "name": "occam/tenant_signing.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/testing/__init__.py",
+   "name": "occam/testing/__init__.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/testing/stub.py",
+   "name": "occam/testing/stub.py"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/testing/vectors/MANIFEST.json",
+   "name": "occam/testing/vectors/MANIFEST.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/testing/vectors/amd-turin-cert-chain.pem",
+   "name": "occam/testing/vectors/amd-turin-cert-chain.pem"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/testing/vectors/amd-turin-report.bin",
+   "name": "occam/testing/vectors/amd-turin-report.bin"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/testing/vectors/amd-turin-vcek.der",
+   "name": "occam/testing/vectors/amd-turin-vcek.der"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/testing/vectors/release-log.json",
+   "name": "occam/testing/vectors/release-log.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/testing/vectors/sample.json",
+   "name": "occam/testing/vectors/sample.json"
+  },
+  {
+   "type": "file",
+   "bom-ref": "file:occam/verify.py",
+   "name": "occam/verify.py"
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "pkg:pypi/occam-sdk@1.1.0",
+   "dependsOn": [
+    "pkg:pypi/cryptography",
+    "pkg:pypi/sev-snp-measure@0.0.13#extra=image"
+   ]
+  }
+ ]
+}

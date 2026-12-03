@@ -320,7 +320,8 @@ def measurement_of(claims):
     return str(got or claims.get("measurement") or claims.get("mrenclave") or "").lower()
 
 
-def wrap_for_enclave(claims, requested_key_b64, share_b64, requested_xwing_b64=None, require_v2=False):
+def wrap_for_enclave(claims, requested_key_b64, share_b64, requested_xwing_b64=None, require_v2=False,
+                     requested_mlkem_b64=None, require_v3=False):
     """-> (wrapped, None) or (None, why). The share wrapped to the enclave's key.
 
     The key must be the one the RESULT names (`enclave_encryption_key`, which
@@ -333,9 +334,16 @@ def wrap_for_enclave(claims, requested_key_b64, share_b64, requested_xwing_b64=N
     the caller must ask for that one too, and the share is wrapped to it with
     `secret_wrap` v2 (HPKE, X-Wing), never v1 then. With `require_v2`
     (`--require-wrap-v2`), a result naming no X-Wing key gets nothing.
+
+    When the result names the enclave's MLKEM1024-P384 key
+    (`enclave_encryption_key_mlkem1024p384`), the caller must ask for that one
+    too, and the share is wrapped to it with `secret_wrap` v3 (HPKE,
+    MLKEM1024-P384, HKDF-SHA384), never v2 or v1 then. With `require_v3`
+    (`--require-wrap-v3`), a result naming no such key gets nothing.
     """
     named = claims.get("enclave_encryption_key")
     named_xwing = claims.get("enclave_encryption_key_xwing")
+    named_mlkem = claims.get("enclave_encryption_key_mlkem1024p384")
     if not named:
         return None, ("the verdict names no enclave encryption key: an older agent "
                       "sent none, and a share is never answered in the clear here")
@@ -344,12 +352,19 @@ def wrap_for_enclave(claims, requested_key_b64, share_b64, requested_xwing_b64=N
     if named_xwing and requested_xwing_b64 != named_xwing:
         return None, ("the X-Wing key asked for is not the one the enclave's quote committed to "
                       "(the verdict names one: the share goes to it, never v1)")
-    if require_v2 and not named_xwing:
+    if named_mlkem and requested_mlkem_b64 != named_mlkem:
+        return None, ("the MLKEM1024-P384 key asked for is not the one the enclave's quote committed to "
+                      "(the verdict names one: the share goes to it, never v2 or v1)")
+    if require_v3 and not named_mlkem:
+        return None, ("--require-wrap-v3: the verdict names no MLKEM1024-P384 key (an older agent "
+                      "that registers none), and this releaser answers in v3 only")
+    if require_v2 and not named_xwing and not named_mlkem:
         return None, ("--require-wrap-v2: the verdict names no X-Wing key (an older agent "
-                      "that registers none), and this releaser answers in v2 only")
+                      "that registers none), and this releaser answers in v2 or v3 only")
     try:
         return wrap_for(b64url_decode(named), b64url_decode(named_xwing) if named_xwing else None,
-                        b64url_decode(share_b64)), None
+                        b64url_decode(share_b64),
+                        b64url_decode(named_mlkem) if named_mlkem else None), None
     except Exception as e:  # noqa: BLE001 - refused either way; say why
         return None, "could not wrap to the enclave's key: %s" % e
 
@@ -1403,7 +1418,9 @@ def make_handler(shares, args, tee, nonces):
             # the measured decision plane signed.
             wrapped, why = wrap_for_enclave(claims, req.get("recipient_pubkey_b64"),
                                             shares[name], req.get("recipient_pubkey_xwing_b64"),
-                                            getattr(args, "require_wrap_v2", False))
+                                            getattr(args, "require_wrap_v2", False),
+                                            req.get("recipient_pubkey_mlkem1024p384_b64"),
+                                            getattr(args, "require_wrap_v3", False))
             if wrapped is None:
                 sys.stderr.write("refused %r: %s\n" % (name, why))
                 return self._json(403, {"error": "refused"})
@@ -1568,6 +1585,12 @@ def main(argv=None):
                          "(enclave_encryption_key_xwing), wrapped with secret_wrap v2 (HPKE, X-Wing, "
                          "hybrid post-quantum); an older agent that registers no X-Wing key gets nothing. Without "
                          "it a share is wrapped v2 whenever the verdict names an X-Wing key, v1 otherwise")
+    ap.add_argument("--require-wrap-v3", action="store_true",
+                    help="answer a share only to an enclave whose verdict names its MLKEM1024-P384 key "
+                         "(enclave_encryption_key_mlkem1024p384), wrapped with secret_wrap v3 (HPKE, "
+                         "ML-KEM-1024 and P-384, hybrid post-quantum, the CNSA 2.0 parameter set); an older "
+                         "agent that registers no such key gets nothing. Without it a share is wrapped v3 "
+                         "whenever the verdict names that key")
     ap.add_argument("--require-gpu", type=gpu_count_arg, metavar="N",
                     help="answer a share only on a result whose GPUs the service verified (NRAS or its own verification), at least N "
                          "(1 to 16; occam.verify.require_gpu): a GPU image's weights share")
@@ -1685,6 +1708,8 @@ def main(argv=None):
         check_posture_options(args)
     if args.require_wrap_v2:
         sys.stderr.write("  requiring secret_wrap v2: a verdict naming no X-Wing key gets nothing\n")
+    if args.require_wrap_v3:
+        sys.stderr.write("  requiring secret_wrap v3: a verdict naming no MLKEM1024-P384 key gets nothing\n")
     if args.require_gpu:
         sys.stderr.write("  requiring >= %d GPU(s) verified (hwmodel %s) for %s\n"
                          % (args.require_gpu, ", ".join(args.gpu_hwmodel) or "any",

@@ -68,7 +68,9 @@ your own OKMS releases its keys to the attested cVM
 For an enclave that also registered an X-Wing key (a current agent), the
 answer is `secret_wrap` v2 instead, `{v: 2, enc, ct}` (HPKE, X-Wing), never
 v1 (built and tested; a v2 release has not yet been verified on real
-hardware).
+hardware). An enclave whose agent also registered an MLKEM1024-P384 key gets
+`secret_wrap` v3, `{v: 3, enc, ct}` (HPKE, ML-KEM-1024 and P-384,
+HKDF-SHA384), never v2 or v1 (written and tested, not yet deployed).
 
 The secret is wrapped to the **enclave's own key**, the one bound into its
 enrolment report by enrolment binding v2 (with a server nonce). Neither the
@@ -329,7 +331,11 @@ The releaser:
   `enclave_encryption_key_xwing`, the share goes to that key with
   `secret_wrap` v2 (HPKE, X-Wing, hybrid post-quantum), never v1, and only
   when `recipient_pubkey_xwing_b64` equals it; `--require-wrap-v2` refuses a
-  result that names no X-Wing key (an older agent);
+  result that names no X-Wing key (an older agent); when the result names
+  `enclave_encryption_key_mlkem1024p384`, the share goes to that key with
+  `secret_wrap` v3 (HPKE, MLKEM1024-P384), never v2 or v1, and only when
+  `recipient_pubkey_mlkem1024p384_b64` equals it; `--require-wrap-v3`
+  refuses a result that names none;
 - logs `requiring a nonce from GET /nonce in every token (300s, single use)`
   at start: that line is the **expected output** of a releaser ready to
   serve.

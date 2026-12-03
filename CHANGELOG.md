@@ -4,6 +4,55 @@ All notable changes to `occam-sdk`. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed (breaking)
+
+- Confidential inference: the one HPKE suite is now MLKEM1024-P384 (HPKE KEM
+  `0x0051`: ML-KEM-1024, the parameter set CNSA 2.0 approves, with P-384),
+  HKDF-SHA384, AES-256-GCM, replacing X-Wing (`0x647a`, ML-KEM-768 with
+  X25519, HKDF-SHA256). One suite at a time: `occam-ci-proxy` refuses a
+  gateway key configuration of X-Wing, or one offering HKDF-SHA256
+  (`key_suite`), and a gateway of the new suite refuses an X-Wing request.
+  The proxy and a gateway must move together. The OHTTP response keys are
+  derived with the suite's KDF (RFC 9458 section 4.4), HKDF-SHA384.
+- `occam.hpke_xwing` is renamed `occam.hpke_mlkem1024p384`: `MLKEM1024_P384`
+  and `MlKem1024P384Kem` (Npk and Nenc 1665 bytes, a 32-byte seed as private
+  key, the seed read as `secret_wrap` v3 reads it) replace `XWING` and
+  `XWingKem`; `KDF_HKDF_SHA384` is added; `labeled_extract` and
+  `labeled_expand` take a required `kdf_id` keyword; a `Context` carries its
+  `kdf_id`. RFC 9180's key schedule and exporter over `cryptography`'s
+  ML-KEM-1024 and P-384 (its own `KEM.MLKEM1024_P384` HPKE is single-shot,
+  without the exporter OHTTP needs), held to draft-ietf-hpke-pq-05 Appendix
+  A.6, exactly this suite, and to `cryptography`'s single-shot HPKE both
+  ways.
+- `occam.ohttp`: `SUITE` is `(0x0051, 0x0002, 0x0002)`; `KEM_XWING` is
+  removed, `KEM_MLKEM1024_P384` and `KDF_HKDF_SHA384` are added; a key
+  configuration of the suite is 1674 bytes; `ChunkedResponseReader` and
+  `ChunkSealer` take a required `kdf_id` keyword.
+
+`secret_wrap` v2 and the `okms` key mode keep X-Wing: unchanged.
+
+### Added
+
+- `secret_wrap` v3: `wrap_v3`, `unwrap_v3`, `mlkem1024p384_public_key`,
+  `DOMAIN_V3`, `MLKEM1024P384_PUBKEY_LEN`. HPKE base mode, single-shot,
+  MLKEM1024-P384 (ML-KEM-1024, the parameter set CNSA 2.0 approves, with
+  P-384), HKDF-SHA384, AES-256-GCM, through `cryptography`'s own HPKE (50.0.1
+  or newer, the floor unchanged). Held to draft-ietf-hpke-pq-05 Appendix A.6,
+  exactly this suite.
+- `wrap_for` takes an optional fourth argument, the enclave's MLKEM1024-P384
+  key: v3 whenever it is given, never v2 or v1 then.
+- The share releaser wraps to the key a result names in
+  `enclave_encryption_key_mlkem1024p384` with v3, requires the request's
+  `recipient_pubkey_mlkem1024p384_b64` to equal it, and takes
+  `--require-wrap-v3`.
+- `OccamClient.require_secret_wrap_v3`; `get_secret_wrap_policy` returns
+  `require_secret_wrap_v3` and `enclaves_without_mlkem1024p384_key` from a
+  service that has them.
+
+Not yet deployed by the service: a v3 release has not been observed.
+
 ## 1.1.0
 
 The first public release.
