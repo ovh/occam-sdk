@@ -311,6 +311,26 @@ def info(key_id: str, nonce: str) -> bytes:
 
 # --- the client --------------------------------------------------------------
 
+#: The largest OKMS answer read: a blob is at most 8192 characters and an
+#: attested decrypt's envelope a few kilobytes; 1 MiB is occam._https's
+#: MAX_PUBLIC_BYTES.
+ANSWER_MAX = 1 << 20
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuses every redirect: an OKMS answers at the URL it was asked."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN201
+        raise urllib.error.URLError(f"redirect from {req.full_url} to {newurl} refused: an OKMS call is not redirected")
+
+
+def _read_bounded(resp, op: str) -> bytes:  # noqa: ANN001
+    data = resp.read(ANSWER_MAX + 1)
+    if len(data) > ANSWER_MAX:
+        raise OkmsError(f"OKMS {op}: the answer is larger than {ANSWER_MAX} bytes: not read")
+    return data
+
+
 class Client:
     """The three calls of an OKMS key, ``<url>/v1/servicekey/<key id>/<op>``.
 
@@ -354,11 +374,21 @@ class Client:
             headers={"Content-Type": "application/json", "Accept": "application/json"},
             method="POST",
         )
+        # The rules of the SDK's transport (occam._https), restated with the
+        # standard library because the builder loads this file alone: no
+        # redirect followed (an OKMS answers where it was asked), and the
+        # answer, an error body included, read up to ANSWER_MAX bytes only.
+        opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=self._context), _NoRedirect())
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout, context=self._context) as resp:
-                status, raw = resp.status, resp.read()
+            with opener.open(req, timeout=self.timeout) as resp:
+                status, raw = resp.status, _read_bounded(resp, op)
         except urllib.error.HTTPError as e:
-            status, raw = e.code, e.read()
+            try:
+                status, raw = e.code, _read_bounded(e, op)
+            finally:
+                e.close()
+        except OkmsError:
+            raise
         except (urllib.error.URLError, OSError) as e:
             raise OkmsError(f"OKMS {op}: {self.url} did not answer: {getattr(e, 'reason', e)}") from None
         try:
@@ -435,7 +465,18 @@ def key_policy(authority: str, tenant_id: str, measurement: str, tee: str, snp_t
     policy grammar): the result of ``authority``, of the tenant, ``pass``, of the
     TEE and the measurement the service computed, and on SEV-SNP the
     committed TCB at or above the floor. The claim names are a real oCCAM
-    result's (``policy_result``, ``cpu_claims.snp_tcb.committed.bl``...)."""
+    result's (``policy_result``, ``cpu_claims.snp_tcb.committed.bl``...).
+
+    **The floor holds ``committed`` only**, not ``cpu_claims.snp_tcb.signing``
+    (the level of the VCEK that signed the report), which
+    :func:`occam.verify.require_snp_tcb` also holds: whoever holds the VCEK
+    of an older level, above the operator's floor and below yours, could sign
+    a report claiming a ``committed`` level at your floor. The service holds
+    its own floor to both levels, and accepts only the VCEK of the report's
+    ``current`` or ``reported`` level. A result may omit ``signing`` (an
+    older service), and this grammar has no "when present", so a condition
+    on it would refuse those results; it is left out of the policy, a limit
+    of this proposal."""
     if tee not in ("SEV_SNP", "TDX"):
         raise OkmsError(f"{tee!r}: the key mode okms is for SEV_SNP or TDX")
     if not isinstance(measurement, str) or not re.fullmatch(r"[0-9a-f]{64}|[0-9a-f]{96}", measurement):

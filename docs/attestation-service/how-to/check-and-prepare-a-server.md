@@ -47,7 +47,10 @@ directory, for reading them or copying them to the server.
 1. **The platform audit**: the CPU and its confidential computing features,
    the kernel and its command line, the TEE state the kernel reports (SEV,
    SEV-ES and SEV-SNP with their ASIDs, the RMP table and the IOMMU's SNP
-   support on AMD; TDX initialised and its key IDs on Intel), the memory
+   support on AMD; on Intel, TDX initialised and its key IDs, SGX and SGX
+   launch control, the platform's registration with Intel reading
+   `complete` and the quote service `qgsd` active, each a FAIL otherwise, since a TD gets
+   no quote without them), the memory
    encryption, swap, the services attestation reaches (AMD KDS, Intel PCS),
    and NVIDIA GPUs when there are some. Each check is PASS, FAIL, WARN or
    SKIP, and the audit ends with one line:
@@ -55,9 +58,14 @@ directory, for reading them or copying them to the server.
    - `oCCAM READY - TEE type: SEV_SNP` (or `TDX`): the server can host
      attested guests;
    - `oCCAM NOT READY - ...`: at least one check failed; the report says
-     which, and what to change.
+     which, and what to change;
+   - `oCCAM PARTIAL - TEE device not yet available`: nothing failed, but
+     the kernel does not offer the TEE device yet (typically before the
+     reboot `configure` asks for).
 
-2. **What is left to do**, one line per item:
+2. **What is left to do**, one line per item (on AMD: the items are read
+   from the SEV-SNP check, and an Intel host lists none, its FAILs above
+   saying what is left):
 
    | State | Meaning |
    |---|---|
@@ -78,11 +86,44 @@ Without snphost it prints what the generation needs. A BIOS update stops
 every guest on the server at its reboot; relaunch them after it so that
 their launch level moves.
 
+On Intel the audit does not judge the firmware posture: a TDX platform's
+level is read from a TD's quote (the PCK certificate's SVNs and the TD
+report's `TEE_TCB_SVN`), so the posture is judged on each TD's attestation
+result (`cpu_claims.tcb_posture`, against the Intel entries of oCCAM's
+bulletin baseline), and an Intel host can audit `oCCAM READY` while its TDs
+are `behind`. `python -m occam.tcb_posture required` prints, per covered
+FMSPC, the level the baseline requires and the date of Intel's TCB recovery
+that brings it. To bring an Intel host up to it:
+
+1. install the server maker's BIOS that carries Intel's platform update
+   (its microcode and TDX module); the reboot stops every TD;
+2. set the TDX settings of the table below again: a BIOS flash resets them
+   to their defaults. `occam-host audit` sees TDX not initialised, and
+   FAILs while the registration does not read `complete`; it reads no
+   BIOS setting itself, so a registration that does not reach `complete`
+   in step 3 is the sign one of the SGX settings is off;
+3. run `occam-host configure --yes` again, which re-registers the platform
+   with Intel (the registration agent reports the TCB recovery, and the
+   UEFI registration status must read `complete`);
+4. set aside the quote service's cached PCK certificate (the quote
+   library's local cache, kept up to 168 hours, `pck_cache_expire_hours`
+   in `/etc/sgx_default_qcnl.conf`; by Intel's default a `.dcap-qcnl`
+   directory under the home of the account `qgsd` runs as, which your
+   QCNL version's documentation confirms) and restart it, `systemctl restart
+   qgsd`, so that the next quotes carry a PCK certificate of the new level;
+5. relaunch the TDs and read their posture in their next attestation
+   result: a TD launched before the update keeps the old level until it
+   is relaunched.
+
 `occam-host audit --json` prints the same as one JSON document: the
-verdict, the TEE type, the audit's counts, each item, the firmware posture
+verdict (`READY`, `NOT READY` or `PARTIAL`), the TEE type, the audit's
+counts, each item and what is left (`items` and `left` come from the
+SEV-SNP check: `[]` and `null` on Intel), the firmware posture
 (`tcb_posture`: the platform TCB read, the verdict, each bulletin's
 status), and the full report.
-The exit status is the audit's: 0 when ready.
+The exit status is 0 only when the audit ends `oCCAM READY`: 1 on
+`NOT READY` and on `PARTIAL`, and the audit's own status when it could not
+run.
 
 The full report is also written under `/var/log/occam/`.
 
@@ -91,7 +132,9 @@ The full report is also written under `/var/log/occam/`.
 `occam-host` never touches the BIOS. On AMD it lists the settings the
 running kernel says are missing, each with the kernel line that shows it; on
 Intel it reads the CPU's registers (with `msr-tools`) and names the setting
-behind each one not set. The names below are those of an AMI Aptio setup;
+behind each one not set, once the `msr` kernel module is loaded
+(`modprobe msr`, which `occam-host` never does itself); without it the
+report says `MSRs not read` and names no setting. The names below are those of an AMI Aptio setup;
 your server's manual may name them otherwise.
 
 **AMD SEV-SNP** (EPYC 7003 or later):
@@ -116,6 +159,10 @@ your server's manual may name them otherwise.
 | TDX | Enabled |
 | SEAM Loader | Enabled |
 | SW Guard Extensions (SGX) | Enabled (Intel's quoting enclave is an SGX enclave) |
+| SGX Auto MP Registration | Enabled (the registration with Intel that `configure` reads back) |
+| SGX Package Info In-Band Access | Enabled, on a server with two or more sockets (multi-package registration) |
+
+A BIOS update resets these settings: set them again after every flash.
 
 ## What `configure` changes
 
@@ -139,13 +186,28 @@ there and changes nothing; `--dry-run` prints the plan alone.
 
 - Intel's DCAP packages (the TD quote generation service and the
   provisioning library), after a simulation that refuses any upgrade or
-  removal of an installed package;
-- the platform's registration with Intel;
+  removal of an installed package. Intel's apt signing key is fetched
+  and accepted only when its fingerprint is the one `occam-host` pins
+  (`150434D1488BF80308B69398E5C7F0FA1C6C6C3C`), which needs `gpg` on the
+  host (`apt-get install gnupg`; `--dry-run` refuses without it too). The
+  key carries an expiry date (`gpg --show-keys` prints it): an extension
+  by Intel keeps its fingerprint, a new key is refused until an SDK
+  release pins it;
+- swap off and the kernel command line (`nohibernate kvm_intel.tdx=1`,
+  and `iommu=pt` removed), before the registration;
+- the memlock limit QEMU needs for a TD's memory
+  (`/etc/security/limits.d/99-tdx-memlock.conf`, unlimited);
+- the platform's registration with Intel; when it does not reach
+  `complete`, `configure` names the BIOS settings to enable (the SGX rows
+  of the table above), then asks for a reboot and another run;
+- the quote library (QCNL) pointed at Intel's certification service (PCS)
+  directly, which Intel supports for testing only: in production Intel
+  requires a caching service (PCCS) of your own, set after each
+  `configure` with `host-tdx.sh qcnl --pccs https://<your PCCS>/sgx/certification/v4/`
+  (`occam-host scripts --out DIR` writes `host-tdx.sh`), since `configure`
+  points the QCNL at PCS again every time it runs;
 - the quote service, and a watchdog that restarts it when Intel's
-  certification service stops answering it;
-- the kernel command line: `nohibernate kvm_intel.tdx=1`, and `iommu=pt`
-  removed;
-- swap off.
+  certification service stops answering it.
 
 Every step is idempotent: run `configure`, reboot when it says so (setting
 the BIOS during that reboot), then run `configure` again until `audit` says

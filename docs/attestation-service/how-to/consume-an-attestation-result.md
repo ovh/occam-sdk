@@ -400,8 +400,11 @@ passed, and libraries differ on whether they enforce a missing `exp`.
 
 ### Rust - `occam-verify`
 
-A Relying Party client in this repository, the *independent*
-reimplementation the secret-release path is cross-checked against:
+**Not distributed publicly.** `occam-verify` is the service's own Rust
+Relying Party client, the *independent* reimplementation the secret-release
+path is cross-checked against. It is not published, in a registry or in a
+public repository: the Python SDK is the Relying Party library you can
+depend on. Its interface, for an operator who ships it to you:
 
 ```rust
 use occam_verify::{verify, RevocationCheck, VerifyOptions};
@@ -414,10 +417,9 @@ let result = verify(token, &cached_jwks, &VerifyOptions {
 let url = RevocationCheck::for_result(&result).url;   // check 6 is yours to fetch
 ```
 
-It reads `eat_nonce` and does no networking; its tests run on the server
-beside the control plane's. Consume it as a `git` dependency pinned to a
-commit (a registry release and a signer-evidence check are under
-[Not yet available](#not-yet-available)). For `result_signer = tee`, verify
+It reads `eat_nonce` and does no networking (a public release and a
+signer-evidence check are under [Not yet available](#not-yet-available)).
+For `result_signer = tee`, verify
 the signer evidence with the Python SDK first, then pass the one key it
 returns to this crate as the JWKS.
 
@@ -493,8 +495,9 @@ down. Everything else follows from it.
   for that run. Tracked in the
   [capability matrix](../../as-built/capability-matrix.md) (Relying Party
   nonce) and `workload_socket.rs`.
-- **A registry release of `occam-verify`.** `cargo package` has never
-  been run; consume it from `git`. Tracked in `occam-verify/README.md`.
+- **A public release of `occam-verify`.** The crate is in no registry and
+  no public repository; use the Python SDK, or the checks above in your own
+  language.
 - **Signer-evidence verification in Rust.** `occam-verify` does not
   check the decision plane's evidence; the Python SDK is the only
   implementation. Tracked in the

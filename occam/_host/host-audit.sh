@@ -779,12 +779,12 @@ audit_cpu() {
 }
 
 # audit_intel_flags CPU_FLAGS - the Intel CPU flags a TDX role needs. In a TD
-# (flag tdx_guest) that flag alone; on a host tme (Total Memory Encryption),
-# sgx and sgx_lc (the host quotes through Intel's TD Quoting Enclave, an SGX
-# enclave, though the product attests no SGX enclave) and tdx_host_platform
-# (the kernel sets it once the BIOS has enabled TDX), each a WARN when
-# absent. SMX (TXT) is no TDX requirement and tm2 is thermal monitoring; smx
-# is shown as INFO, tm2 not at all. A function of its argument, for the
+# (flag tdx_guest) that flag alone; on a host sgx and sgx_lc (the host quotes
+# through Intel's TD Quoting Enclave, an SGX enclave, though the product
+# attests no SGX enclave), each a FAIL when absent, and tme (Total Memory
+# Encryption) and tdx_host_platform (the kernel sets it once the BIOS has
+# enabled TDX), each a WARN when absent. SMX (TXT) is no TDX requirement and
+# tm2 is thermal monitoring; smx is shown as INFO, tm2 not at all. A function of its argument, for the
 # self-test.
 audit_intel_flags() {
     local flags=" $1 " flag
@@ -799,7 +799,7 @@ audit_intel_flags() {
             else
                 case "$flag" in
                     tme) check_warn "  CPU flag: tme - not present. TDX needs TME and TME-MT (multi-key) enabled in the BIOS" ;;
-                    sgx|sgx_lc) check_warn "  CPU flag: ${flag} - not present. A TDX host quotes through Intel's TD Quoting Enclave, an SGX enclave: enable SGX (and its launch control) in the BIOS" ;;
+                    sgx|sgx_lc) check_fail "  CPU flag: ${flag} - not present. A TDX host quotes through Intel's TD Quoting Enclave, an SGX enclave: no TD here gets a quote without it. Enable SGX (and its launch control) in the BIOS" ;;
                     *) check_warn "  CPU flag: tdx_host_platform - not present. The kernel sets it once the BIOS enables TDX: enable TDX and the SEAM Loader in the BIOS" ;;
                 esac
             fi
@@ -1115,6 +1115,34 @@ tdx_kvm_param() {
     return 0
 }
 
+# tdx_registration_status - the platform's registration with Intel, as the
+# UEFI variable SgxRegistrationStatus says it: complete, pending, unknown
+# (no variable, or one not read), or unjudged (no host-tdx.sh beside this
+# file). The byte is read by host-tdx.sh's reg_status_from_od, its one
+# reading, sourced in a child bash (OCCAM_HOST_TDX names another copy).
+tdx_registration_status() {
+    local tdx="${OCCAM_HOST_TDX:-${SCRIPT_DIR}/host-tdx.sh}" od_line="" f st
+    [[ -f "$tdx" ]] || { echo unjudged; return 0; }
+    for f in /sys/firmware/efi/efivars/SgxRegistrationStatus-*; do
+        [[ -f "$f" ]] && od_line=$(od -A d -t x1 "$f" 2>/dev/null | head -n 1 || true)
+    done
+    st=$(bash -c 'source "$1" >/dev/null 2>&1 || exit 3; reg_status_from_od "$2"' _ "$tdx" "$od_line" 2>/dev/null || true)
+    case "$st" in
+        complete|pending|unknown) echo "$st" ;;
+        *) echo unjudged ;;
+    esac
+    return 0
+}
+
+# tdx_qgsd_state - the quote service's unit state as systemd says it
+# (active, inactive, failed, ...), "unknown" when systemctl says nothing.
+tdx_qgsd_state() {
+    local s
+    s=$(systemctl is-active qgsd 2>/dev/null || true)
+    echo "${s:-unknown}"
+    return 0
+}
+
 # intel_iommu_sysfs - the Intel IOMMU units the kernel registered
 # (/sys/class/iommu/dmar*, OCCAM_AUDIT_SYSFS_IOMMU for the tests), on one
 # line, or nothing.
@@ -1294,6 +1322,30 @@ audit_tdx_role() {
         check_pass "TME enabled by the BIOS ('${tme}')"
     elif [[ -n "$KERNEL_LOG" ]]; then
         check_warn "No 'x86/tme: enabled by BIOS' line in the kernel log since boot: TDX needs TME and TME-MT (multi-key) enabled in the BIOS"
+    fi
+    [[ "$TDX_ROLE" != "host" ]] || audit_tdx_quote_path
+}
+
+# audit_tdx_quote_path - on a TDX host, what a TD's quote needs beyond TDX
+# itself, so that READY means a TD launched here gets a quote: the platform
+# registered with Intel (its UEFI registration status complete) and the
+# Quote Generation Service running. SGX and its launch control, which the
+# TD Quoting Enclave needs, are section 1's CPU flags. Each a FAIL when
+# absent. Reads tdx_registration_status and tdx_qgsd_state, which the
+# self-test redefines.
+audit_tdx_quote_path() {
+    local reg qgs
+    reg=$(tdx_registration_status)
+    case "$reg" in
+        complete) check_pass "Intel registration (UEFI SgxRegistrationStatus): complete" ;;
+        unjudged) check_fail "Intel registration not judged: no host-tdx.sh beside this file to read SgxRegistrationStatus with. A TD's quote needs the platform registered with Intel" ;;
+        *) check_fail "Intel registration (UEFI SgxRegistrationStatus): ${reg}, not complete - no TD on this host gets a quote until it is. With SGX, SGX Auto MP Registration (and, on two or more sockets, SGX Package Info In-Band Access) enabled in the BIOS, ${OCCAM_HOST_CONFIGURE_CMD:-sudo ./host-tee.sh --configure} registers the platform" ;;
+    esac
+    qgs=$(tdx_qgsd_state)
+    if [[ "$qgs" == "active" ]]; then
+        check_pass "Quote Generation Service (qgsd): active"
+    else
+        check_fail "Quote Generation Service (qgsd): ${qgs} - a TD's quote is made by it. ${OCCAM_HOST_CONFIGURE_CMD:-sudo ./host-tee.sh --configure} installs and starts it"
     fi
 }
 

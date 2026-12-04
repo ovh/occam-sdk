@@ -65,14 +65,14 @@ TCB verdict `UpToDate` and no Intel subscription key. What TDX does not do:
   `SwHardeningNeeded` pass, and nothing lets an operator demand more.
 - **`UpToDate` is Intel's standard feed, which lags.** The verifier reads
   Intel's standard TCB information; Intel publishes new levels first in its
-  early one. Both TDX hosts of the reference deployment are `UpToDate` by
-  the standard feed and below several advisories by the early one. A TDX
-  firmware posture judged like SEV-SNP's against the baseline's Intel
-  entries (read from the early feed) is written and tested, not deployed:
-  on the committed quotes, the lab TDX host's TD is `behind` on six Intel
-  advisories and the HGX B300 host's on seven. Until it is deployed, a TDX
-  result's `cpu_claims.tcb_posture` is Intel's verdict, and a policy's
-  `tcb_posture_required` cannot tell more than `tcb_status` does.
+  early one, so a platform the standard feed calls `UpToDate` can be below
+  advisories Intel has already published. The firmware posture is where
+  that shows: a TDX result's `cpu_claims.tcb_posture` is judged like
+  SEV-SNP's, against the baseline's Intel entries (read from the early
+  feed), and a policy's `tcb_posture_required` holds it; an FMSPC the
+  baseline does not cover is `unknown`. Such a platform is brought up to
+  the baseline by the BIOS update and re-registration of
+  [Check and prepare a server](../how-to/check-and-prepare-a-server.md#what-it-checks).
 - **Observed on few machines**, not a fleet. A TDX host whose QCNL points
   at Intel PCS directly is supported by Intel for testing only; production
   needs a PCCS, which needs an Intel PCS subscription key.

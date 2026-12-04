@@ -34,7 +34,7 @@ customer before it puts a workload on the service.
 | Written or deployed, not yet observed: a TDX enrolment refused `400 OCCAM_ERR_008` or `503` (deployed), a malformed CSR refused `400 OCCAM_ERR_001` `CSR refused:` (deployed); a customer-key releaser reading the release log again on a measurement it does not yet accept (written and tested, the running releasers not restarted on it); no releaser yet observed requiring the release log, and the public demonstration page still reading its `#measurement=` link | 03, 08 |
 | Fixes of an internal logic security review, deployed and not yet read back in service: the monitoring credentials, the v1 secret wrap, the audit key rotation, the image digest, and one database role and one internal token per service (observed: the shared token refused; the former shared role is still the database's owner, with its privileges); four code-quality fixes deployed, their effect not provoked (a database fault while the attestation nonce is spent answered `503`, not `403`; the KMS key registry; a graceful stop, so that a deploy does not cut attestations in flight; retry jitter); a pod's refused secret audited `admitted` by the agent (fixed and deployed, a refused entry not yet read) | 06 |
 | The Intel TDX test host runs Ubuntu 25.10, out of support since July 2026; powering off a TD that held GPUs leaves its VM in the kernel, the GPUs freed only by a host reboot | 05 |
-| Hybrid post-quantum key agreement: `secret_wrap` v2 and the confidential inference channel in HPKE X-Wing (ML-KEM-768 + X25519) deployed (the inference channel moved to MLKEM1024-P384, HKDF-SHA384, AES-256-GCM in the source, built and tested, not deployed, the inference images to rebuild), the reference VMs' agents registering an X-Wing key; no v2 release read back yet, no inference gateway deployed, so no X-Wing inference exchange observed; hybrid TLS `X25519MLKEM768` offered first at the service's ingress and by the services' own TLS (both observed; a classical client is served in X25519; the agent's handshake through the ingress not observed); ML-KEM-1024 (MLKEM1024-P384: `secret_wrap` v3 to a fourth agent key, `SecP384r1MLKEM1024` at the ingress) written and tested, not yet deployed, no v3 release and no ML-KEM-1024 handshake observed; the services' and the agent's own TLS stay at ML-KEM-768 until their TLS library offers the 1024 hybrid; cK8S node to node traffic (WireGuard) is X25519 alone, a post-quantum preshared key decided, not built; signatures and AES-256 at rest classical by design | 14 |
+| Hybrid post-quantum key agreement: `secret_wrap` v2 and the confidential inference channel in HPKE X-Wing (ML-KEM-768 + X25519) deployed (the inference channel moved to MLKEM1024-P384, HKDF-SHA384, AES-256-GCM, deployed in the SDK and the demo page, its gateway in no image yet, the inference images to rebuild), the reference VMs' agents registering an X-Wing key; no v2 release read back yet, no inference gateway deployed, so no X-Wing inference exchange observed; hybrid TLS `X25519MLKEM768` offered first at the service's ingress and by the services' own TLS (both observed; a classical client is served in X25519; the agent's handshake through the ingress not observed); ML-KEM-1024 (MLKEM1024-P384: `secret_wrap` v3 to a fourth agent key, `SecP384r1MLKEM1024` at the ingress) deployed, no v3 release and no ML-KEM-1024 handshake observed yet; the services' and the agent's own TLS stay at ML-KEM-768 until their TLS library offers the 1024 hybrid; cK8S node to node traffic (WireGuard) is X25519 alone, a post-quantum preshared key decided, not built; signatures and AES-256 at rest classical by design | 14 |
 | A cVM's `/data` rolled back, swapped between two cVMs of one image, or a whole cVM cloned: none detected (every cVM of an image shares `<id>-data`, dm-integrity authenticates sectors and not their age); a rollback also puts back a cK8S node's epoch floor (an accepted residual). Not designed: a monotonic counter kept off the host | 08 |
 | No CI, by design: every Rust change waits for a Linux build and test pass | 01 |
 | The internal token names no service and no tenant; a bootstrap token is not bound to a `node_id` | 02 |
@@ -105,17 +105,19 @@ supported. Open:
   Intel attestation may pass on an operator floor rather than a manufacturer
   verdict.
 - **Intel's `UpToDate` is not "current".** The deployed verifier reads
-  Intel's standard TCB info (evaluation 20 when this was written), which
-  calls both TDX hosts of the reference deployment `UpToDate`, while Intel's
-  `update=early` feed (evaluation 22) lists advisories they are below. A TDX
-  posture judged like SEV-SNP's against the baseline's revision 3, whose
-  Intel entries come from the early feed, is deployed and observed (a TDX
-  enclave shown `behind` beside Intel's `UpToDate`): on the committed quotes
-  it names the lab TD `behind` on six Intel advisories and the HGX B300 TD on
-  seven.
-  `tcb_status` stays Intel's word from the standard feed, and `standard` and
-  `strict` still decide on it. Tracked as an open row until the
-  acceptance is decided.
+  Intel's standard TCB info for `tcb_status`, which lags the evaluation
+  Intel publishes early (`update=early`): a TD can be `UpToDate` there while
+  the early feed lists advisories its platform is below. The TDX posture,
+  judged like SEV-SNP's against the baseline's Intel entries (taken from the
+  early feed), is deployed and observed: a TD shown `behind` beside Intel's
+  `UpToDate`, then, after its host's BIOS update and the platform's
+  re-registration with Intel, a test TD relaunched on that host judged
+  `current`, no Intel advisory `behind`. What stays: `tcb_status` is Intel's
+  word from the standard feed, and `standard` and `strict` still decide on
+  it; a policy or a Relying Party that wants the early feed's verdict asks
+  for the posture (`require_tcb_posture`, advisories in a policy). The
+  service's own TDX host is current against the baseline; a TD launched
+  before a host update stays `behind` until relaunched.
 - **A changed policy default reaches new rows only.** `policies` records no
   provenance for its columns, so a row that inherited an old default cannot be
   told from one an administrator chose, and a default change is never applied

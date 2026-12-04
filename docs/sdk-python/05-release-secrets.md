@@ -65,12 +65,13 @@ your own OKMS releases its keys to the attested cVM
                                     enrolment quote committed to)              write 0400 on tmpfs
 ```
 
-For an enclave that also registered an X-Wing key (a current agent), the
-answer is `secret_wrap` v2 instead, `{v: 2, enc, ct}` (HPKE, X-Wing), never
-v1 (built and tested; a v2 release has not yet been verified on real
-hardware). An enclave whose agent also registered an MLKEM1024-P384 key gets
-`secret_wrap` v3, `{v: 3, enc, ct}` (HPKE, ML-KEM-1024 and P-384,
-HKDF-SHA384), never v2 or v1 (written and tested, not yet deployed).
+A current agent also registers an MLKEM1024-P384 key (ML-KEM-1024 and
+P-384, post-quantum): its enclave gets `secret_wrap` v3 instead, `{v: 3, enc,
+ct}` (HPKE, MLKEM1024-P384, HKDF-SHA384, AES-256-GCM), never v2 or v1
+(deployed; a v3 release has not yet been read back). An enclave whose agent
+registered an X-Wing key (ML-KEM-768 and X25519) and no MLKEM1024-P384 key
+gets `secret_wrap` v2, `{v: 2, enc, ct}` (HPKE, X-Wing), never v1; the P-256
+form above is for an agent that registered neither.
 
 The secret is wrapped to the **enclave's own key**, the one bound into its
 enrolment report by enrolment binding v2 (with a server nonce). Neither the
@@ -286,11 +287,11 @@ occam-share-releaser \
 | `--release-key FILE` with `--release-log DIR\|URL` (or `--release-statements PATH`) | recommended | in place of a pinned `--decision-plane-measurement`, accept every decision-plane measurement a release statement signed by that key names, with `--release-log` only once the statement is in the public release log under a signed head, so a deployment of oCCAM needs no re-pin; `--min-statement-age DAYS` with `--release-log-state FILE` waits that long. The key in service: key id `0GfOzvpPnWnPSIsGajqnbYzo-CK9ya7uY2Ja-qu33hY`, compared with one you obtained outside the control plane; the log: `https://<storage-host>/release-log/`. Written and tested, never run by a customer's releaser yet ([API reference](06-api-reference.md#the-occam-share-releaser-command)) |
 | `--customer-keys` | no | 1.1.0: the files are the whole keys of a `customer` image, of which oCCAM holds nothing; requires `--tenant`, `--measurement` and `--policy-signer`, this releaser being the only gate ([Build a cVM image](10-build-a-confidential-vm-image.md)) |
 | `--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]` | recommended | 1.1.0: hold the decision plane's own SEV-SNP evidence, every measurement pinned or named by a statement, to your floor: its committed and launch levels and the level of the VCEK that signed (`occam.signer_evidence.snp_tcb_problem`, the rule of `require_snp_tcb`); refused at start when malformed; without it the releaser warns at start. The certificates' validity windows are checked in every case |
-| `--release-log-min-index N`, `--max-statement-age DAYS` | no | 1.1.0, with `--release-log`: accept no log entry below index N (needs `--release-log-state`, which keeps it so that it only moves forward), none whose first head is older than DAYS (1 to 3650). A statement the operator signs with `retires` withdraws a decision plane for good, in the log and in `--release-statements` alike; an SDK before 1.1.0 refuses a log holding one |
+| `--release-log-min-index N`, `--max-statement-age DAYS` | no | 1.1.0, with `--release-log`: accept no log entry below index N (needs `--release-log-state`, which keeps it so that it only moves forward), none whose first head is older than DAYS (1 to 3650). A statement the operator signs with `retires` withdraws a decision plane for good, in the log and in `--release-statements` alike |
 | `--refuse-advisory ID` | no | answer the share only on a result whose platform meets this security bulletin, `AMD-SB-3059` for instance (repeatable): the posture the result names, recomputed against the bulletin baseline your SDK ships (`occam.verify.require_tcb_posture`); a claim that disagrees with the recomputation under the same baseline is refused; checked before the nonce is spent ([Verify results](04-verify-results.md)) |
-| `--require-posture current` | no | answer the share only on a platform current on every bulletin of the baseline; `unknown` (a generation a bulletin gives no value for, or, on Intel TDX with a newer service, written and tested and not yet deployed, an FMSPC the baseline does not cover) is refused |
+| `--require-posture current` | no | answer the share only on a platform current on every bulletin of the baseline; `unknown` (a generation a bulletin gives no value for, or, on Intel TDX, an FMSPC the baseline does not cover) is refused |
 | `--show-advisories` | no | print each verified result's advisories (`AMD-SB-3059 behind (snp>=8)`); refuses nothing |
-| `--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]` | no | answer the share only on a SEV-SNP result whose `cpu_claims.snp_tcb.committed`, and (1.1.0) `signing` when the result names it, meet your floor (check that your wheel carries `signing`: [Install](02-install-and-authenticate.md)), component by component, the FMC when both name one (`occam.verify.require_snp_tcb`); refused at start when malformed; a result without `snp_tcb` or of no type refused; a TDX result not held to it. Your floor for a split secret; a whole secret is held to the operator's floor only. Its limit: [Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md) |
+| `--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]` | no | answer the share only on a SEV-SNP result whose `cpu_claims.snp_tcb.committed`, and (1.1.0) `signing` when the result names it, meet your floor, component by component, the FMC when both name one (`occam.verify.require_snp_tcb`); refused at start when malformed; a result without `snp_tcb` or of no type refused; a TDX result not held to it. Your floor for a split secret; a whole secret is held to the operator's floor only. Its limit: [Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md) |
 
 For an image built with `occam-image`, `occam-image releaser OUT
 --decision-plane-measurement HEX` builds this command line from the image's
@@ -324,18 +325,22 @@ The releaser:
   statement is published, not at the next hourly read (with
   `--min-statement-age`, once it has aged); a token naming an unknown `kid`
   alone makes it fetch that guest's evidence, never the log;
-- answers **only** `{"wrapped": …}`, ECIES with `occam.secret_wrap` to the
-  result's `enclave_encryption_key`, and only when `recipient_pubkey_b64`
-  equals it; a result naming no key is refused. When the
-  result also names
-  `enclave_encryption_key_xwing`, the share goes to that key with
-  `secret_wrap` v2 (HPKE, X-Wing, hybrid post-quantum), never v1, and only
-  when `recipient_pubkey_xwing_b64` equals it; `--require-wrap-v2` refuses a
-  result that names no X-Wing key (an older agent); when the result names
-  `enclave_encryption_key_mlkem1024p384`, the share goes to that key with
-  `secret_wrap` v3 (HPKE, MLKEM1024-P384), never v2 or v1, and only when
-  `recipient_pubkey_mlkem1024p384_b64` equals it; `--require-wrap-v3`
-  refuses a result that names none;
+- answers **only** `{"wrapped": …}` with `occam.secret_wrap`, to the
+  strongest key the result names, and only when the request's recipient key
+  equals it; a result naming no key is refused. A result from a current
+  agent names `enclave_encryption_key_mlkem1024p384`: the share goes to that
+  key with `secret_wrap` v3 (HPKE, MLKEM1024-P384), never v2 or v1, and only
+  when `recipient_pubkey_mlkem1024p384_b64` equals it; `--require-wrap-v3`
+  refuses a result that names none. A result naming
+  `enclave_encryption_key_xwing` and no MLKEM1024-P384 key gets `secret_wrap`
+  v2 (HPKE, X-Wing), never v1, only when `recipient_pubkey_xwing_b64` equals
+  it (`--require-wrap-v2` refuses a result that names neither); a result
+  naming only `enclave_encryption_key` gets ECIES P-256 (v1), only when
+  `recipient_pubkey_b64` equals it;
+- asks the control plane whether the result is revoked before it spends the
+  token's nonce: `GET <cp>/.well-known/revocations/{jti}`, public, on the
+  control plane `--signer-evidence` names, and refuses a revoked result and
+  no answer alike (fail closed);
 - logs `requiring a nonce from GET /nonce in every token (300s, single use)`
   at start: that line is the **expected output** of a releaser ready to
   serve.
@@ -372,9 +377,16 @@ Proceeding would hand the workload random bytes of the right length.
 
 **What the reference releaser is not**, by its own header: production. It
 has no TLS, no rate limiting, and it holds your share in memory in the
-clear. It does **not** check revocation: a token revoked between issue and
-use is accepted (the public `/.well-known/revocations/{jti}` lookup exists;
-the releaser does not call it). Read it, then replace it with your own
+clear. It does check revocation, fail closed: before it spends a token's
+nonce it asks the public `GET <cp>/.well-known/revocations/{jti}` lookup of
+the control plane `--signer-evidence` names, and refuses a revoked result
+(`refused 'NAME': the result … is revoked (…)`) and no answer alike (not
+reached, a status other than 200, a body that is not the service's answer
+about that jti, a jti that is not a UUID: `refused 'NAME': revocation status
+unknown, refused (fail closed): …`). So the releaser's host must reach the
+control plane: while it cannot, every share is refused. The answer is the
+operator's statement: it stops a result the operator withdrew, not the
+operator; that is the signer evidence's job. Read it, then replace it with your own
 service that makes the checks of [Verify results](04-verify-results.md) and
 answers `wrapped` to the key the result names.
 `examples/release_split_secret.py release` makes those checks with the SDK
@@ -446,7 +458,9 @@ whole before the flag was set stay as they were. Store them again as shares.
 | agent refuses a cleartext release | the control plane answered `value_b64` to an agent that holds a key | ask the operator: a downgrade or a lost key |
 | agent refuses the releaser's `share_b64` | your releaser answered your share in the clear (current agents refuse it) | wrap it to the result's `enclave_encryption_key` (`occam.secret_wrap`), as `occam-share-releaser` does |
 | `503`, `OCCAM_ERR_016` on store, delete or release | audit-svc could not store the entry; nothing was done | retry once audit-svc is back |
-| a secret-bound workload stops after revocation | expected: a revoked enclave's release is refused, and the revocation is sticky to the node: the same node id (TEE type, measurement, signer and hostname) is refused at enrolment (`OCCAM_ERR_010`) until an administrator reinstates it; its agent then exits 79 and is not restarted (built and tested, not yet verified on real hardware). Your own share releaser does not consult enclave revocations: it releases to any fresh passing result | re-enrol a healthy image, or have the node reinstated (`client.reinstate_enclave(id)`, administrator) and restart its agent |
+| a secret-bound workload stops after revocation | expected: a revoked enclave's release is refused, and the revocation is sticky to the node: the same node id (TEE type, measurement, signer and hostname) is refused at enrolment (`OCCAM_ERR_010`) until an administrator reinstates it; its agent then exits 79 and is not restarted (built and tested, not yet verified on real hardware). `occam-share-releaser` refuses a revoked result too: it asks the control plane's revocation lookup before it spends a token's nonce | re-enrol a healthy image, or have the node reinstated (`client.reinstate_enclave(id)`, administrator) and restart its agent |
+| releaser log: `refused '<name>': the result … is revoked (…)` | the operator revoked the result (an enclave revoked between issue and use) | re-enrol a healthy image, or have the node reinstated, then a fresh result is answered |
+| releaser log: `refused '<name>': revocation status unknown, refused (fail closed): …` | the releaser's host did not get the control plane's answer about the result: not reached, a status other than 200, a body that is not the service's answer about that jti, or a jti that is not a UUID | let the releaser's host reach the control plane `--signer-evidence` names (the same address, `/.well-known/revocations/{jti}`), with the same `--ca-cert` |
 | releaser exits at start, `--jwks was removed …` | a command line written for the removed mode | `--signer-evidence` and `--decision-plane-measurement`, as above |
 | releaser answers the agent `403 {"error": "refused"}` | one of its checks failed; the reason is in its own log | read the releaser's log; check `--measurement`, `--tenant`, `--policy-signer`/`--min-set-epoch` against the enclave's result |
 
@@ -465,8 +479,9 @@ whole before the flag was set stay as they were. Store them again as shares.
   `--policy-signer` and `--min-set-epoch`, your `--tenant` and your builds
   (`--measurement`). A releaser that pins none of them serves any enclave
   that passed in your tenant.
-- **The reference releaser is not production**: no TLS, no rate limiting,
-  no revocation lookup. Run it behind your own TLS, or write your own with
+- **The reference releaser is not production**: no TLS, no rate limiting.
+  Its revocation lookup is fail closed: it refuses every share while the
+  control plane does not answer. Run it behind your own TLS, or write your own with
   the checks of [Verify results](04-verify-results.md).
 
 ## Related pages
@@ -482,10 +497,6 @@ whole before the flag was set stay as they were. Store them again as shares.
 
 ## Not yet available
 
-- **A revocation check in the reference releaser.** `occam-share-releaser`
-  accepts a token revoked between issue and use; the public lookup exists
-  and `examples/release_split_secret.py release --check-revocation` calls
-  it. Stated in the releaser's own header.
 - **A release refused because the result's signed `policy.id` is not the
   secret's policy, verified against the live service.** The rule is in the
   handler and exercised in its accepting direction

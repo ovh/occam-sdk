@@ -170,7 +170,12 @@ def fetch(cp: str, signing_key_sha256: str, *, version: str = "latest", arch: st
         raise ValueError(f"unknown architecture {arch!r}")
     base = cp.rstrip("/") + "/agent"
     _https.check_url(base)
-    context = ssl.create_default_context(cafile=os.fspath(ca_cert)) if ca_cert is not None else None
+    context = None
+    if ca_cert is not None:
+        try:
+            context = ssl.create_default_context(cafile=os.fspath(ca_cert))
+        except OSError as exc:  # ssl.SSLError included: a missing file or no PEM certificate in it
+            raise ValueError(f"--ca-cert {os.fspath(ca_cert)}: not a readable PEM CA certificate ({exc})") from exc
 
     if version == "latest":
         version = _get(base + "/latest", context=context, limit=256).decode("ascii", "replace").strip()

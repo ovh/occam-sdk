@@ -853,8 +853,7 @@ def mount_package_version(stage: Path):
 
 # The GPUs' ready state: the agent runs as
 # occam:occamgrp without CAP_SYS_ADMIN, and NVIDIA's driver refuses it the
-# ready state (NVML_ERROR_NO_PERMISSION, observed on the HGX B300 TD that
-# day). A root oneshot sets it on the agent's request. These three texts are
+# ready state (NVML_ERROR_NO_PERMISSION, observed on a TD with B300 GPUs). A root oneshot sets it on the agent's request. These three texts are
 # the agent package's, byte for byte (a test holds them equal); the helper's path is the one the
 # agent looks for.
 GPU_READY_SCRIPT_PATH = "/usr/lib/occam/occam-gpu-ready"

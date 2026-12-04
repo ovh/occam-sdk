@@ -1,0 +1,2074 @@
+{
+  "head_payload_type": "application/vnd.occam.release-log-head+json",
+  "pinned": [
+    {
+      "pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEri9YXiS3dXDjHJEILjxz9ANfH+Sy\nl0RLGhuUaZZo6Q82IoQPpp5yXTor5haKZ3mug0s8+S+GY3DwdTBgQYgBrQ==\n-----END PUBLIC KEY-----\n",
+      "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw"
+    },
+    {
+      "pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEny4nmjrsKCYhFbtt+jI2vWfWMkxg\n35OXTW4CxGM8v7ghIAzotDl3mSqY4ccS/YGH6vlULbXwUmf2/MCdxSPJYA==\n-----END PUBLIC KEY-----\n",
+      "keyid": "XB6v_VGnNiQCQXST42uoGfjdm__6R7-QHT9brnf74OY"
+    }
+  ],
+  "head_keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+  "empty_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "ct": {
+    "leaves": [
+      "",
+      "00",
+      "10",
+      "2021",
+      "3031",
+      "40414243",
+      "5051525354555657",
+      "606162636465666768696a6b6c6d6e6f"
+    ],
+    "leaf_hashes": [
+      "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+      "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+      "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+      "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b",
+      "4271a26be0d8a84f0bd54c8c302e7cb3a3b5d1fa6780a40bcce2873477dab658",
+      "b08693ec2e721597130641e8211e7eedccb4c26413963eee6c1e2ed16ffb1a5f",
+      "46f6ffadd3d06a09ff3c5860d2755c8b9819db7df44251788c7d8e3180de8eb1"
+    ],
+    "roots": {
+      "1": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+      "2": "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+      "3": "aeb6bcfe274b70a14fb067a5e5578264db0fa9b51af5e0ba159158f329e06e77",
+      "4": "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7",
+      "5": "4e3bbb1f7b478dcfe71fb631631519a3bca12c9aefca1612bfce4c13a86264d4",
+      "6": "76e67dadbcdf1e10e1b74ddc608abd2f98dfb16fbce75277b5232a127f2087ef",
+      "7": "ddb89be403809e325750d3d263cd78929c2942b7942a34b77e122c9594a74c8c",
+      "8": "5dc9da79a70659a9ad559cb701ded9a2ab9d823aad2f4960cfe370eff4604328"
+    },
+    "inclusion": [
+      {
+        "index": 0,
+        "tree_size": 1,
+        "proof": []
+      },
+      {
+        "index": 0,
+        "tree_size": 2,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+        ]
+      },
+      {
+        "index": 1,
+        "tree_size": 2,
+        "proof": [
+          "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+        ]
+      },
+      {
+        "index": 0,
+        "tree_size": 3,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7"
+        ]
+      },
+      {
+        "index": 1,
+        "tree_size": 3,
+        "proof": [
+          "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7"
+        ]
+      },
+      {
+        "index": 2,
+        "tree_size": 3,
+        "proof": [
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125"
+        ]
+      },
+      {
+        "index": 0,
+        "tree_size": 4,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e"
+        ]
+      },
+      {
+        "index": 1,
+        "tree_size": 4,
+        "proof": [
+          "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e"
+        ]
+      },
+      {
+        "index": 2,
+        "tree_size": 4,
+        "proof": [
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125"
+        ]
+      },
+      {
+        "index": 3,
+        "tree_size": 4,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125"
+        ]
+      },
+      {
+        "index": 0,
+        "tree_size": 5,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b"
+        ]
+      },
+      {
+        "index": 1,
+        "tree_size": 5,
+        "proof": [
+          "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b"
+        ]
+      },
+      {
+        "index": 2,
+        "tree_size": 5,
+        "proof": [
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b"
+        ]
+      },
+      {
+        "index": 3,
+        "tree_size": 5,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b"
+        ]
+      },
+      {
+        "index": 4,
+        "tree_size": 5,
+        "proof": [
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "index": 0,
+        "tree_size": 6,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a"
+        ]
+      },
+      {
+        "index": 1,
+        "tree_size": 6,
+        "proof": [
+          "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a"
+        ]
+      },
+      {
+        "index": 2,
+        "tree_size": 6,
+        "proof": [
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a"
+        ]
+      },
+      {
+        "index": 3,
+        "tree_size": 6,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a"
+        ]
+      },
+      {
+        "index": 4,
+        "tree_size": 6,
+        "proof": [
+          "4271a26be0d8a84f0bd54c8c302e7cb3a3b5d1fa6780a40bcce2873477dab658",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "index": 5,
+        "tree_size": 6,
+        "proof": [
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "index": 0,
+        "tree_size": 7,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "837dbb152e9b079010717e84e865da4ebc0fa198a806d59d31bf15accef22d0e"
+        ]
+      },
+      {
+        "index": 1,
+        "tree_size": 7,
+        "proof": [
+          "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "837dbb152e9b079010717e84e865da4ebc0fa198a806d59d31bf15accef22d0e"
+        ]
+      },
+      {
+        "index": 2,
+        "tree_size": 7,
+        "proof": [
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "837dbb152e9b079010717e84e865da4ebc0fa198a806d59d31bf15accef22d0e"
+        ]
+      },
+      {
+        "index": 3,
+        "tree_size": 7,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "837dbb152e9b079010717e84e865da4ebc0fa198a806d59d31bf15accef22d0e"
+        ]
+      },
+      {
+        "index": 4,
+        "tree_size": 7,
+        "proof": [
+          "4271a26be0d8a84f0bd54c8c302e7cb3a3b5d1fa6780a40bcce2873477dab658",
+          "b08693ec2e721597130641e8211e7eedccb4c26413963eee6c1e2ed16ffb1a5f",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "index": 5,
+        "tree_size": 7,
+        "proof": [
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b",
+          "b08693ec2e721597130641e8211e7eedccb4c26413963eee6c1e2ed16ffb1a5f",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "index": 6,
+        "tree_size": 7,
+        "proof": [
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "index": 0,
+        "tree_size": 8,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "6b47aaf29ee3c2af9af889bc1fb9254dabd31177f16232dd6aab035ca39bf6e4"
+        ]
+      },
+      {
+        "index": 1,
+        "tree_size": 8,
+        "proof": [
+          "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "6b47aaf29ee3c2af9af889bc1fb9254dabd31177f16232dd6aab035ca39bf6e4"
+        ]
+      },
+      {
+        "index": 2,
+        "tree_size": 8,
+        "proof": [
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "6b47aaf29ee3c2af9af889bc1fb9254dabd31177f16232dd6aab035ca39bf6e4"
+        ]
+      },
+      {
+        "index": 3,
+        "tree_size": 8,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "6b47aaf29ee3c2af9af889bc1fb9254dabd31177f16232dd6aab035ca39bf6e4"
+        ]
+      },
+      {
+        "index": 4,
+        "tree_size": 8,
+        "proof": [
+          "4271a26be0d8a84f0bd54c8c302e7cb3a3b5d1fa6780a40bcce2873477dab658",
+          "ca854ea128ed050b41b35ffc1b87b8eb2bde461e9e3b5596ece6b9d5975a0ae0",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "index": 5,
+        "tree_size": 8,
+        "proof": [
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b",
+          "ca854ea128ed050b41b35ffc1b87b8eb2bde461e9e3b5596ece6b9d5975a0ae0",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "index": 6,
+        "tree_size": 8,
+        "proof": [
+          "46f6ffadd3d06a09ff3c5860d2755c8b9819db7df44251788c7d8e3180de8eb1",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "index": 7,
+        "tree_size": 8,
+        "proof": [
+          "b08693ec2e721597130641e8211e7eedccb4c26413963eee6c1e2ed16ffb1a5f",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      }
+    ],
+    "consistency": [
+      {
+        "from": 1,
+        "to": 1,
+        "proof": []
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+        ]
+      },
+      {
+        "from": 2,
+        "to": 2,
+        "proof": []
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7"
+        ]
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7"
+        ]
+      },
+      {
+        "from": 3,
+        "to": 3,
+        "proof": []
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e"
+        ]
+      },
+      {
+        "from": 2,
+        "to": 4,
+        "proof": [
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e"
+        ]
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125"
+        ]
+      },
+      {
+        "from": 4,
+        "to": 4,
+        "proof": []
+      },
+      {
+        "from": 1,
+        "to": 5,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b"
+        ]
+      },
+      {
+        "from": 2,
+        "to": 5,
+        "proof": [
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b"
+        ]
+      },
+      {
+        "from": 3,
+        "to": 5,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b"
+        ]
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "proof": [
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b"
+        ]
+      },
+      {
+        "from": 5,
+        "to": 5,
+        "proof": []
+      },
+      {
+        "from": 1,
+        "to": 6,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a"
+        ]
+      },
+      {
+        "from": 2,
+        "to": 6,
+        "proof": [
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a"
+        ]
+      },
+      {
+        "from": 3,
+        "to": 6,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a"
+        ]
+      },
+      {
+        "from": 4,
+        "to": 6,
+        "proof": [
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a"
+        ]
+      },
+      {
+        "from": 5,
+        "to": 6,
+        "proof": [
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b",
+          "4271a26be0d8a84f0bd54c8c302e7cb3a3b5d1fa6780a40bcce2873477dab658",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "from": 6,
+        "to": 6,
+        "proof": []
+      },
+      {
+        "from": 1,
+        "to": 7,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "837dbb152e9b079010717e84e865da4ebc0fa198a806d59d31bf15accef22d0e"
+        ]
+      },
+      {
+        "from": 2,
+        "to": 7,
+        "proof": [
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "837dbb152e9b079010717e84e865da4ebc0fa198a806d59d31bf15accef22d0e"
+        ]
+      },
+      {
+        "from": 3,
+        "to": 7,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "837dbb152e9b079010717e84e865da4ebc0fa198a806d59d31bf15accef22d0e"
+        ]
+      },
+      {
+        "from": 4,
+        "to": 7,
+        "proof": [
+          "837dbb152e9b079010717e84e865da4ebc0fa198a806d59d31bf15accef22d0e"
+        ]
+      },
+      {
+        "from": 5,
+        "to": 7,
+        "proof": [
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b",
+          "4271a26be0d8a84f0bd54c8c302e7cb3a3b5d1fa6780a40bcce2873477dab658",
+          "b08693ec2e721597130641e8211e7eedccb4c26413963eee6c1e2ed16ffb1a5f",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "from": 6,
+        "to": 7,
+        "proof": [
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a",
+          "b08693ec2e721597130641e8211e7eedccb4c26413963eee6c1e2ed16ffb1a5f",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "from": 7,
+        "to": 7,
+        "proof": []
+      },
+      {
+        "from": 1,
+        "to": 8,
+        "proof": [
+          "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "6b47aaf29ee3c2af9af889bc1fb9254dabd31177f16232dd6aab035ca39bf6e4"
+        ]
+      },
+      {
+        "from": 2,
+        "to": 8,
+        "proof": [
+          "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e",
+          "6b47aaf29ee3c2af9af889bc1fb9254dabd31177f16232dd6aab035ca39bf6e4"
+        ]
+      },
+      {
+        "from": 3,
+        "to": 8,
+        "proof": [
+          "0298d122906dcfc10892cb53a73992fc5b9f493ea4c9badb27b791b4127a7fe7",
+          "07506a85fd9dd2f120eb694f86011e5bb4662e5c415a62917033d4a9624487e7",
+          "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125",
+          "6b47aaf29ee3c2af9af889bc1fb9254dabd31177f16232dd6aab035ca39bf6e4"
+        ]
+      },
+      {
+        "from": 4,
+        "to": 8,
+        "proof": [
+          "6b47aaf29ee3c2af9af889bc1fb9254dabd31177f16232dd6aab035ca39bf6e4"
+        ]
+      },
+      {
+        "from": 5,
+        "to": 8,
+        "proof": [
+          "bc1a0643b12e4d2d7c77918f44e0f4f79a838b6cf9ec5b5c283e1f4d88599e6b",
+          "4271a26be0d8a84f0bd54c8c302e7cb3a3b5d1fa6780a40bcce2873477dab658",
+          "ca854ea128ed050b41b35ffc1b87b8eb2bde461e9e3b5596ece6b9d5975a0ae0",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "from": 6,
+        "to": 8,
+        "proof": [
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a",
+          "ca854ea128ed050b41b35ffc1b87b8eb2bde461e9e3b5596ece6b9d5975a0ae0",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "from": 7,
+        "to": 8,
+        "proof": [
+          "b08693ec2e721597130641e8211e7eedccb4c26413963eee6c1e2ed16ffb1a5f",
+          "46f6ffadd3d06a09ff3c5860d2755c8b9819db7df44251788c7d8e3180de8eb1",
+          "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a",
+          "d37ee418976dd95753c1c73862b9398fa2a2cf9b4ff0fdfe8b30cd95209614b7"
+        ]
+      },
+      {
+        "from": 8,
+        "to": 8,
+        "proof": []
+      }
+    ]
+  },
+  "thirteen": {
+    "leaves": [
+      "00",
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "06",
+      "07",
+      "08",
+      "09",
+      "0a",
+      "0b",
+      "0c"
+    ],
+    "root": "df5ee130e5a247600d190c31074458de3c0dc58f0b0d8a6a2b3dd4fd7e569501",
+    "inclusion": [
+      {
+        "index": 0,
+        "tree_size": 13,
+        "proof": [
+          "b413f47d13ee2fe6c845b2ee141af81de858df4ec549a58b7970bb96645bc8d2",
+          "52c56b473e5246933e7852989cd9feba3b38f078742b93afff1e65ed46797825",
+          "c1fe42b33ebb8e8a7e4a90abc481c7434e2be02cff2f6a18d7ffab4f1e25891b",
+          "cc7376d91fe7b67209b305915b21ab4a0f0070b40582c74ec402e8074912a51d"
+        ]
+      },
+      {
+        "index": 5,
+        "tree_size": 13,
+        "proof": [
+          "4f35212d12f9ad2036492c95f1fe79baf4ec7bd9bef3dffa7579f2293ff546a4",
+          "bbb0feb32f648c73fe170518bcec1f675af1b780dc23d6fbf30b745c1ca5fa11",
+          "9bcd51240af4005168f033121ba85be5a6ed4f0e6a5fac262066729b8fbfdecb",
+          "cc7376d91fe7b67209b305915b21ab4a0f0070b40582c74ec402e8074912a51d"
+        ]
+      },
+      {
+        "index": 11,
+        "tree_size": 13,
+        "proof": [
+          "67ebbd370daa02ba9aadd05d8e091e862d0d8bcadafdf2a22360240a42fe922e",
+          "f7e08e9a9e87822bd79a0bf24d14c7a431be807336bd3c50ccb2d249b2a91404",
+          "fe251e4dd034dcf589c84794120c85d6015d65ca7d9a2c2ec73c9ecb5e33d83b",
+          "ef7f49b620f6c7ea9b963a214da34b5021c6ded8ed57734380a311ab726aa907"
+        ]
+      },
+      {
+        "index": 12,
+        "tree_size": 13,
+        "proof": [
+          "4e2757c82865d7d2cc00fed50a28e94713285335d78cd6f31d3fe84f11ae0e66",
+          "ef7f49b620f6c7ea9b963a214da34b5021c6ded8ed57734380a311ab726aa907"
+        ]
+      }
+    ],
+    "consistency": [
+      {
+        "from": 1,
+        "to": 13,
+        "proof": [
+          "b413f47d13ee2fe6c845b2ee141af81de858df4ec549a58b7970bb96645bc8d2",
+          "52c56b473e5246933e7852989cd9feba3b38f078742b93afff1e65ed46797825",
+          "c1fe42b33ebb8e8a7e4a90abc481c7434e2be02cff2f6a18d7ffab4f1e25891b",
+          "cc7376d91fe7b67209b305915b21ab4a0f0070b40582c74ec402e8074912a51d"
+        ]
+      },
+      {
+        "from": 4,
+        "to": 13,
+        "proof": [
+          "c1fe42b33ebb8e8a7e4a90abc481c7434e2be02cff2f6a18d7ffab4f1e25891b",
+          "cc7376d91fe7b67209b305915b21ab4a0f0070b40582c74ec402e8074912a51d"
+        ]
+      },
+      {
+        "from": 6,
+        "to": 13,
+        "proof": [
+          "4b8c129ed14cce2c08cfc6766db7f8cdb133b5f698b8de3d5890ea7ff7f0a8d1",
+          "bbb0feb32f648c73fe170518bcec1f675af1b780dc23d6fbf30b745c1ca5fa11",
+          "9bcd51240af4005168f033121ba85be5a6ed4f0e6a5fac262066729b8fbfdecb",
+          "cc7376d91fe7b67209b305915b21ab4a0f0070b40582c74ec402e8074912a51d"
+        ]
+      },
+      {
+        "from": 7,
+        "to": 13,
+        "proof": [
+          "40d88127d4d31a3891f41598eeed41174e5bc89b1eb9bbd66a8cbfc09956a3fd",
+          "2ecd8a6b7d2845546659ad4cf443533cf921b19dc81fa83934e83821b4dfdcb7",
+          "4b8c129ed14cce2c08cfc6766db7f8cdb133b5f698b8de3d5890ea7ff7f0a8d1",
+          "9bcd51240af4005168f033121ba85be5a6ed4f0e6a5fac262066729b8fbfdecb",
+          "cc7376d91fe7b67209b305915b21ab4a0f0070b40582c74ec402e8074912a51d"
+        ]
+      },
+      {
+        "from": 8,
+        "to": 13,
+        "proof": [
+          "cc7376d91fe7b67209b305915b21ab4a0f0070b40582c74ec402e8074912a51d"
+        ]
+      },
+      {
+        "from": 12,
+        "to": 13,
+        "proof": [
+          "4e2757c82865d7d2cc00fed50a28e94713285335d78cd6f31d3fe84f11ae0e66",
+          "fe251e4dd034dcf589c84794120c85d6015d65ca7d9a2c2ec73c9ecb5e33d83b",
+          "ef7f49b620f6c7ea9b963a214da34b5021c6ded8ed57734380a311ab726aa907"
+        ]
+      }
+    ]
+  },
+  "log": {
+    "entries": [
+      {
+        "payloadType": "application/vnd.in-toto+json",
+        "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiY29tbWl0IjoiNTlkMmYwMmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsImRlY2lzaW9uX3BsYW5lIjp7Im1lYXN1cmVtZW50IjoiM2NmZGNjM2Y1MWUwMWFiMmZkYzc4YTI1NWI4OWVhMWQzNDFiZTIwZTJlMmNmYjdkYzE5M2M4MDQyZjk2NDg1MWY0MzE4MDIxOTE5ZjVlODYzYTVjYTNiNDU4ZGIyNmY1In0sImltYWdlcyI6W10sInJlbGVhc2VkX2F0IjoiMjAyNi0xMC0yMlQwOTozMDowMFoiLCJ2ZXJzaW9uIjoib2NjYW0vcmVsZWFzZS1zdGF0ZW1lbnQvdjEifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb2NjYW0ub3ZoY2xvdWQuY29tL3JlbGVhc2Utc3RhdGVtZW50L3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7Im9jY2FtLW1lYXN1cmVtZW50IjoiM2NmZGNjM2Y1MWUwMWFiMmZkYzc4YTI1NWI4OWVhMWQzNDFiZTIwZTJlMmNmYjdkYzE5M2M4MDQyZjk2NDg1MWY0MzE4MDIxOTE5ZjVlODYzYTVjYTNiNDU4ZGIyNmY1In0sIm5hbWUiOiJvY2NhbS1kZWNpc2lvbi1wbGFuZSJ9XX0=",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "gqS/kkTJWOy3oMr9WBCq/pXiiMshEfUA/ZQ/ubJZlY/mY/gnTV0u+0tMu7s62TT6Z0swcqnbVDOqxdjXYehNSw=="
+          }
+        ]
+      },
+      {
+        "payloadType": "application/vnd.in-toto+json",
+        "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiY29tbWl0IjoiMjUxNGExMmYxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsImRlY2lzaW9uX3BsYW5lIjp7Im1lYXN1cmVtZW50IjoiMGMxNjk1OWJmMjc0MTY5OTM2NGE5NzA2YzFiOTEyMTE2MjIyMTRhNzVjNjNhNjAxNDZiOTY5ZWNlNTI3Njg5NTk0ZjYwMzBhYzczYWExOWI0Njc5OTlmNzFhZWVlZWJjIn0sImltYWdlcyI6W3siaW1hZ2VfaWQiOiIwYTFiMmMzZDRlNWYiLCJtZWFzdXJlbWVudCI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsInJvb3RfaGFzaCI6ImIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjIifSx7ImltYWdlX2lkIjoiZjBlMWQyYzNiNGE1IiwibWVhc3VyZW1lbnQiOiJjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzMiLCJyb290X2hhc2giOiJkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0In1dLCJyZWxlYXNlZF9hdCI6IjIwMjYtMTAtMTZUMTQ6MTU6MzFaIiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2Utc3RhdGVtZW50L3YxIn0sInByZWRpY2F0ZVR5cGUiOiJodHRwczovL29jY2FtLm92aGNsb3VkLmNvbS9yZWxlYXNlLXN0YXRlbWVudC92MSIsInN1YmplY3QiOlt7ImRpZ2VzdCI6eyJvY2NhbS1tZWFzdXJlbWVudCI6IjBjMTY5NTliZjI3NDE2OTkzNjRhOTcwNmMxYjkxMjExNjIyMjE0YTc1YzYzYTYwMTQ2Yjk2OWVjZTUyNzY4OTU5NGY2MDMwYWM3M2FhMTliNDY3OTk5ZjcxYWVlZWViYyJ9LCJuYW1lIjoib2NjYW0tZGVjaXNpb24tcGxhbmUifSx7ImRpZ2VzdCI6eyJvY2NhbS1tZWFzdXJlbWVudCI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSJ9LCJuYW1lIjoib2NjYW0taW1hZ2U6MGExYjJjM2Q0ZTVmIn0seyJkaWdlc3QiOnsib2NjYW0tbWVhc3VyZW1lbnQiOiJjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzMifSwibmFtZSI6Im9jY2FtLWltYWdlOmYwZTFkMmMzYjRhNSJ9XX0=",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "tTgfxe4AD8Lrb3i/vBsOqNUpBXg4r4UoOHTvehLtgmK2YBP6fBQ1OpjGgrFFd+sC0dU+LmqKeynVcb3ziNdyHw=="
+          }
+        ]
+      },
+      {
+        "payloadType": "application/vnd.in-toto+json",
+        "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiY29tbWl0IjoiNTlkMmYwMmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsImRlY2lzaW9uX3BsYW5lIjp7Im1lYXN1cmVtZW50IjoiM2NmZGNjM2Y1MWUwMWFiMmZkYzc4YTI1NWI4OWVhMWQzNDFiZTIwZTJlMmNmYjdkYzE5M2M4MDQyZjk2NDg1MWY0MzE4MDIxOTE5ZjVlODYzYTVjYTNiNDU4ZGIyNmY1In0sImltYWdlcyI6W10sInJlbGVhc2VkX2F0IjoiMjAyNi0xMi0zMVQyMzo1OTo1OVoiLCJ2ZXJzaW9uIjoib2NjYW0vcmVsZWFzZS1zdGF0ZW1lbnQvdjEifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb2NjYW0ub3ZoY2xvdWQuY29tL3JlbGVhc2Utc3RhdGVtZW50L3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7Im9jY2FtLW1lYXN1cmVtZW50IjoiM2NmZGNjM2Y1MWUwMWFiMmZkYzc4YTI1NWI4OWVhMWQzNDFiZTIwZTJlMmNmYjdkYzE5M2M4MDQyZjk2NDg1MWY0MzE4MDIxOTE5ZjVlODYzYTVjYTNiNDU4ZGIyNmY1In0sIm5hbWUiOiJvY2NhbS1kZWNpc2lvbi1wbGFuZSJ9XX0=",
+        "signatures": [
+          {
+            "keyid": "XB6v_VGnNiQCQXST42uoGfjdm__6R7-QHT9brnf74OY",
+            "sig": "aXxY2RUfHhpawebh3JC4WNR0OfVrSiZ+Z7AlwPhimmicGcYZbtGosl7X0jVrd5KIisGv4b7TupPhJQr4BLzNdA=="
+          }
+        ]
+      }
+    ],
+    "leaf_hashes": [
+      "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+      "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba",
+      "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+    ],
+    "heads": [
+      {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+          }
+        ]
+      },
+      {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+          }
+        ]
+      },
+      {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+          }
+        ]
+      }
+    ],
+    "head_values": [
+      {
+        "version": "occam/release-log-head/v1",
+        "origin": "occam-release-log",
+        "tree_size": 1,
+        "root_hash": "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+        "issued_at": "2026-10-30T09:00:00Z"
+      },
+      {
+        "version": "occam/release-log-head/v1",
+        "origin": "occam-release-log",
+        "tree_size": 2,
+        "root_hash": "d1564dd2e99a0e6233bbd10251acb928a2c1ee5971c8a4ad1a7c9317d404cf53",
+        "issued_at": "2026-11-06T09:00:00Z"
+      },
+      {
+        "version": "occam/release-log-head/v1",
+        "origin": "occam-release-log",
+        "tree_size": 3,
+        "root_hash": "e9de09c610eb81302872c19e6a59559d6ee2a0c0c496f6e5cef1c7289b35bc39",
+        "issued_at": "2026-11-13T09:00:00Z"
+      }
+    ]
+  },
+  "inclusion_accepted": [
+    {
+      "statement": 0,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 0,
+        "proof": [],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "statement": 0,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 0,
+        "proof": [
+          "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "statement": 0,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 0,
+        "proof": [
+          "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "statement": 2,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 2,
+        "proof": [
+          "d1564dd2e99a0e6233bbd10251acb928a2c1ee5971c8a4ad1a7c9317d404cf53"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "inclusion_refused": [
+    {
+      "code": "bundle",
+      "name": "a key more",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        },
+        "extra": 1
+      }
+    },
+    {
+      "code": "bundle",
+      "name": "another version",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v2",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "bundle",
+      "name": "index a boolean",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": true,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "bundle",
+      "name": "index negative",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": -1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "bundle",
+      "name": "a proof hash in upper case",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8BCF68FEE326C73ADB2B8D21F19CFA2324A38D3218AADEDDEA176028984A8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "bundle",
+      "name": "a proof hash of 31 bytes",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a84",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "signature",
+      "name": "the head's signature zeros",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "index",
+      "name": "index equal to the tree size",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 3,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "proof",
+      "name": "a proof hash replaced",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "proof",
+      "name": "the proof one hash short",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "proof",
+      "name": "the proof one hash long",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7",
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "proof",
+      "name": "the proof in reverse order",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7",
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "proof",
+      "name": "another statement under the bundle",
+      "statement": 0,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "proof",
+      "name": "the right proof at another index",
+      "statement": 1,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 0,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        }
+      }
+    },
+    {
+      "code": "proof",
+      "name": "a bundle under the head of size 2 for entry 2's statement",
+      "statement": 2,
+      "bundle": {
+        "version": "occam/release-log-inclusion/v1",
+        "index": 1,
+        "proof": [
+          "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467"
+        ],
+        "head": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "heads_refused": [
+    {
+      "code": "envelope",
+      "name": "a key more on the envelope",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+          }
+        ],
+        "extra": 1
+      }
+    },
+    {
+      "code": "envelope",
+      "name": "payload base64 unpadded",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "payload_type",
+      "name": "a release statement presented as a head",
+      "head": {
+        "payloadType": "application/vnd.in-toto+json",
+        "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiY29tbWl0IjoiNTlkMmYwMmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsImRlY2lzaW9uX3BsYW5lIjp7Im1lYXN1cmVtZW50IjoiM2NmZGNjM2Y1MWUwMWFiMmZkYzc4YTI1NWI4OWVhMWQzNDFiZTIwZTJlMmNmYjdkYzE5M2M4MDQyZjk2NDg1MWY0MzE4MDIxOTE5ZjVlODYzYTVjYTNiNDU4ZGIyNmY1In0sImltYWdlcyI6W10sInJlbGVhc2VkX2F0IjoiMjAyNi0xMC0yMlQwOTozMDowMFoiLCJ2ZXJzaW9uIjoib2NjYW0vcmVsZWFzZS1zdGF0ZW1lbnQvdjEifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb2NjYW0ub3ZoY2xvdWQuY29tL3JlbGVhc2Utc3RhdGVtZW50L3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7Im9jY2FtLW1lYXN1cmVtZW50IjoiM2NmZGNjM2Y1MWUwMWFiMmZkYzc4YTI1NWI4OWVhMWQzNDFiZTIwZTJlMmNmYjdkYzE5M2M4MDQyZjk2NDg1MWY0MzE4MDIxOTE5ZjVlODYzYTVjYTNiNDU4ZGIyNmY1In0sIm5hbWUiOiJvY2NhbS1kZWNpc2lvbi1wbGFuZSJ9XX0=",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "gqS/kkTJWOy3oMr9WBCq/pXiiMshEfUA/ZQ/ubJZlY/mY/gnTV0u+0tMu7s62TT6Z0swcqnbVDOqxdjXYehNSw=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "signature_count",
+      "name": "two signatures",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+          },
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "keyid",
+      "name": "signed by a key nobody pinned",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "gWjt7nmB1udyFpLYVp0SxJnI8lJEvl7q8AFYZRqnGV8",
+            "sig": "784ToMgoTjc6lxRco3vvkI/rXlm0XgGOrkQ15TgTFM/ehylYqEztkLAjLzR7cuXNf/9m4WAonLhbzcA+8pvpFw=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "signature",
+      "name": "the pinned key's id, another key's signature",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "784ToMgoTjc6lxRco3vvkI/rXlm0XgGOrkQ15TgTFM/ehylYqEztkLAjLzR7cuXNf/9m4WAonLhbzcA+8pvpFw=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "payload",
+      "name": "not canonical (spaces)",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiAiMjAyNi0xMS0xM1QwOTowMDowMFoiLCAib3JpZ2luIjogIm9jY2FtLXJlbGVhc2UtbG9nIiwgInJvb3RfaGFzaCI6ICJlOWRlMDljNjEwZWI4MTMwMjg3MmMxOWU2YTU5NTU5ZDZlZTJhMGMwYzQ5NmY2ZTVjZWYxYzcyODliMzViYzM5IiwgInRyZWVfc2l6ZSI6IDMsICJ2ZXJzaW9uIjogIm9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "jypeZelr9rClwus3wTVqIsxLGwe5Xi4MmfPPaJaU8ApSQvtVzRyFYBoGe8IxPwtb2zJNjYFe9BwRC+TCqhjh1A=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "payload",
+      "name": "not JSON",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "/yBub3QganNvbg==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "g6YHPwhbEZFuJFh6Ob8cCGyuQmS01NdIhQcYb/rksQMFEtrokLISYJDC2EBLoIAsAolY+hnFp73BUURZ8Q2ZSQ=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "head",
+      "name": "a key more in the head",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJleHRyYSI6MSwiaXNzdWVkX2F0IjoiMjAyNi0xMS0xM1QwOTowMDowMFoiLCJvcmlnaW4iOiJvY2NhbS1yZWxlYXNlLWxvZyIsInJvb3RfaGFzaCI6ImU5ZGUwOWM2MTBlYjgxMzAyODcyYzE5ZTZhNTk1NTlkNmVlMmEwYzBjNDk2ZjZlNWNlZjFjNzI4OWIzNWJjMzkiLCJ0cmVlX3NpemUiOjMsInZlcnNpb24iOiJvY2NhbS9yZWxlYXNlLWxvZy1oZWFkL3YxIn0=",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "V6PmSa5lIu6gZEI49TAzdC8+QfTwAl/pb4YTsun2+H5kMVPyCrupszL7NLdhOlfqIAlQxiQ/Z3ywET4xPziBGQ=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "head",
+      "name": "issued_at missing",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJvcmlnaW4iOiJvY2NhbS1yZWxlYXNlLWxvZyIsInJvb3RfaGFzaCI6ImU5ZGUwOWM2MTBlYjgxMzAyODcyYzE5ZTZhNTk1NTlkNmVlMmEwYzBjNDk2ZjZlNWNlZjFjNzI4OWIzNWJjMzkiLCJ0cmVlX3NpemUiOjMsInZlcnNpb24iOiJvY2NhbS9yZWxlYXNlLWxvZy1oZWFkL3YxIn0=",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "DF9hNEIeCcf8DbQWTRFx29JRc5zUgXQQwrw5NxSUGoS1VrvRMtBuHRYY+7yrtbGIfd0CS1T+68tuLsBHiePFuA=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "version",
+      "name": "another version",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjIifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "yPhCsAo7Nv+ibfYMvlCCKgWPrfYFsaqgJ2tOdp9Dr7ssWJ3S+arqgtS8r9qTjQTunbqMxnamQzyfEkZTmcmjrA=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "origin",
+      "name": "another origin",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6InNvbWVvbmUtZWxzZXMtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "TJs4F4QwBSSUWpZ7te95G/rSg93FCwGzs6gLKfRXs3J9x83AwlnpK2Lhfn7Ni75GFO/nAyZ7tAKTL+Wx3kwIEQ=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "tree_size",
+      "name": "tree_size zero",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MCwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "uxvjdnH4CDqnlGLCvFjxhG/SWqQkFwhDfORKDkDLjYBG4Jst7FPFjB958vqVsQof2F/lSVgMJaHhbrxxIn4Hlw=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "tree_size",
+      "name": "tree_size a boolean",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6dHJ1ZSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "TQfhkmRmJ/islUF1FINc/NPZprXVXJMN0FAAEeuzGrQe2p4J5dQ5LQ7n70XjcglWANPMYxUhp6qIvHBzWACIsA=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "tree_size",
+      "name": "tree_size a string",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6IjMiLCJ2ZXJzaW9uIjoib2NjYW0vcmVsZWFzZS1sb2ctaGVhZC92MSJ9",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "5NlSSQ0UG+jKek8G5UIhtpLv96of1qapunl81HLPJNkA8idoZLKupf2NeC3LDAqea6m25lgQLdVVkkya8SEH4Q=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "tree_size",
+      "name": "tree_size beyond 2^32",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6NDI5NDk2NzI5NiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "kb75bqJZtOroGP1ZPLxC7mezRx+McBuc4BYFF9z17h3ZVNzk4y9YtIjLPPL+GBLI52lhABjYAA9Je+gTbcy54w=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "root_hash",
+      "name": "root_hash in upper case",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiRTlERTA5QzYxMEVCODEzMDI4NzJDMTlFNkE1OTU1OUQ2RUUyQTBDMEM0OTZGNkU1Q0VGMUM3Mjg5QjM1QkMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "yj9f4zg4xbrmtqnsf8P0Rul75C/dOAWDcPDv7iwZPFg94mxXVfOmTAYE4xKl9tGScN0RDAEpGNTHuSeYDVk0+w=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "root_hash",
+      "name": "root_hash of 31 bytes",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMiLCJ0cmVlX3NpemUiOjMsInZlcnNpb24iOiJvY2NhbS9yZWxlYXNlLWxvZy1oZWFkL3YxIn0=",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "ywRcVPsiBC9wGKs+BZS/0mZt+qTIu2xXaP7HDA+0wGD7qcGs1tMp9o9nwYpyb+zwTwlrds6jFslnFGiU+B8UfQ=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "issued_at",
+      "name": "issued_at without its Z",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwIiwib3JpZ2luIjoib2NjYW0tcmVsZWFzZS1sb2ciLCJyb290X2hhc2giOiJlOWRlMDljNjEwZWI4MTMwMjg3MmMxOWU2YTU5NTU5ZDZlZTJhMGMwYzQ5NmY2ZTVjZWYxYzcyODliMzViYzM5IiwidHJlZV9zaXplIjozLCJ2ZXJzaW9uIjoib2NjYW0vcmVsZWFzZS1sb2ctaGVhZC92MSJ9",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "lUEbf0ULQtQ1O8lgw1apBPGUDDCJHwIrBTLaD15kaqv4PY2/M9oJYbMdII/bV0IfJoYFE4CEYiNL1JeE8cHt3Q=="
+          }
+        ]
+      }
+    },
+    {
+      "code": "issued_at",
+      "name": "issued_at the 31st of November",
+      "head": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTMxVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "1I/0tc8R2SiQj87aq/qToSLJ7HOvK/qK+5v4/Jri7uY6Qot5uMcWWHhsbrLSkhHMTmX1upfrloZen56fwFHLNQ=="
+          }
+        ]
+      }
+    }
+  ],
+  "consistency_accepted": [
+    {
+      "version": "occam/release-log-consistency/v1",
+      "from": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+          }
+        ]
+      },
+      "to": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+          }
+        ]
+      },
+      "proof": []
+    },
+    {
+      "version": "occam/release-log-consistency/v1",
+      "from": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+          }
+        ]
+      },
+      "to": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+          }
+        ]
+      },
+      "proof": [
+        "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba"
+      ]
+    },
+    {
+      "version": "occam/release-log-consistency/v1",
+      "from": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+          }
+        ]
+      },
+      "to": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+          }
+        ]
+      },
+      "proof": []
+    },
+    {
+      "version": "occam/release-log-consistency/v1",
+      "from": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+          }
+        ]
+      },
+      "to": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+          }
+        ]
+      },
+      "proof": [
+        "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba",
+        "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+      ]
+    },
+    {
+      "version": "occam/release-log-consistency/v1",
+      "from": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+          }
+        ]
+      },
+      "to": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+          }
+        ]
+      },
+      "proof": [
+        "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+      ]
+    },
+    {
+      "version": "occam/release-log-consistency/v1",
+      "from": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+          }
+        ]
+      },
+      "to": {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+          }
+        ]
+      },
+      "proof": []
+    }
+  ],
+  "consistency_refused": [
+    {
+      "code": "consistency",
+      "name": "a proof hash replaced",
+      "file": {
+        "version": "occam/release-log-consistency/v1",
+        "from": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+            }
+          ]
+        },
+        "to": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        },
+        "proof": [
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ]
+      }
+    },
+    {
+      "code": "consistency",
+      "name": "the proof one hash short",
+      "file": {
+        "version": "occam/release-log-consistency/v1",
+        "from": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+            }
+          ]
+        },
+        "to": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        },
+        "proof": [
+          "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba"
+        ]
+      }
+    },
+    {
+      "code": "consistency",
+      "name": "from newer than to",
+      "file": {
+        "version": "occam/release-log-consistency/v1",
+        "from": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        },
+        "to": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+            }
+          ]
+        },
+        "proof": [
+          "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ]
+      }
+    },
+    {
+      "code": "consistency",
+      "name": "a forked head of the same size's proof",
+      "file": {
+        "version": "occam/release-log-consistency/v1",
+        "from": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+            }
+          ]
+        },
+        "to": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiYzI3ZTZjZjdhZTU4MWYyMjVjNTExMTQ2NDIwYWJiNjVjYzdkNzg3MzJlOGY5MTk3ZjgxYzE4MGFjZGExMzU3YiIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "y1nLvhobXGeefQMFRpzdtS0gbiRKXM9EV00PjE6LNRQPMtWHxlcjEXGlCNqiXYpOEXqmmHoY+2kL45mhiSPH8A=="
+            }
+          ]
+        },
+        "proof": [
+          "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ]
+      }
+    },
+    {
+      "code": "consistency",
+      "name": "two heads of one size, two roots",
+      "file": {
+        "version": "occam/release-log-consistency/v1",
+        "from": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        },
+        "to": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiYzI3ZTZjZjdhZTU4MWYyMjVjNTExMTQ2NDIwYWJiNjVjYzdkNzg3MzJlOGY5MTk3ZjgxYzE4MGFjZGExMzU3YiIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "y1nLvhobXGeefQMFRpzdtS0gbiRKXM9EV00PjE6LNRQPMtWHxlcjEXGlCNqiXYpOEXqmmHoY+2kL45mhiSPH8A=="
+            }
+          ]
+        },
+        "proof": []
+      }
+    },
+    {
+      "code": "consistency",
+      "name": "to issued before from",
+      "file": {
+        "version": "occam/release-log-consistency/v1",
+        "from": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+            }
+          ]
+        },
+        "to": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTAxVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "wep2zpkxHvWWPbwTyRwO0IkkbDbyv7snAA1wX7q1P/a4QNmcB6GsRmFGlKsviqY/q36gglYYn0efxe2SPuScWw=="
+            }
+          ]
+        },
+        "proof": [
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ]
+      }
+    },
+    {
+      "code": "bundle",
+      "name": "a key more",
+      "file": {
+        "version": "occam/release-log-consistency/v1",
+        "from": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+            }
+          ]
+        },
+        "to": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        },
+        "proof": [
+          "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ],
+        "extra": 1
+      }
+    },
+    {
+      "code": "signature",
+      "name": "the old head's signature zeros",
+      "file": {
+        "version": "occam/release-log-consistency/v1",
+        "from": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+            }
+          ]
+        },
+        "to": {
+          "payloadType": "application/vnd.occam.release-log-head+json",
+          "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEzVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZTlkZTA5YzYxMGViODEzMDI4NzJjMTllNmE1OTU1OWQ2ZWUyYTBjMGM0OTZmNmU1Y2VmMWM3Mjg5YjM1YmMzOSIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+          "signatures": [
+            {
+              "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+              "sig": "Trb7R1XnmoQpg+kkHr3NU/AY/7j6vtACEPMUlAUjpdKAICGgn4LOwFhmsrn75AgyF3roDoM7LrNDNNsv8F6ALw=="
+            }
+          ]
+        },
+        "proof": [
+          "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba",
+          "5965f296486fa63178ceffabb3068c602bb071cbed2365fe4be261203337efe7"
+        ]
+      }
+    }
+  ],
+  "retiring_log": {
+    "entries": [
+      {
+        "payloadType": "application/vnd.in-toto+json",
+        "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiY29tbWl0IjoiNTlkMmYwMmMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsImRlY2lzaW9uX3BsYW5lIjp7Im1lYXN1cmVtZW50IjoiM2NmZGNjM2Y1MWUwMWFiMmZkYzc4YTI1NWI4OWVhMWQzNDFiZTIwZTJlMmNmYjdkYzE5M2M4MDQyZjk2NDg1MWY0MzE4MDIxOTE5ZjVlODYzYTVjYTNiNDU4ZGIyNmY1In0sImltYWdlcyI6W10sInJlbGVhc2VkX2F0IjoiMjAyNi0xMC0yMlQwOTozMDowMFoiLCJ2ZXJzaW9uIjoib2NjYW0vcmVsZWFzZS1zdGF0ZW1lbnQvdjEifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb2NjYW0ub3ZoY2xvdWQuY29tL3JlbGVhc2Utc3RhdGVtZW50L3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7Im9jY2FtLW1lYXN1cmVtZW50IjoiM2NmZGNjM2Y1MWUwMWFiMmZkYzc4YTI1NWI4OWVhMWQzNDFiZTIwZTJlMmNmYjdkYzE5M2M4MDQyZjk2NDg1MWY0MzE4MDIxOTE5ZjVlODYzYTVjYTNiNDU4ZGIyNmY1In0sIm5hbWUiOiJvY2NhbS1kZWNpc2lvbi1wbGFuZSJ9XX0=",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "gqS/kkTJWOy3oMr9WBCq/pXiiMshEfUA/ZQ/ubJZlY/mY/gnTV0u+0tMu7s62TT6Z0swcqnbVDOqxdjXYehNSw=="
+          }
+        ]
+      },
+      {
+        "payloadType": "application/vnd.in-toto+json",
+        "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiY29tbWl0IjoiMjUxNGExMmYxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsImRlY2lzaW9uX3BsYW5lIjp7Im1lYXN1cmVtZW50IjoiMGMxNjk1OWJmMjc0MTY5OTM2NGE5NzA2YzFiOTEyMTE2MjIyMTRhNzVjNjNhNjAxNDZiOTY5ZWNlNTI3Njg5NTk0ZjYwMzBhYzczYWExOWI0Njc5OTlmNzFhZWVlZWJjIn0sImltYWdlcyI6W3siaW1hZ2VfaWQiOiIwYTFiMmMzZDRlNWYiLCJtZWFzdXJlbWVudCI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsInJvb3RfaGFzaCI6ImIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjIifSx7ImltYWdlX2lkIjoiZjBlMWQyYzNiNGE1IiwibWVhc3VyZW1lbnQiOiJjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzMiLCJyb290X2hhc2giOiJkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0ZDRkNGQ0In1dLCJyZWxlYXNlZF9hdCI6IjIwMjYtMTAtMTZUMTQ6MTU6MzFaIiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2Utc3RhdGVtZW50L3YxIn0sInByZWRpY2F0ZVR5cGUiOiJodHRwczovL29jY2FtLm92aGNsb3VkLmNvbS9yZWxlYXNlLXN0YXRlbWVudC92MSIsInN1YmplY3QiOlt7ImRpZ2VzdCI6eyJvY2NhbS1tZWFzdXJlbWVudCI6IjBjMTY5NTliZjI3NDE2OTkzNjRhOTcwNmMxYjkxMjExNjIyMjE0YTc1YzYzYTYwMTQ2Yjk2OWVjZTUyNzY4OTU5NGY2MDMwYWM3M2FhMTliNDY3OTk5ZjcxYWVlZWViYyJ9LCJuYW1lIjoib2NjYW0tZGVjaXNpb24tcGxhbmUifSx7ImRpZ2VzdCI6eyJvY2NhbS1tZWFzdXJlbWVudCI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSJ9LCJuYW1lIjoib2NjYW0taW1hZ2U6MGExYjJjM2Q0ZTVmIn0seyJkaWdlc3QiOnsib2NjYW0tbWVhc3VyZW1lbnQiOiJjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzMifSwibmFtZSI6Im9jY2FtLWltYWdlOmYwZTFkMmMzYjRhNSJ9XX0=",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "tTgfxe4AD8Lrb3i/vBsOqNUpBXg4r4UoOHTvehLtgmK2YBP6fBQ1OpjGgrFFd+sC0dU+LmqKeynVcb3ziNdyHw=="
+          }
+        ]
+      },
+      {
+        "payloadType": "application/vnd.in-toto+json",
+        "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGUiOnsiY29tbWl0IjoiMjUxNGExMmYxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMSIsImRlY2lzaW9uX3BsYW5lIjp7Im1lYXN1cmVtZW50IjoiMGMxNjk1OWJmMjc0MTY5OTM2NGE5NzA2YzFiOTEyMTE2MjIyMTRhNzVjNjNhNjAxNDZiOTY5ZWNlNTI3Njg5NTk0ZjYwMzBhYzczYWExOWI0Njc5OTlmNzFhZWVlZWJjIn0sImltYWdlcyI6W10sInJlbGVhc2VkX2F0IjoiMjAyNi0xMS0xMFQwOTowMDowMFoiLCJyZXRpcmVzIjpbIjNjZmRjYzNmNTFlMDFhYjJmZGM3OGEyNTViODllYTFkMzQxYmUyMGUyZTJjZmI3ZGMxOTNjODA0MmY5NjQ4NTFmNDMxODAyMTkxOWY1ZTg2M2E1Y2EzYjQ1OGRiMjZmNSJdLCJ2ZXJzaW9uIjoib2NjYW0vcmVsZWFzZS1zdGF0ZW1lbnQvdjEifSwicHJlZGljYXRlVHlwZSI6Imh0dHBzOi8vb2NjYW0ub3ZoY2xvdWQuY29tL3JlbGVhc2Utc3RhdGVtZW50L3YxIiwic3ViamVjdCI6W3siZGlnZXN0Ijp7Im9jY2FtLW1lYXN1cmVtZW50IjoiMGMxNjk1OWJmMjc0MTY5OTM2NGE5NzA2YzFiOTEyMTE2MjIyMTRhNzVjNjNhNjAxNDZiOTY5ZWNlNTI3Njg5NTk0ZjYwMzBhYzczYWExOWI0Njc5OTlmNzFhZWVlZWJjIn0sIm5hbWUiOiJvY2NhbS1kZWNpc2lvbi1wbGFuZSJ9XX0=",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "iy1DMY3JqqgPy4J0151Tgk4Drg09L0RabKnk9afJr5xb++MFLsqZfsYyfR/7LL/3YAEM0FufOFpUzze2CVF5gw=="
+          }
+        ]
+      }
+    ],
+    "leaf_hashes": [
+      "8bcf68fee326c73adb2b8d21f19cfa2324a38d3218aadeddea176028984a8467",
+      "b6551051e9d60fd59a85431f00af7e68236d8fde8e3fe1a7fd9e29ad69cf29ba",
+      "69b9ca145a35b5938ca301538e0e5731eebf434a8ff5e8d3092f76aa86d5f488"
+    ],
+    "heads": [
+      {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTEwLTMwVDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiOGJjZjY4ZmVlMzI2YzczYWRiMmI4ZDIxZjE5Y2ZhMjMyNGEzOGQzMjE4YWFkZWRkZWExNzYwMjg5ODRhODQ2NyIsInRyZWVfc2l6ZSI6MSwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "hUyV573N/wXimbUtIH9y1mpcYfpZAXKmuXSjKecv6+GaCQxdA6OaedhoqKXjYjkFxFkC4cXPn6lqZ0LIgUW4Bg=="
+          }
+        ]
+      },
+      {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTA2VDA5OjAwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiZDE1NjRkZDJlOTlhMGU2MjMzYmJkMTAyNTFhY2I5MjhhMmMxZWU1OTcxYzhhNGFkMWE3YzkzMTdkNDA0Y2Y1MyIsInRyZWVfc2l6ZSI6MiwidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "X7ipDVlWIrP0DZWzCx7OtPlzgZ2ESouE7fESl3UyJrnTU3/7mA2f9bzY8ygTuvPNvV8ViZKwEAecSplGKy55Xw=="
+          }
+        ]
+      },
+      {
+        "payloadType": "application/vnd.occam.release-log-head+json",
+        "payload": "eyJpc3N1ZWRfYXQiOiIyMDI2LTExLTEwVDA5OjMwOjAwWiIsIm9yaWdpbiI6Im9jY2FtLXJlbGVhc2UtbG9nIiwicm9vdF9oYXNoIjoiNTY2ZjVlY2M1MTY0YmRiMjVkMjBkMjQyMDQxOWI2ZmM0Y2JjY2VjNTE2YzNlMTczNmM1OGE5NzBkZjU2MDg1NyIsInRyZWVfc2l6ZSI6MywidmVyc2lvbiI6Im9jY2FtL3JlbGVhc2UtbG9nLWhlYWQvdjEifQ==",
+        "signatures": [
+          {
+            "keyid": "P49fag-IoqyXe9bnNELyj8oEHPKgpjOxp5UVTuR5rnw",
+            "sig": "cL6sY81AbhEG7UgGeulwekqO8hdUJe7QXxt+AI1NAzCaBdBAP9dXTH+6ieSlMqfJ1QHEXRiLHSk1/+UnrMep2Q=="
+          }
+        ]
+      }
+    ],
+    "retired": [
+      "3cfdcc3f51e01ab2fdc78a255b89ea1d341be20e2e2cfb7dc193c8042f964851f4318021919f5e863a5ca3b458db26f5"
+    ],
+    "accepted_after": [
+      "0c16959bf2741699364a9706c1b91211622214a75c63a60146b969ece527689594f6030ac73aa19b467999f71aeeeebc"
+    ]
+  }
+}

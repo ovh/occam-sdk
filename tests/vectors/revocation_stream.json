@@ -1,0 +1,18 @@
+{
+  "event_name": "revocation",
+  "keep_alive_secs": 15,
+  "idle_timeout_secs": 45,
+  "retry_ms": 5000,
+  "hello": ": connected\nretry:5000\n\n",
+  "keep_alive": ": keep-alive\n\n",
+  "frame": {
+    "id": "1757000000000000",
+    "revoked_at_unix_secs": 1757000000,
+    "data": {
+      "enclave_id": "11111111-2222-4333-8444-555555555555",
+      "reason": "tcb_revoked",
+      "revoked_at": "2025-09-04T15:33:20Z"
+    }
+  },
+  "wire": ": connected\nretry:5000\n\nevent: revocation\nid: 1757000000000000\ndata: {\"enclave_id\":\"11111111-2222-4333-8444-555555555555\",\"reason\":\"tcb_revoked\",\"revoked_at\":\"2025-09-04T15:33:20Z\"}\n\n"
+}

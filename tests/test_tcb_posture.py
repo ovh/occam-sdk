@@ -148,7 +148,7 @@ def test_no_baseline_is_unknown():
 
 
 def test_tdx_is_judged_like_sev_snp_not_by_intels_verdict():
-    # Intel's standard feed says UpToDate for the lab TD; the baseline's
+    # Intel's standard feed says UpToDate for this test TD; the baseline's
     # Intel entries, read from Intel's evaluation 22, say behind.
     claim = tp.tdx_posture(BASE, LAB_TD)
     assert claim["verdict"] == "behind" and claim["level"] == "pck_and_tee_tcb_svn"

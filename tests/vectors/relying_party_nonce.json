@@ -1,0 +1,231 @@
+{
+  "bound": {
+    "min_bytes": 8,
+    "max_bytes": 64,
+    "min_chars": 11,
+    "max_chars": 86
+  },
+  "attest_request": {
+    "body": {
+      "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+      "quote": [
+        2,
+        0,
+        0,
+        0
+      ],
+      "tee_type": "SEV_SNP",
+      "server_nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "user_data": [
+        189,
+        124,
+        123,
+        110,
+        68,
+        217,
+        146,
+        125,
+        159,
+        118,
+        117,
+        89,
+        96,
+        250,
+        90,
+        129,
+        161,
+        247,
+        164,
+        172,
+        71,
+        193,
+        158,
+        207,
+        19,
+        108,
+        2,
+        201,
+        135,
+        194,
+        139,
+        3,
+        105,
+        139,
+        234,
+        99,
+        220,
+        68,
+        163,
+        68,
+        102,
+        63,
+        241,
+        66,
+        154,
+        234,
+        16,
+        132,
+        45,
+        242,
+        123,
+        107,
+        153,
+        30,
+        242,
+        88,
+        102,
+        178,
+        198,
+        192,
+        44,
+        220,
+        197,
+        190
+      ],
+      "encryption_pubkey": "BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
+      "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+    }
+  },
+  "vectors": [
+    {
+      "nonce": "AAAAAAAAAAA",
+      "refusal": null,
+      "why": "8 zero bytes, 11 characters: the shortest nonce"
+    },
+    {
+      "nonce": "AQIDBAUGBwg",
+      "refusal": null,
+      "why": "8 bytes whose last character is not A, 11 characters"
+    },
+    {
+      "nonce": "AAECAwQFBgcI",
+      "refusal": null,
+      "why": "9 bytes, 12 characters: no unused bits"
+    },
+    {
+      "nonce": "AAECAwQFBgcICQ",
+      "refusal": null,
+      "why": "10 bytes, 14 characters: four unused bits, all zero"
+    },
+    {
+      "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "refusal": null,
+      "why": "32 bytes, 43 characters: what the share releaser issues"
+    },
+    {
+      "nonce": "----____----",
+      "refusal": null,
+      "why": "9 bytes written ----____----: the URL-safe characters - and _"
+    },
+    {
+      "nonce": "____________________________________________________________________________________",
+      "refusal": null,
+      "why": "63 bytes, 84 characters"
+    },
+    {
+      "nonce": "_____________________________________________________________________________________w",
+      "refusal": null,
+      "why": "64 bytes, 86 characters: the longest nonce"
+    },
+    {
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "refusal": null,
+      "why": "86 characters of A: 64 zero bytes"
+    },
+    {
+      "nonce": "AAAAAAAAAAA=",
+      "refusal": "alphabet",
+      "why": "padding: = is not in the alphabet"
+    },
+    {
+      "nonce": "++++++++++++",
+      "refusal": "alphabet",
+      "why": "standard base64's + (the URL-safe form writes -)"
+    },
+    {
+      "nonce": "////////////",
+      "refusal": "alphabet",
+      "why": "standard base64's / (the URL-safe form writes _)"
+    },
+    {
+      "nonce": "AAAAAAAAAAA\n",
+      "refusal": "alphabet",
+      "why": "a trailing newline"
+    },
+    {
+      "nonce": " AAAAAAAAAAA",
+      "refusal": "alphabet",
+      "why": "a leading space"
+    },
+    {
+      "nonce": "AAAAA\"AAAAA",
+      "refusal": "alphabet",
+      "why": "a quote character"
+    },
+    {
+      "nonce": "AAAAAAAAAAé",
+      "refusal": "alphabet",
+      "why": "a character outside ASCII (two bytes in UTF-8)"
+    },
+    {
+      "nonce": "AAAAAAAAAAA\u0000",
+      "refusal": "alphabet",
+      "why": "a NUL character"
+    },
+    {
+      "nonce": "!AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "refusal": "alphabet",
+      "why": "200 characters, the first outside the alphabet: the alphabet is checked before the length"
+    },
+    {
+      "nonce": "",
+      "refusal": "length",
+      "why": "empty"
+    },
+    {
+      "nonce": "AAAAAAAAAA",
+      "refusal": "length",
+      "why": "7 bytes, 10 characters: one byte short"
+    },
+    {
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "refusal": "length",
+      "why": "65 bytes, 87 characters: one byte long"
+    },
+    {
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "refusal": "length",
+      "why": "88 characters (66 bytes): RFC 9711's JSON maximum, longer than 64 bytes"
+    },
+    {
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "refusal": "length",
+      "why": "200 characters of the alphabet"
+    },
+    {
+      "nonce": "AAAAAAAAAAAAA",
+      "refusal": "encoding",
+      "why": "13 characters: no base64 string is 4n+1 long"
+    },
+    {
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "refusal": "encoding",
+      "why": "85 characters: 4n+1, inside the length bound"
+    },
+    {
+      "nonce": "AAAAAAAAAAB",
+      "refusal": "encoding",
+      "why": "11 characters whose last sets an unused bit: decodes leniently to the bytes of AAAAAAAAAAA"
+    },
+    {
+      "nonce": "AAAAAAAAAAAAAB",
+      "refusal": "encoding",
+      "why": "14 characters whose last sets one of its four unused bits"
+    },
+    {
+      "nonce": "_____________________________________________________________________________________x",
+      "refusal": "encoding",
+      "why": "86 characters whose last sets an unused bit (the canonical form ends in w)"
+    }
+  ]
+}

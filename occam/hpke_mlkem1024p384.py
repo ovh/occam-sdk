@@ -112,8 +112,8 @@ def _mlkem():
         from cryptography.hazmat.primitives.asymmetric import mlkem  # noqa: PLC0415
     except ImportError as exc:  # pragma: no cover - the message is the point
         raise HpkeError(
-            "MLKEM1024-P384 needs ML-KEM-1024 from cryptography: cryptography 50.0.1 or later, built on an "
-            "OpenSSL (3.5 or later), AWS-LC or BoringSSL that has it (every published wheel since 48 does)"
+            "MLKEM1024-P384 needs ML-KEM-1024 from cryptography: cryptography 50.0.1 or later (the SDK's floor), "
+            "built on an OpenSSL (3.5 or later), AWS-LC or BoringSSL that has it, as its published wheels are"
         ) from exc
     return mlkem
 

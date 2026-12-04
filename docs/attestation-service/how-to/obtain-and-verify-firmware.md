@@ -259,9 +259,9 @@ sudo ./occam-snp.sh firmware publish
 # any machine with the SDK, the file, and the administrator - e.g. the TDX
 # firmware, copied from the TDX host to the control plane's host
 occam-firmware publish --cp https://<domain> --file OVMF.fd --tee-type TDX \
-    --name ubuntu-25.10-ovmf-2025.02-8ubuntu3 \
-    --version "ovmf 2025.02-8ubuntu3 (Ubuntu 25.10)" \
-    --build-recipe "apt-get download ovmf=2025.02-8ubuntu3 on Ubuntu 25.10; dpkg-deb -x; usr/share/ovmf/OVMF.fd" \
+    --name ubuntu-25.10-ovmf-2025.02-8ubuntu3.2 \
+    --version "ovmf 2025.02-8ubuntu3.2 (Ubuntu 25.10)" \
+    --build-recipe "apt-get download ovmf=2025.02-8ubuntu3.2 on Ubuntu 25.10; dpkg-deb -x; usr/share/ovmf/OVMF.fd" \
     --profiles-from profiles --env-file .env
 ```
 

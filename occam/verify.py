@@ -141,6 +141,20 @@ class VerifyOptions:
     leeway_seconds: int = 120
     allow_failed: bool = False
 
+    def __post_init__(self) -> None:
+        # ``issuer`` is a pin: a ``None`` (an unset environment variable)
+        # or an empty string would turn the ``iss`` check off without a word.
+        if not isinstance(self.issuer, str) or not self.issuer:
+            raise ValueError(f"VerifyOptions.issuer must be a non-empty string, not {self.issuer!r}")
+        # A None or empty audience is refused by verify() as a
+        # VerificationError, so that a caller that falls back to
+        # audience_from_discovery() (None when the discovery names no single
+        # audience) or "" gets the refusal it handles, not a ValueError.
+        if self.audience is not None and not isinstance(self.audience, str):
+            raise ValueError(f"VerifyOptions.audience must be a string, not {self.audience!r}")
+        if self.expected_nonce is not None and not isinstance(self.expected_nonce, str):
+            raise ValueError(f"VerifyOptions.expected_nonce must be a string or None, not {self.expected_nonce!r}")
+
 
 @dataclass
 class AttestationResult:
@@ -192,8 +206,8 @@ class AttestationResult:
             iss=claims.get("iss", ""),
             sub=claims.get("sub", ""),
             jti=claims.get("jti", ""),
-            iat=int(claims.get("iat", 0)),
-            exp=int(claims.get("exp", 0)),
+            iat=int(claims.get("iat") or 0),
+            exp=int(claims.get("exp") or 0),
             aud=aud_list,
             tee_type=claims.get("tee_type"),
             measurement=_cpu_claim(claims, "measurement"),
@@ -585,10 +599,22 @@ def check_revocation(
         verifies against the system's trust store.
     """
     _require_https(result.iss, allow_http)
+    return _result_revocation_at(result.iss, result.jti, timeout=timeout, context=context)
+
+
+def _result_revocation_at(
+    base: str, jti: Any, *, timeout: float, context: ssl.SSLContext | None = None
+) -> RevocationStatus:
+    """``GET {base}/.well-known/revocations/{jti}``, read strictly.
+
+    :func:`check_revocation` asks the result's ``iss``; the share releaser
+    asks the control plane whose signer evidence it verified. The scheme is
+    the caller's to check.
+    """
     try:
-        asked = uuid.UUID(str(result.jti))
+        asked = uuid.UUID(str(jti))
     except ValueError as exc:
-        raise VerificationError(f"the result's jti {result.jti!r} is not a UUID; there is nothing to look up") from exc
+        raise VerificationError(f"the result's jti {jti!r} is not a UUID; there is nothing to look up") from exc
 
     def matches(echo: str) -> bool:
         try:
@@ -597,7 +623,7 @@ def check_revocation(
             return False
 
     return _read_revocation(
-        revocation_url(result),
+        f"{base.rstrip('/')}/.well-known/revocations/{jti}",
         echo_field="jti",
         echo_matches=matches,
         expiry_field="result_expires_at",
@@ -799,11 +825,14 @@ def _int_claim(claims: dict[str, Any], name: str, *, required: bool) -> int | No
     """``claims[name]`` as an integer of seconds; ``None`` when absent and not
     required. A boolean, a float or a string is refused: ``exp: true`` is not
     a time."""
-    value = claims.get(name)
-    if value is None:
+    if name not in claims:
         if required:
             raise VerificationError(f"{name} is missing or is not a number")
         return None
+    value = claims[name]
+    if value is None:
+        # Present and null is not absent: refused, required or not.
+        raise VerificationError(f"{name} is null, not an integer number of seconds")
     if isinstance(value, bool) or not isinstance(value, int):
         raise VerificationError(f"{name} is {value!r}, not an integer number of seconds")
     return value
@@ -896,11 +925,19 @@ def _verify_token(
     _verify_signature(header_b64, payload_b64, header, signature, keys)
 
     # ── the claims, in the order in which a refusal is most informative ──
+    # The string claims AttestationResult types: present, they are strings.
+    for name in ("iss", "sub", "jti"):
+        if name in claims and not isinstance(claims[name], str):
+            raise VerificationError(f"{name} is {claims[name]!r}, not a string")
     if issuer is not None and claims.get("iss") != issuer:
         raise VerificationError(
             f"iss is {claims.get('iss')!r}, not {issuer!r} which you pinned"
         )
 
+    if not isinstance(audience, str) or not audience:
+        raise VerificationError(
+            f"the audience you pinned is {audience!r}: an empty audience pins nothing"
+        )
     aud_list = _audiences(claims)
     if audience not in aud_list:
         # An empty `aud` makes a result valid for whoever accepts it, hence

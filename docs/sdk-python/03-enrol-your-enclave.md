@@ -506,7 +506,9 @@ Then relaunch the guest by measured direct boot. What the agent does:
    certify another key, a captured enrolment cannot be replayed, and a released
    secret is wrapped to a key the report vouched for (verified in service; the
    older binding without a nonce, v1, is refused). A current agent also
-   generates an X-Wing key and binds both keys with v3;
+   generates an X-Wing key and an MLKEM1024-P384 key and binds every key with
+   v4 (an agent with an X-Wing key alone binds both keys with v3); a secret is
+   then released to it with `secret_wrap` v3, to the MLKEM1024-P384 key;
 3. `POST /v1/enroll`, the nonce included, and the binding signed with its
    enrolment credential's key. oCCAM checks the nonce (issued by
    this deployment, at most 300 s old), verifies the report (AMD chain,

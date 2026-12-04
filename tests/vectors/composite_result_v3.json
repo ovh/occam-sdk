@@ -1,0 +1,57 @@
+{
+  "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+  "issuer": "https://cp.test.invalid/api",
+  "audience": "https://rp.test.invalid",
+  "nonce": "cnAtbm9uY2U",
+  "now": 1800000100,
+  "gpus": [
+    {
+      "index": 0,
+      "gpu_id": "8b673ef7-1418-8c3e-8fcc-c87056580b07",
+      "hwmodel": "GB100",
+      "driver_version": "580.95.05",
+      "vbios_version": "97.00.0B.00.01",
+      "tcb_status": "UpToDate",
+      "verdict_source": "nras",
+      "ocsp_status": "good",
+      "rim_driver_ok": true,
+      "rim_vbios_ok": true
+    },
+    {
+      "index": 7,
+      "gpu_id": "d7e2de87-30ce-84d6-b523-82fb4b5b8f81",
+      "hwmodel": "GB100",
+      "driver_version": "580.95.05",
+      "vbios_version": null,
+      "tcb_status": "UpToDate",
+      "verdict_source": "nras",
+      "ocsp_status": "good",
+      "rim_driver_ok": true,
+      "rim_vbios_ok": true
+    }
+  ],
+  "verifier_gpu": {
+    "composite": "SEV_SNP_WITH_NVIDIA_GPU",
+    "source": "nras",
+    "tcb_status": "UpToDate",
+    "ocsp_status": "good",
+    "rims_verified": true,
+    "gpus": [
+      {
+        "position": 0,
+        "index": 0,
+        "hwmodel": "GB100",
+        "driver_version": "580.95.05",
+        "vbios_version": "97.00.0B.00.01"
+      },
+      {
+        "position": 1,
+        "index": 7,
+        "hwmodel": "GB100",
+        "driver_version": "580.95.05",
+        "vbios_version": null
+      }
+    ]
+  },
+  "payload": "{\"iss\":\"https://cp.test.invalid/api\",\"sub\":\"0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b\",\"jti\":\"00000000-0000-0000-0000-000000000001\",\"iat\":1800000000,\"nbf\":1800000000,\"exp\":1800003600,\"region\":\"eu-west-gra\",\"tee_type\":\"SEV_SNP_WITH_NVIDIA_GPU\",\"enclave_id\":\"0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b\",\"tenant_id\":\"00000000-0000-0000-0000-000000000003\",\"cpu_claims\":{\"tee\":\"SEV_SNP\",\"tcb_status\":\"NotPublished\",\"measurement\":\"abababababababababababababababababababababababababababababababababababababababababababababababab\",\"snp_tcb\":{\"reported\":{\"fmc\":0,\"bl\":9,\"tee\":0,\"snp\":23,\"ucode\":72},\"current\":{\"fmc\":0,\"bl\":9,\"tee\":0,\"snp\":23,\"ucode\":73},\"committed\":{\"fmc\":0,\"bl\":9,\"tee\":0,\"snp\":23,\"ucode\":71},\"launch\":{\"fmc\":0,\"bl\":9,\"tee\":0,\"snp\":23,\"ucode\":70}}},\"gpu_claims\":[{\"index\":0,\"gpu_id\":\"8b673ef7-1418-8c3e-8fcc-c87056580b07\",\"hwmodel\":\"GB100\",\"driver_version\":\"580.95.05\",\"vbios_version\":\"97.00.0B.00.01\",\"tcb_status\":\"UpToDate\",\"verdict_source\":\"nras\",\"ocsp_status\":\"good\",\"rim_driver_ok\":true,\"rim_vbios_ok\":true},{\"index\":7,\"gpu_id\":\"d7e2de87-30ce-84d6-b523-82fb4b5b8f81\",\"hwmodel\":\"GB100\",\"driver_version\":\"580.95.05\",\"vbios_version\":null,\"tcb_status\":\"UpToDate\",\"verdict_source\":\"nras\",\"ocsp_status\":\"good\",\"rim_driver_ok\":true,\"rim_vbios_ok\":true}],\"policy_result\":\"pass\",\"policy_id\":\"00000000-0000-0000-0000-000000000011\",\"policy\":{\"id\":\"00000000-0000-0000-0000-000000000011\",\"name\":\"prod\",\"digest\":\"7e6610d83c67380f20bbef6ce0a1648f41ed8654cbd4ebe08f57c765dd04d717\",\"set_epoch\":7,\"signer\":\"thumb\"},\"enclave_encryption_key\":\"BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU\",\"aud\":[\"https://rp.test.invalid\"],\"nonce\":\"cnAtbm9uY2U\",\"eat_profile\":\"https://cp.test.invalid/api/eat/profile/v3\",\"ueid\":\"010192f3a17c2e7d409b1a3c5d7e9f1a2b\",\"eat_nonce\":\"cnAtbm9uY2U\"}"
+}

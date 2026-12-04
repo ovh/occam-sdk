@@ -771,6 +771,12 @@ def cmd_upgrade(a: argparse.Namespace, *, api: Any = None, ssh: k8s_host.Ssh | N
     if two_cas and not a.to_another_cluster:
         raise K8sError("the two pools' join secrets name two cluster CAs: the new nodes would join another cluster. "
                        "--to-another-cluster if that is the point. Nothing was done")
+    if not two_cas:
+        # The WireGuard preshared keys: a new node and an old one
+        # must have a session, or the mesh is cut in two while it runs.
+        problem = k8s.wg_psk_upgrade_problem(old_pool, old, new_pool, new)
+        if problem:
+            raise K8sError(f"{problem}. Nothing was done")
     if two_cas:
         log("--to-another-cluster: the new nodes join the cluster of the new pool's join secret, not the old one's")
     elif not (oh and nh):

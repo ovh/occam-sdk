@@ -371,7 +371,7 @@ measurement moved, until you have stored the network secret again.
 occam-k8s net set --pool ~/pools/web --client-id occam-<your tenant> --client-secret-file ~/.occam/client_secret \
     --key tenant.pem --key-password-file tenant.pass \
     --decision-plane-measurement <the decision plane's measurement, 96 hex> \
-    [--peer-measurement <another pool's measurement, 96 hex> ...]
+    [--peer-measurement <another pool's measurement, 96 hex> ...] \n    [--peer-without-psk <the measurement of a pool built without preshared keys, 96 hex> ...] \n    [--wg-psk-from ~/pools/other] [--rotate-wg-psk]
 ```
 
 It stores `<id>-k8s-net` again, alone, without registering the image again
@@ -477,6 +477,28 @@ decides **by itself** whom it admits as a peer:
   mode on the node's WireGuard interface, imposed by the node). k3s's own
   `wireguard-native` backend is not used: it takes its keys from the
   Kubernetes API, which the server controls.
+- Each pair of nodes also mixes a preshared key into every WireGuard
+  handshake (a pool built by this SDK version or later; not yet seen on
+  running nodes): a key of its own, derived on each node (HKDF-SHA384) from
+  a 32-byte root in your network secret and the pair's two WireGuard keys.
+  The root reaches a node only once its agent attested, sealed with
+  `secret_wrap` (ML-KEM-1024 with P-384 when the agent registered that key,
+  X-Wing otherwise) and signed by your key, so a recording of today's
+  traffic stays closed to someone who breaks X25519 later. `register`
+  draws the root and keeps it in `image/keys/wg-psk.json` (0600; keep it as
+  you keep your tenant key: whoever holds it derives every key of the
+  cluster); every pool of one cluster carries the same roots (`net set
+  --wg-psk-from <the other pool>`); `net set --rotate-wg-psk` adds a root
+  in use two hours later (every node claims it within the hour) and the
+  nodes switch at that second, by the clock the VM host gives them. A node
+  of a pool built by an older SDK has no preshared key: while you replace
+  such a pool, name its measurement with `--peer-without-psk` (beside
+  `--peer-measurement`) in the new pool's network secret, and that link
+  stays X25519 only; `upgrade` refuses to start without it. A node holding
+  the root derives every pair's key of the cluster under it: a node
+  compromised with its network secret opens the mesh's traffic under that
+  root, as it already holds the mesh's other pins. In the key mode whole,
+  oCCAM's operator can read the root, as any whole secret.
 - Each node's own egress is closed but to oCCAM's control plane, your
   cluster's server, your share releaser and the registries you named (TCP,
   by address and port), plus DNS to the node's resolvers, DHCP, ICMP errors
@@ -568,7 +590,15 @@ and runs nothing.
   plane: a TD without them is refused its keys whatever its measurement. Only
   QEMU's network backend changes, not the TD's devices: a TD launched on a
   tap has been verified to measure exactly the registered value (with the
-  profile `tdx-u2510-4c-8g`; another profile or host is unverified).
+  profile `tdx-u2510-4c-8g`; another profile or host is unverified). The
+  host is prepared with `occam-host configure`
+  ([check and prepare a server](../attestation-service/how-to/check-and-prepare-a-server.md)):
+  `image-guest.sh` gives each TD the quote service's transport that
+  `/etc/qgs.conf` names, and a TD whose quote service does not answer gets
+  no quote and no keys. The profile's firmware is the `OVMF.fd` of Ubuntu's
+  `ovmf 2025.02-8ubuntu3.2` (`83e3549c…d2be`), checked by its SHA-256: a
+  host whose installed `ovmf` package is another version does not have it
+  in `/usr/share/ovmf`.
 - A split-key image: run its share releaser (`occam-image releaser`) first, or
   the nodes' disks stay locked and `node add` fails at its wait. Its nodes are
   on taps, so build it with a `--share-releaser-url` they reach (the bridge's
@@ -721,7 +751,12 @@ before their next claim, so until the old nodes are gone their pods and the
 new nodes' pods do not reach each other through the mesh, unless you store
 the old pool's network secret again with the new measurement among its
 peers (`occam-k8s net set --pool ~/pools/web --peer-measurement <the new
-pool's measurement> ...`, section 2). `upgrade` checks none of this. Both
+pool's measurement> ...`, section 2). `upgrade` checks none of this, but the
+preshared keys (section 2, *The nodes' network*): it refuses to start when
+the new pool's nodes would have no session with the old ones, that is, the
+old pool built without preshared keys and its measurement not named with
+`--peer-without-psk` in the new pool's network secret, or two pools whose
+roots differ (`net set --pool <new> ... --wg-psk-from <old>`). Both
 have been done in a real upgrade; pod traffic over the mesh was not checked.
 
 ## 8. A pod's attested identity

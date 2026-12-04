@@ -7,7 +7,9 @@
 The protocol, standard library only (``http.server``):
 
 1. the workload asks ``GET /nonce`` and gets a fresh nonce, kept by this
-   service for two minutes, usable once;
+   service for two minutes, usable once (the expired ones are dropped at each
+   new one, and at most ``MAX_NONCES`` are outstanding: past that, ``GET
+   /nonce`` answers 503 until some expire or are used);
 2. it asks its agent for a result bound to that nonce (inside the cVM,
    ``examples/cvm_app.py``) and calls ``GET /protected`` with the result in
    the ``X-Occam-Attestation`` header and the nonce in ``X-Occam-Nonce``;
@@ -39,6 +41,13 @@ import occam  # noqa: E402
 from occam import relying_party_nonce  # noqa: E402
 
 NONCE_TTL_SECS = 120
+#: The nonces outstanding at most: ``GET /nonce`` needs no credential, so
+#: without a bound anyone could fill this service's memory with them.
+MAX_NONCES = 10_000
+
+
+class TooManyNonces(Exception):
+    """``MAX_NONCES`` nonces are outstanding and none has expired."""
 
 
 class Gate:
@@ -51,10 +60,21 @@ class Gate:
         self._lock = threading.Lock()
 
     def new_nonce(self) -> str:
+        """A fresh nonce, or :class:`TooManyNonces`."""
         nonce = relying_party_nonce.new()
+        now = time.monotonic()
         with self._lock:
-            self._nonces[nonce] = time.monotonic() + NONCE_TTL_SECS
+            for expired in [n for n, deadline in self._nonces.items() if deadline < now]:
+                del self._nonces[expired]
+            if len(self._nonces) >= MAX_NONCES:
+                raise TooManyNonces(f"{len(self._nonces)} nonces outstanding: ask again later")
+            self._nonces[nonce] = now + NONCE_TTL_SECS
         return nonce
+
+    def outstanding(self) -> int:
+        """How many nonces are kept now (expired ones included until the next sweep)."""
+        with self._lock:
+            return len(self._nonces)
 
     def admit(self, token: str, nonce: str) -> occam.AttestationResult:
         """The verified result, or :class:`occam.VerificationError`."""
@@ -81,7 +101,10 @@ def make_server(gate: Gate, listen: tuple[str, int]) -> ThreadingHTTPServer:
 
         def do_GET(self) -> None:  # noqa: N802
             if self.path == "/nonce":
-                return self._send(200, gate.new_nonce())
+                try:
+                    return self._send(200, gate.new_nonce())
+                except TooManyNonces as exc:
+                    return self._send(503, f"unavailable: {exc}")
             if self.path == "/protected":
                 try:
                     result = gate.admit(self.headers.get("X-Occam-Attestation", ""),
@@ -109,6 +132,9 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     doc = occam.discover(a.issuer, allow_http=a.allow_http)
     audience = a.audience or occam.audience_from_discovery(doc)
+    if not audience:
+        print("the discovery document names no single audience: pass --audience", file=sys.stderr)
+        return 2
     if a.jwks_file:
         jwks = pathlib.Path(a.jwks_file).read_bytes()
     else:

@@ -101,20 +101,31 @@ plan() {
     esac
 }
 
+# run_plan PLAN: each command in turn. The audit's verdict is its last
+# line, not its status (it exits 0 on NOT READY and PARTIAL): its output is
+# shown and read, and a run whose audit did not print `oCCAM READY` ends
+# with status 1 once the report of what is left has followed. Any other
+# step's failure stops the run with that step's status.
 run_plan() {
-    local line rc=0 last=0
+    local line rc=0 audit_rc=0 cap="" not_ready=false
     local -a cmd
     while IFS= read -r line; do
         IFS=$'\x1f' read -r -a cmd <<< "$line"
         printf '\n\033[1m+ %s\033[0m\n' "$(IFS=' '; echo "${cmd[*]}")"
         if [ "$PRINT" = true ]; then continue; fi
+        if [ "${cmd[1]}" = "$AUDIT" ]; then
+            cap=$(mktemp)
+            set +e; "${cmd[@]}" | tee "$cap"; audit_rc=${PIPESTATUS[0]}; set -e
+            grep -q 'oCCAM READY' "$cap" || not_ready=true
+            rm -f "$cap"
+            continue
+        fi
         set +e; "${cmd[@]}"; rc=$?; set -e
-        last=$rc
-        # The audit says NOT READY with a status of its own: the report of
-        # what is left still follows. Any other step's failure stops here.
-        if [ "$rc" -ne 0 ] && [ "${cmd[1]}" != "$AUDIT" ]; then return "$rc"; fi
+        if [ "$rc" -ne 0 ]; then return "$rc"; fi
     done <<< "$1"
-    return "$last"
+    if [ "$audit_rc" -ne 0 ]; then return "$audit_rc"; fi
+    if [ "$not_ready" = true ]; then return 1; fi
+    return 0
 }
 
 # self_test: the plan for each platform and mode, the refusals, run_plan's
@@ -176,7 +187,17 @@ self_test() {
     printf 'echo audit-ran; exit 1\n' > "$fa"; printf 'echo snp-ran "$@"; exit 0\n' > "$fs"
     out=$( AUDIT="$fa"; run_plan "$(printf 'bash\x1f%s\nbash\x1f%s\x1fhost\x1fcheck\n' "$fa" "$fs")" 2>&1 ) && rc=0 || rc=$?
     t "$(grep -c audit-ran <<< "$out"):$(grep -c 'snp-ran host check' <<< "$out")" "1:1" "run_plan: the report follows an audit that says NOT READY"
-    printf 'echo snp-failed; exit 3\n' > "$fs"
+    t "$rc" 1 "run_plan: an audit's own failure is the run's status"
+    # The verdict line, not the audit's status (0 on NOT READY and PARTIAL).
+    local verdict
+    for verdict in "oCCAM NOT READY - TDX available, 1 check(s) failed:1" "oCCAM PARTIAL - TEE device not yet available:1" \
+                   "oCCAM READY - TEE type: TDX:0"; do
+        printf 'echo "  %s"; exit 0\n' "${verdict%:*}" > "$fa"; printf 'echo tdx-ran "$@"; exit 0\n' > "$fs"
+        out=$( AUDIT="$fa"; run_plan "$(printf 'bash\x1f%s\nbash\x1f%s\x1fstatus\n' "$fa" "$fs")" 2>&1 ) && rc=0 || rc=$?
+        t "${rc}:$(grep -c 'tdx-ran status' <<< "$out"):$(grep -c "${verdict%:*}" <<< "$out")" "${verdict##*:}:1:1" \
+          "run_plan: '${verdict%% -*}' (audit exit 0): status ${verdict##*:}, the report shown and followed"
+    done
+    printf 'echo audit-ran; exit 1\n' > "$fa"; printf 'echo snp-failed; exit 3\n' > "$fs"
     out=$( AUDIT="$fa"; run_plan "$(printf 'bash\x1f%s\x1fhost\x1fprepare\nbash\x1f%s\n' "$fs" "$fa")" 2>&1 ) && rc=0 || rc=$?
     t "${rc}:$(grep -c audit-ran <<< "$out")" "3:0" "run_plan: a failing step stops the run with its status"
     t "$(grep -vE '^[[:space:]]*#' "$HOST_TEE_FILE" | grep -cE '(^|[;&|[:space:]])(reboot|shutdown)([[:space:]]|$)')" 0 "never reboots"

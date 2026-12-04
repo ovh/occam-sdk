@@ -269,8 +269,9 @@ tested, not yet seen in service):
 - a live agent hears it on its revocation stream, clears its identity and
   stops; restarted, it is refused `OCCAM_ERR_010`, exits 79 and stays
   stopped;
-- it does not reach a running node a revoked credential admitted, a VM's
-  open disks or your own share releaser
+- it does not reach a running node a revoked credential admitted or a VM's
+  open disks; `occam-share-releaser` asks the revocation lookup below before
+  it answers a share, and refuses a revoked result and no answer alike
   ([what a revocation reaches](../attestation-service/how-to/revoke-an-enclave.md#what-a-revocation-reaches-and-what-it-does-not)).
 
 A certificate renewal revokes the certificate it replaces with reason
@@ -305,10 +306,14 @@ its enrolment quote committed to - through enrolment binding v2,
 `SHA256("occam/enrolment/v2\0" ‖ nonce ‖ u32_be(len csr) ‖ csr ‖
 encryption_pubkey)`, with a server nonce from `POST /v1/enroll/nonce` so that
 a captured enrolment cannot be replayed - so only that guest can decrypt it.
-A current agent also registers an X-Wing key (ML-KEM-768 + X25519): its
-enrolment binding is then v3, over both keys, and the secret is wrapped to
-the X-Wing key with `secret_wrap` v2 (HPKE; `{v: 2, enc, ct}`), never v1
-(built and tested; a v2 release has not yet been read back in service).
+A current agent also registers two post-quantum keys, an X-Wing key
+(ML-KEM-768 + X25519) and an MLKEM1024-P384 key (ML-KEM-1024 + P-384): its
+enrolment binding is then v4, over every key, and the secret is wrapped to
+the MLKEM1024-P384 key with `secret_wrap` v3 (HPKE, HKDF-SHA384,
+AES-256-GCM; `{v: 3, enc, ct}`), never v2 or v1 (deployed; a v3 release has
+not yet been read back in service). An agent that registered an X-Wing key
+alone (binding v3) receives `secret_wrap` v2 (HPKE, X-Wing; `{v: 2, enc,
+ct}`), never v1.
 Every refusal is the same `403`, with no detail.
 
 A **split secret** is 2-of-2 XOR. You split on your machine and give oCCAM

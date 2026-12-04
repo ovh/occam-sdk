@@ -90,6 +90,16 @@ occam-release-log --help                             # the release log (chapter 
 occam-host --help                                    # check and prepare a TEE server (on the server, as root)
 ```
 
+**On macOS, python.org's interpreter ships no CA bundle.** Until one is
+installed, every HTTPS call fails before it leaves the machine:
+`CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate`. Run
+`/Applications/Python 3.x/Install Certificates.command`, or
+`python -m pip install certifi` and
+`export SSL_CERT_FILE=$(python -m certifi)`. The service is not at fault -
+it serves a complete chain, and `curl` reaches it from the same machine -
+and the offline track needs no fix. Measured on macOS 26.7.3 with Python
+3.12.1 from python.org.
+
 **Build a wheel yourself.** The release's own wheel and sdist are published
 with the release; to build one from a checkout:
 

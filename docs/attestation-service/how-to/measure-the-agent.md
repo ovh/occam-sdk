@@ -69,12 +69,14 @@ measurement moves at the next reboot. Measured direct boot pins it.
 | A tenant and a credential for it | The SDK's `OccamClient(endpoint, client_id=…, client_secret=…)` with your tenant's OAuth client, or an administrator token that passes `tenant_id`. See [Enroll a TEE node](enroll-a-tee-node.md#before-you-start) |
 | The Python SDK (`occam-sdk` 1.1.0) on the machine that holds the artefacts | `examples/onboard_tenant.py` and `OccamClient.compute_measurement` call `/compute` |
 | **SEV-SNP:** an SNP host that can launch a guest with `-kernel`/`-initrd`/`-append` and `kernel-hashes=on` | Measured direct boot. Host requirements: [Enroll a TEE node](enroll-a-tee-node.md#1-check-the-platform) |
-| **TDX:** a TDX host prepared with `occam-tdx.sh` | QGS and Intel registration, so the TD gets a quote |
+| **TDX:** a TDX host prepared with `occam-host configure` ([Check and prepare a TEE server](check-and-prepare-a-server.md)) | QGS and Intel registration, so the TD gets a quote |
 | A guest that has booted once from its disk, with the agent installed | The initrd is built from that guest's own kernel and initrd |
 
-The commands below are the reference procedure: the scripts ship in this
-repository under `snp/` and `tdx/`, and they are what
-produced every value on this page. Use your own launcher if you have one; the
+The commands below are the reference procedure, run with the service
+operator's own launch scripts (`snp/` and `tdx/`), which are not part of the
+SDK (the SDK ships the host preparation, `occam-host`, and the image
+launcher of `occam-image`); they are what produced every value on this
+page. Use your own launcher if you have one; the
 inputs that enter the measurement are the same.
 
 ## On AMD SEV-SNP

@@ -329,10 +329,12 @@ The model, as built:
   that lists it, **and** revoke every enrolment credential that lists it,
   **and** stop the VMs running it. Revoking enclaves one by one does not
   keep an image out.
-- **Your share releaser does not see enclave revocations.**
-  `occam-share-releaser` and `occam-image releaser` release a share to any
-  fresh passing result of a pinned measurement: a machine admitted again
-  under a new node id gets its shares. The control plane's own release
+- **Your share releaser sees a result's revocation, not a machine's.**
+  `occam-share-releaser` and `occam-image releaser` ask the public lookup
+  `GET /.well-known/revocations/{jti}` before every release, so a result
+  issued before the enclave was revoked is refused (and so is a lookup that
+  does not answer). A machine admitted again under a new node id has new,
+  unrevoked results and gets its shares. The control plane's own release
   checks the enclave; your releaser checks the result.
 
 ## Why `revoked` is terminal

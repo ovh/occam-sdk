@@ -334,3 +334,16 @@ def test_the_console_scripts_main_modules_import():
     for target in SCRIPTS.values():
         assert callable(getattr(importlib.import_module(target.split(":")[0]), target.split(":")[1]))
     json.dumps(EXAMPLES)  # plain data
+
+
+@pytest.mark.parametrize("content", [None, b"not a certificate\n"])
+def test_occam_agent_a_bad_ca_cert_is_a_message_not_a_traceback(tmp_path, capsys, content):
+    ca = tmp_path / "ca.pem"
+    if content is not None:
+        ca.write_bytes(content)
+    code = agent_package.main(["fetch", "--cp", "https://cp.invalid", "--signing-key-sha256", "ab" * 32,
+                               "--out", str(tmp_path / "agent"), "--ca-cert", str(ca)])
+    assert code == 2
+    err = capsys.readouterr().err
+    assert f"--ca-cert {ca}: not a readable PEM CA certificate" in err, err
+    assert "Traceback" not in err

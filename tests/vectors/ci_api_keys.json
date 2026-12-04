@@ -1,0 +1,227 @@
+{
+  "keys": [
+    {
+      "key": "sk-occam-ci-test-0001",
+      "fingerprint": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51"
+    },
+    {
+      "key": "occam-ci-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "fingerprint": "37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf"
+    },
+    {
+      "key": "!~",
+      "fingerprint": "040731f7e1c01eb3a4f23b002c50e1a1f6be1951c63dd899771de509e9ceb918"
+    },
+    {
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "fingerprint": "789a49fcfe20dccddb0f9266345989ae51c3333847df3bc45400d1b04033a565"
+    }
+  ],
+  "lists_accepted": [
+    {
+      "name": "two fingerprints",
+      "text": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf\n",
+      "fingerprints": [
+        "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51",
+        "37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf"
+      ]
+    },
+    {
+      "name": "no final LF",
+      "text": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf",
+      "fingerprints": [
+        "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51",
+        "37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf"
+      ]
+    },
+    {
+      "name": "CRLF, comments and blank lines",
+      "text": "# the tenant's keys\r\n\r\nd2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\r\n# rotated\r\n040731f7e1c01eb3a4f23b002c50e1a1f6be1951c63dd899771de509e9ceb918\r\n",
+      "fingerprints": [
+        "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51",
+        "040731f7e1c01eb3a4f23b002c50e1a1f6be1951c63dd899771de509e9ceb918"
+      ]
+    },
+    {
+      "name": "the same fingerprint twice",
+      "text": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\nd2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n",
+      "fingerprints": [
+        "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51",
+        "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51"
+      ]
+    },
+    {
+      "name": "empty: every key refused",
+      "text": "",
+      "fingerprints": []
+    },
+    {
+      "name": "comments only: every key refused",
+      "text": "# none yet\n",
+      "fingerprints": []
+    }
+  ],
+  "lists_refused": [
+    {
+      "name": "upper-case hex",
+      "text": "D2148A0F20C596FE0F4356C5972D56C7D9A8FAD04ADFAF6FFE6677277F083B51\n"
+    },
+    {
+      "name": "63 characters",
+      "text": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b5\n"
+    },
+    {
+      "name": "65 characters",
+      "text": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b510\n"
+    },
+    {
+      "name": "a trailing space",
+      "text": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51 \n"
+    },
+    {
+      "name": "a leading space",
+      "text": " d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n"
+    },
+    {
+      "name": "a comment after the fingerprint",
+      "text": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51 # mine\n"
+    },
+    {
+      "name": "a byte-order mark",
+      "text": "﻿d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n"
+    },
+    {
+      "name": "not hex",
+      "text": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg\n"
+    },
+    {
+      "name": "a lone CR",
+      "text": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\r37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf\n"
+    },
+    {
+      "name": "a key, not its fingerprint",
+      "text": "sk-occam-ci-test-0001\n"
+    },
+    {
+      "name": "one good line, one bad",
+      "text": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\nnot-a-fingerprint\n"
+    }
+  ],
+  "authorizations": [
+    {
+      "value": "Bearer sk-occam-ci-test-0001",
+      "key": "sk-occam-ci-test-0001"
+    },
+    {
+      "value": "bearer sk-occam-ci-test-0001",
+      "key": "sk-occam-ci-test-0001"
+    },
+    {
+      "value": "BEARER   occam-ci-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "key": "occam-ci-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+    },
+    {
+      "value": "Bearer !~",
+      "key": "!~"
+    },
+    {
+      "value": "Bearer kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    },
+    {
+      "value": "Bearer kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "key": null
+    },
+    {
+      "value": "Basic dXNlcjpwYXNz",
+      "key": null
+    },
+    {
+      "value": "Bearer",
+      "key": null
+    },
+    {
+      "value": "Bearer ",
+      "key": null
+    },
+    {
+      "value": "Bearer    ",
+      "key": null
+    },
+    {
+      "value": "Bearerk",
+      "key": null
+    },
+    {
+      "value": "Bearer\tk",
+      "key": null
+    },
+    {
+      "value": "Bearer a b",
+      "key": null
+    },
+    {
+      "value": "Bearer aé",
+      "key": null
+    },
+    {
+      "value": "Token sk-occam-ci-test-0001",
+      "key": null
+    },
+    {
+      "value": "Digest sk-occam-ci-test-0001",
+      "key": null
+    },
+    {
+      "value": "Bearee sk-occam-ci-test-0001",
+      "key": null
+    }
+  ],
+  "checks": [
+    {
+      "list": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf\n",
+      "authorization": "Bearer sk-occam-ci-test-0001",
+      "outcome": "ok"
+    },
+    {
+      "list": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf\n",
+      "authorization": "Bearer occam-ci-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "outcome": "ok"
+    },
+    {
+      "list": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf\n",
+      "authorization": "Bearer !~",
+      "outcome": "api_key_refused"
+    },
+    {
+      "list": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf\n",
+      "authorization": null,
+      "outcome": "api_key_missing"
+    },
+    {
+      "list": "d2148a0f20c596fe0f4356c5972d56c7d9a8fad04adfaf6ffe6677277f083b51\n37fd90307773a744c03ef997607f08be18d3515cd1d322ca0cbbb2abd9118fcf\n",
+      "authorization": "Basic x",
+      "outcome": "api_key_missing"
+    },
+    {
+      "list": "",
+      "authorization": "Bearer sk-occam-ci-test-0001",
+      "outcome": "api_key_refused"
+    },
+    {
+      "list": "789a49fcfe20dccddb0f9266345989ae51c3333847df3bc45400d1b04033a565\n",
+      "authorization": "Bearer kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "outcome": "ok"
+    },
+    {
+      "list": "D2148A0F20C596FE0F4356C5972D56C7D9A8FAD04ADFAF6FFE6677277F083B51\n",
+      "authorization": "Bearer sk-occam-ci-test-0001",
+      "outcome": "api_keys_unavailable"
+    },
+    {
+      "list": "D2148A0F20C596FE0F4356C5972D56C7D9A8FAD04ADFAF6FFE6677277F083B51\n",
+      "authorization": null,
+      "outcome": "api_keys_unavailable"
+    }
+  ]
+}

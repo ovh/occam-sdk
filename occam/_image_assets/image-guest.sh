@@ -109,7 +109,8 @@
 
 set -euo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# The quote-generation service's Unix socket as Intel's QGS package ships it.
+QGS_SOCKET=/var/run/tdx-qgs/qgs.socket
 AMDSEV_DIR="${AMDSEV_DIR:-/opt/AMDSEV}"
 OVMF=""
 MODE=boot
@@ -1300,6 +1301,21 @@ tdx_image_launch_args() {
                      -pidfile "$PIDFILE" "${QEMU_CONFINE_ARGS[@]}")
 }
 
+# qgs_socket_json QGS_CONF: the quote-generation-socket QEMU must be given
+# for the transport qgs.conf names - vsock when a `port = N` line is not
+# commented out, the Unix socket otherwise (QGS's default). Its body is
+# byte for byte the TDX lab script's, which the image test holds; carried
+# here so that this script needs no file beside it, and never read from one.
+qgs_socket_json() {
+    local p=""
+    [ -f "$1" ] && p=$(sed -n -E 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$1" | head -n 1 || true)
+    if [ -n "$p" ]; then
+        printf '{"type":"vsock","cid":"2","port":"%s"}' "$p"
+    else
+        printf '{"type":"unix","path":"%s"}' "$QGS_SOCKET"
+    fi
+}
+
 launch_tdx() {
     local qemu="${QEMU:-qemu-system-x86_64}"
     local qgs_conf=/etc/qgs.conf
@@ -1359,14 +1375,8 @@ launch_tdx() {
         tdx_tap_up || die "GUEST_NET=tap: the tap ${TDX_NET_TAP} is not up on ${TDX_NET_BRIDGE} (the reason is above)"
         say "network: tap ${TDX_NET_TAP} on ${TDX_NET_BRIDGE}, MAC ${TDX_NET_MAC}; the bridge's DHCP or routing is this host's"
     fi
-    # The one reading of qgs.conf, taken from the script that holds it (in
-    # the service's source tree, two directories up) rather than written a
-    # second time: launching a TD needs that tree.
-    local fn
-    fn=$(sed -n '/^qgs_socket_json() {/,/^}/p' "${REPO}/deployment/tdx/tdx-lab.sh")
-    [ -n "$fn" ] || die "qgs_socket_json() not found in ${REPO}/deployment/tdx/tdx-lab.sh: launching a TD needs the service's source tree around this script"
-    QGS_SOCKET=/var/run/tdx-qgs/qgs.socket
-    eval "$fn"
+    # The reading of qgs.conf is this script's own (qgs_socket_json, above),
+    # so that the packaged copy launches a TD wherever it was written.
     local qgs_json
     qgs_json=$(qgs_socket_json "$qgs_conf")
     say "QGS ${qgs_json} (from ${qgs_conf})"

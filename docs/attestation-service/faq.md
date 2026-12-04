@@ -120,20 +120,22 @@ have a hybrid post-quantum key agreement:
   generates in memory and registers at enrolment. A release to an enclave that registered an X-Wing key is
   wrapped in v2, and its agent refuses a v1 wrap beside it; an older
   agent still gets ECIES P-256 (v1). A tenant can require v2, and from
-  2027-01-01 every tenant does. Written and tested, not yet deployed: v3,
+  2027-01-01 every tenant does. Deployed, no v3 release observed yet: v3,
   HPKE MLKEM1024-P384 (ML-KEM-1024, the parameter set CNSA 2.0 approves,
   with P-384) to a further key the agent registers, never v2 or v1 then; a
   tenant can require it.
 - **Confidential inference**: prompts and answers encrypted end to end with
-  HPKE X-Wing only, to a key born in the attested VM (built and tested; a
-  question answered end to end through the gateway in a TD on HGX B300,
-  outside a measured image; not offered as a service).
+  HPKE MLKEM1024-P384 only (ML-KEM-1024 + P-384, HKDF-SHA384, AES-256-GCM;
+  X-Wing before it, now refused), to a key born in the attested VM (built
+  and tested; a question answered end to end through the gateway in a TD
+  on HGX B300 under X-Wing, outside a measured image; not offered as a
+  service).
 
 X-Wing stays secret as long as either ML-KEM-768 or X25519 holds. TLS
 offers the hybrid `X25519MLKEM768` first, at the service's ingress and
 between the services (observed); a client
 that offers only classical groups is served in X25519. The ingress also
-offers `SecP384r1MLKEM1024` once the next release is deployed. Confidential
+offers `SecP384r1MLKEM1024` (deployed, not yet observed). Confidential
 Kubernetes traffic between nodes (WireGuard) is still X25519 alone.
 Signatures (Attestation Results, receipts, your policy signatures,
 certificates) stay classical on purpose: a signature is checked when it is

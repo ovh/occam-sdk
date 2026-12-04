@@ -226,10 +226,9 @@ something unobtainable and is told so by a refusal.
 >   Intel's word from its standard TCB information, which lags the early
 >   one Intel publishes new levels in first: a platform it calls `UpToDate`
 >   can be below an advisory Intel has already published. The firmware
->   posture (`cpu_claims.tcb_posture`) is where that shows: *written and
->   tested, not yet deployed*, a TDX posture judged against the baseline's
->   Intel entries, read from the early feed; until it is deployed, a TDX
->   posture is Intel's verdict.
+>   posture (`cpu_claims.tcb_posture`) is where that shows: a TDX posture
+>   is judged against the baseline's Intel entries, read from the early
+>   feed.
 > - **GPU-only types are refused.** verifier-svc refuses a GPU-only TEE
 >   type ("… alone is not attested: a GPU report binds no nonce of this
 >   service"), and the discovery document lists such types under

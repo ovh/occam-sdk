@@ -216,7 +216,7 @@ BASE = Pin("ubuntu-24.04-server-cloudimg-amd64-20261017.img",
 # BEGIN node binaries (written by build-k8s-node-binaries.py --write, the source repository's build tool; never by hand)
 NODE_BINARIES_GO = "go1.27.4"
 OCCAM_K8S_WG = Pin("occam-k8s-wg", "",
-                   "5de8879da1c09204f89f30728dbba37278d2a2b943fa7b27d1bf7d2385e1b488", 7520380)
+                   "efe256b82ee87f5678906531c08e4687c7cc41660fc0cfc9dbd4342d38c9952a", 7536764)
 OCCAM_CSI_PROVIDER = Pin("occam-csi-provider", "",
                          "2d2bab58ff9b81f0000989b76e900af70511778b347f8ef776007365432dc6e7", 12304508)
 OCCAM_NRI = Pin("occam-nri", "",
@@ -224,7 +224,7 @@ OCCAM_NRI = Pin("occam-nri", "",
 OCCAM_CSI_DRIVER = Pin("occam-csi-driver", "",
                        "b4ec0c1556c7966d2fce487a03d20d273954f65158a3b2207dd80eb33dd9091c", 12091516)
 NODE_BINARY_SOURCES = {
-    "occam-k8s-wg": "b065f82659fdff910e494eb92e5cedcc24f80822e0d9303d45a158085f9e0f90",
+    "occam-k8s-wg": "e7b42ee2433059b3dcbf1ca1c1fa7ce9de623cf9bf104c41db708c88b23c9965",
     "occam-csi-provider": "d62a263d4f293e72523ccc106180fecac49caa9362095135cb625c7ccfe1f30d",
     "occam-nri": "d62a263d4f293e72523ccc106180fecac49caa9362095135cb625c7ccfe1f30d",
     "occam-csi-driver": "d62a263d4f293e72523ccc106180fecac49caa9362095135cb625c7ccfe1f30d",

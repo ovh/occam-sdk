@@ -611,7 +611,7 @@ operator's own host bridge; the share still travels wrapped to the enclave.
 | 5 | Deleting a revoked enclave keeps its revoked certificates and revocation rows, so the public lookups keep answering | `rest/enclaves.rs` | ● |
 | 6 | **Sticky per node.** A trigger on every revocation path records the node id (TEE type, measurement, signer and hostname) in `node_revocations`; enrolment refuses it with `OCCAM_ERR_010`, what a revoked enclave answers everywhere, until an administrator calls `POST /api/v1/enclaves/{id}/reinstate` (audited `enclave.node_reinstated`). The hostname is the agent's claim, measured only on the disk-bound node, and the signer the launcher's choice (an SEV-SNP ID block, a TDX MROWNER). The agent exits 79 on `OCCAM_ERR_010` at an enrolment or a renewal, not restarted (deployed, not observed); a revocation heard at run time still exits 1, so that a certificate revoked without its enclave is recovered by enrolling again | `occam_database.sql`, `enrollment.rs`, `rest/enclaves.rs`, the agent's `main.rs` | ● a revoked node reinstated, its agent enrolled again; ○ the refusal before the reinstatement |
 | 7 | **Retention.** `agent_certificates` rows 90 days past expiry, or past the revocation of an already expired certificate, are deleted hourly, audited per tenant first (`pki.certificates_purged`); the revocation of a still-valid certificate is never deleted | `enrollment-svc/src/retention.rs` | ○ |
-| 8 | Secret release checks `revocation_list`, failing closed (3.8 condition 5). The reference share releaser does not check revocation | `rest/secrets.rs`, `occam/share_releaser.py` | ● the release check; the releaser: see [Not yet available](#not-yet-available) |
+| 8 | Secret release checks `revocation_list`, failing closed (3.8 condition 5). The reference share releaser asks the public lookup `GET /.well-known/revocations/{jti}` before each release, failing closed too | `rest/secrets.rs`, `occam/share_releaser.py` | ● the release check; the releaser: tested offline, not observed against the service |
 | 9 | A renewal revokes the certificate it supersedes (3.5 step 9). There is no CRL and no OCSP | - | ● the renewal |
 | 10 | **The streams.** `GET /api/v1/revocations/stream` (bearer) and `GET /v1/events/revocations` (agent certificate). Frames are `event: revocation`, `id: <revoked_at in µs>`, `data: {enclave_id, reason, revoked_at}`, plus `: connected`, `retry:5000` and `: keep-alive` after 15 s of silence, with `X-Accel-Buffering: no`. The in-process broadcast is combined with `revocation_list WHERE jti IS NULL`, re-read every 10 s, so another replica's revocations arrive within 10 s. `Last-Event-ID` resumes at most 1 h back, delivering at least once. A bearer subscriber sees its tenant - an administrator's token without a `tenant_id` claim is the system tenant's and does not hear another tenant's revocations, whose cross-tenant view is `GET /api/v1/revocations?tenant_id=` - and an agent **only its own enclave**. The agent's watcher parses incrementally, and the dashboard reads with `fetch` and the bearer token | `rest/revocations.rs`, agent `revocation_watcher.rs`, `useRevocationStream.ts` | ● an event received through the ingress on the bearer stream opened with the tenant's OAuth client, and at a live agent, which logged `REVOCATION RECEIVED` 1.5 s after the revocation, shut down and re-enrolled; ○ the dashboard not watched |
 
@@ -874,7 +874,7 @@ guests to protect the verdict, not the secrets:
 | **The attestation result** (the verdict an EAT carries) | **yes** in `tee` mode with the tenant's key registered, for a Relying Party that verifies the signer evidence against its own measurement list; **no** in `okms` mode | a key born in each decision-plane guest and bound to its SEV-SNP report; the tenant's signature over its policy set |
 | **A secret stored whole** (`--key-mode whole`, or a policy with `require_split_secret = false`) | **no**, in every mode | it is sealed under the tenant's OKMS key `T_<region>_<tid8>_ENC`; OKMS asks no attestation, and its client certificate is on the control-plane host, so the operator can decrypt it without going through the decision plane |
 | **A secret stored as a 2-of-2 share** (the default) | **yes**, while the customer's releaser runs in `--signer-evidence` mode | the customer's share and the customer's releaser, which verifies the result itself (signer evidence, its own nonce) and wraps its share to the key the quote committed to; oCCAM's share is readable by the operator |
-| **A cVM image's keys in the key mode `customer`** | **yes**: oCCAM stores no part of them | the customer's releaser alone (`--customer-keys`, `--tenant`, `--measurement`, `--policy-signer`), which verifies the result itself, pins the decision plane, and hands each key over whole, wrapped to the key the quote committed to; it checks no revocation |
+| **A cVM image's keys in the key mode `customer`** | **yes**: oCCAM stores no part of them | the customer's releaser alone (`--customer-keys`, `--tenant`, `--measurement`, `--policy-signer`), which verifies the result itself, pins the decision plane, and hands each key over whole, wrapped to the key the quote committed to; it asks oCCAM's public revocation lookup first and refuses without an answer |
 | **A cVM image's keys in the image key mode `okms`** (not the result signer's `okms` mode; built and tested against a simulated OKMS only, never observed) | **yes**, by design: oCCAM stores no part of them and sees none | the customer's own OKMS key, which is to decrypt each key carried in the image only for an attested cVM, answering in HPKE X-Wing to the key the signed result names, the agent holding each value to its measured commitment; it needs an attested release OKMS does not offer yet, and the OKMS operator stays in the trust base of that key |
 | **The decision-plane measurement** a Relying Party pins | **no** | it is a number the operator publishes, checkable from outside: each deploy publishes the launch bundle a third party recomputes it from (`occam-dp-bundle`, observed) and the archive is built reproducibly from the commit (a nightly check on the operator's host rebuilds it equal; no second machine yet); the release log holds the statements the offline release key signs, from which a releaser (occam-sdk 1.1.0: `--release-log`, `--min-dp-snp-tcb`, a measurement the operator retired refused) accepts a measurement |
 
@@ -1015,13 +1015,13 @@ Each item is absent or unobserved today; the as-built
   key the agent registers beside its P-256 key (enrolment binding v3), never
   ECIES then, a tenant able to require it (`require_secret_wrap_v2`) and every
   tenant from 2027-01-01; and the confidential inference channel, one
-  suite, to the gateway's key born in the attested VM: X-Wing in what is
-  deployed, MLKEM1024-P384 (ML-KEM-1024 + P-384, HKDF-SHA384, AES-256-GCM)
-  built and tested, not deployed, the inference images to
-  rebuild. TLS offers the hybrid
+  suite, to the gateway's key born in the attested VM: MLKEM1024-P384
+  (ML-KEM-1024 + P-384, HKDF-SHA384, AES-256-GCM) in the deployed SDK, X-Wing
+  refused, the gateway in no image yet (the inference images to
+  rebuild). TLS offers the hybrid
   `X25519MLKEM768` first (the ingress and the services, observed; a
   classical client gets X25519); signatures and AES-256 at rest stay
-  classical by design. ML-KEM-1024 is written and tested, not yet deployed: `secret_wrap` v3
+  classical by design. ML-KEM-1024 is deployed, not yet observed: `secret_wrap` v3
   (HPKE MLKEM1024-P384, HKDF-SHA384) to an MLKEM1024-P384 key the agent
   registers (enrolment binding v4), and `SecP384r1MLKEM1024` at the ingress
   ([Keys and trust](keys-and-trust.md#post-quantum-cryptography-where-it-stands)).
@@ -1072,8 +1072,6 @@ Each item is absent or unobserved today; the as-built
   log, a public log of the decision-plane measurements signed offline
   (RFC 9162), is in service; no releaser has yet been observed requiring
   it.
-- **The share releaser checking revocation**: it relies on the result's
-  lifetime.
 - **Improvements I1 to I5** - enrolment and CA in the guest, mTLS
   terminated in the guest, an attestation-gated result key in OKMS, the
   tenant key in the tenant's own KMS, the release refusal under a signed

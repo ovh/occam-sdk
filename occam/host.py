@@ -11,21 +11,30 @@ It runs on the TEE server itself (Linux, as root), with the ``bash`` found
 on ``PATH``, the host scripts this package carries (``occam/_host/``):
 
 * ``audit`` is read-only. It runs the platform audit (CPU, kernel and its
-  command line, the SEV-SNP or TDX state the kernel reports, swap, the
-  network services attestation needs), then the platform's own check of what
-  is left to do: each item OK, TODO (what ``configure`` does), REBOOT, BIOS
-  (a setting only the firmware setup changes) or REFUSED (to change by
-  hand). The audit ends with ``oCCAM READY`` or ``oCCAM NOT READY``.
-  ``--json`` prints one JSON document instead of the report.
+  command line, the SEV-SNP or TDX state the kernel reports, on a TDX host
+  SGX, the registration with Intel and the quote service too, swap, the
+  network services attestation needs), then the platform's own check of
+  what is left to do. On AMD that check judges each item OK, TODO (what
+  ``configure`` does), REBOOT, BIOS (a setting only the firmware setup
+  changes) or REFUSED (to change by hand); on Intel it is the TDX status,
+  name and value lines that judge nothing (the audit's FAIL lines do). The
+  audit ends with ``oCCAM READY``, ``oCCAM NOT READY`` or ``oCCAM PARTIAL``
+  (no failed check, no TEE device yet). ``--json`` prints one JSON document
+  instead of the report; its ``items`` and ``left`` are the AMD check's, so
+  ``[]`` and ``null`` on Intel. The exit status is 0 only when the audit
+  said ``oCCAM READY`` and the check ran to its end.
 * ``configure`` changes the host: it prints its plan first (the platform
   script's ``--dry-run``), then, only with ``--yes``, does it. On an AMD
   SEV-SNP host: the distribution's 6.11+ kernel when the stock one is older,
   the kernel command line (``mem_encrypt=on kvm_amd.sev=1
   kvm_amd.sev_es=1``, no ``iommu=pt``), swap off, AMDSEV's QEMU built;
   after the reboot it asks for, the audit and the kernel held. On an Intel
-  TDX host: Intel's DCAP packages, the platform's registration with Intel,
-  the Quote Generation Service and its watchdog, the command line
-  (``nohibernate kvm_intel.tdx=1``), swap off. ``--openstack``: an OpenStack
+  TDX host: Intel's DCAP packages (their apt key refused unless it is the
+  one whose fingerprint the script pins), swap off, the command line
+  (``nohibernate kvm_intel.tdx=1``), then the platform's registration with
+  Intel (which stops there when the BIOS's SGX registration settings are
+  off, the command line already written), the Quote Generation Service and
+  its watchdog. ``--openstack``: an OpenStack
   Nova SEV-SNP compute host (AMD only), which needs ``--cp``: the AmdSev firmware an
   occam-image cVM launched by Nova boots, fetched from that control plane by
   this package's ``occam-firmware`` and verified by its SHA-256.
@@ -34,7 +43,8 @@ on ``PATH``, the host scripts this package carries (``occam/_host/``):
 
 It never reboots and never touches the BIOS: ``configure`` says when a
 reboot is needed and which BIOS settings the running kernel says are
-missing; run it again after the reboot. The exit status is the scripts'.
+missing; run it again after the reboot. The exit status of ``configure``
+is the scripts'.
 """
 
 from __future__ import annotations
@@ -149,8 +159,11 @@ def host_tee_argv(mode: str, *, openstack: bool, dry_run: bool) -> list[str]:
 
 def parse_report(text: str) -> dict:
     """The audit's and the check's output, read into one document: the
-    verdict, the TEE type, the audit's counts, each of the audit's FAIL and
-    WARN lines (``findings``, what the counts count), the check's items, and
+    verdict (``READY``, ``NOT READY``, ``PARTIAL`` or ``unknown`` when no
+    verdict line was read), the TEE type, the audit's counts, each of the
+    audit's FAIL and WARN lines (``findings``, what the counts count), the
+    SEV-SNP host check's items and what is left (``[]`` and ``None`` on an
+    Intel host, whose TDX status judges nothing), and
     the firmware posture against the security bulletins (``tcb_posture``:
     the platform TCB read, the verdict, one entry per bulletin with its
     status, ``met``, ``behind``, ``no_value`` or ``unread``), ``None`` when
@@ -163,6 +176,8 @@ def parse_report(text: str) -> dict:
         out["verdict"], out["tee_type"] = "READY", m.group(1)
     elif "oCCAM NOT READY" in plain:
         out["verdict"] = "NOT READY"
+    elif "oCCAM PARTIAL" in plain:
+        out["verdict"] = "PARTIAL"
     m = re.search(r"PASS: (\d+)\s+FAIL: (\d+)\s+WARN: (\d+)\s+SKIP: (\d+)", plain)
     if m:
         out["counts"] = dict(zip(("pass", "fail", "warn", "skip"), map(int, m.groups())))

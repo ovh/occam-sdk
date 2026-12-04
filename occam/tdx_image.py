@@ -77,7 +77,26 @@ def _read(data: bytes | str | os.PathLike[str]) -> bytes:
 def authenticode_sha384(pe: bytes) -> bytes:
     """Authenticode digest of a PE image: everything but the checksum, the
     certificate table entry and the certificates, sections in file order,
-    padded to 8 bytes (as edk2's DxeTpm2MeasureBootLib hashes it)."""
+    padded to 8 bytes (as edk2's DxeTpm2MeasureBootLib hashes it).
+
+    **Reproduced on hardware for signed kernels only** (a certificate table at
+    the end of the file, the file a multiple of 8 bytes long), the kernels a
+    TD of the tested distributions boots. Two cases are not, and may give a
+    digest the firmware never extends, so a TD measurement the TD does not
+    reproduce (its enrolment then refused, never accepted):
+
+    - an image with no certificate table and data after its last section:
+      edk2's ``MeasurePeImageAndExtend`` (``OvmfPkg/Tcg/TdTcg2Dxe/
+      MeasureBootPeCoff.c``) hashes ``ImageSize - CertSize - SumOfBytesHashed``
+      trailing bytes whenever ``ImageSize > SumOfBytesHashed``, ``CertSize``
+      0 without a security directory; this function hashes trailing data
+      only when a certificate table is named;
+    - a file whose length is not a multiple of 8: that function appends no
+      padding, so the zeros added here hold only if the loader hands the
+      firmware a buffer padded so, which no TD of ours has shown.
+
+    Both are left as they are until a TD measures such a kernel: changing
+    them unobserved would move the digest of kernels nobody has booted."""
     if len(pe) < 0x40:
         raise ValueError("not a PE image (too short)")
     lfanew = struct.unpack_from("<I", pe, 0x3C)[0]

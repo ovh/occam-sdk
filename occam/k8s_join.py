@@ -109,12 +109,28 @@ cluster's pod network and the registries its egress rules allow. Its format,
 also one implementation here (:func:`parse_net`, :func:`render_net`), ASCII
 and LF only, at most :data:`NET_MAX_BYTES`, its lines in this order::
 
-    OCCAM-K8S-NET/1
+    OCCAM-K8S-NET/2
     decision-plane=<96 lowercase hex>      (1 to 8, no duplicate)
     peer=<96 lowercase hex>                (1 to 16, no duplicate)
+    peer-without-psk=<96 lowercase hex>    (0 to 15: a peer= line, never the first)
     cluster-cidr=<IPv4 network>            (exactly 1, prefix 8 to 24, no host bit)
     registry=<host>[:<port>]               (0 to 16, no duplicate)
+    wg-psk=<epoch> <from> <64 lowercase hex>   (1 to 2)
     END
+
+The ``wg-psk=`` lines are the roots of the mesh's WireGuard preshared keys:
+a 32-byte random root each, its epoch (1 to 2^63 - 1) and the
+Unix time it starts (``from``), the epochs and the froms going up. Each pair
+of nodes derives its own key from the root in use
+(``occam-k8s-wg``'s package ``internal/wgpsk``, the one implementation), so a
+recording of the mesh's traffic stays closed to an attacker who later breaks
+X25519 as long as the root does: it reaches the node only sealed with
+``secret_wrap`` (v3, ML-KEM-1024 with P-384, or v2, X-Wing) and signed by the
+tenant. A ``peer-without-psk=`` line names a peer measurement the node sets
+without a preshared key: a pool built before the preshared keys, whose nodes have none,
+while ``occam-k8s upgrade`` replaces it. ``OCCAM-K8S-NET/1`` (no such lines)
+is what a pool built before the preshared keys reads: :func:`render_net` still writes it
+for such a pool, and :func:`net_config` refuses it (``net-no-psk``).
 
 Why a second secret, not lines of the join secret: it changes at every
 deployment of oCCAM, which moves the decision plane's measurement, while the
@@ -133,8 +149,8 @@ certificate (:func:`single_ca_der`), the input of
 
 The agent claims both secrets again every hour
 (``53-occam-k8s-refresh.conf``), and ``occam-k8s-net-refresh.path`` restarts
-``occam-k8s-wg`` when the network secret changes: its ``decision-plane=``
-and ``peer=`` lines are taken at once (the restarted component forgets every
+``occam-k8s-wg`` when the network secret changes: its ``decision-plane=``,
+``peer=``, ``peer-without-psk=`` and ``wg-psk=`` lines are taken at once (the restarted component forgets every
 peer and admits them again, one pass later), its ``cluster-cidr=`` and
 ``registry=`` lines at the agent's next start, :func:`net_config` keeping
 those of its first read since then (:data:`NET_PIN_FILE`, under
@@ -218,6 +234,11 @@ _BEGIN = "-----BEGIN CERTIFICATE-----"
 _END = "-----END CERTIFICATE-----"
 
 NET_HEADER = "OCCAM-K8S-NET/1"
+#: The network secret with the WireGuard preshared key roots, the
+#: only one :func:`net_config` accepts.
+NET_HEADER_V2 = "OCCAM-K8S-NET/2"
+#: The most ``wg-psk=`` lines: the root in use and the next one.
+NET_MAX_WG_PSK = 2
 NET_PATH = "/run/occam/secrets/k8s-net"
 NET_MAX_BYTES = 4096
 #: The agent's measured environment, where ``OCCAM_CP_ENDPOINT`` is.
@@ -233,6 +254,8 @@ NET_MAX_PEERS = 16
 NET_MAX_REGISTRIES = 16
 _MEASUREMENT = re.compile(r"[0-9a-f]{96}")
 _NET_ORDER = ("decision-plane", "peer", "cluster-cidr", "registry")
+_NET_ORDER_V2 = ("decision-plane", "peer", "peer-without-psk", "cluster-cidr", "registry", "wg-psk")
+_WG_PSK = re.compile(r"([1-9][0-9]{0,18}) (0|[1-9][0-9]{0,18}) ([0-9a-f]{64})")
 
 
 #: Every refusal of ``k8s_join.py``: ``kind`` ->
@@ -279,7 +302,10 @@ REFUSALS: dict[str, tuple[int, str, bool, str]] = {
                     "the network secret is missing, unreadable or incomplete after 10 s: the oCCAM agent has not "
                     "written <image id>-k8s-net"),
     "net-invalid": (EXIT_CONFIG, "net-config", False,
-                    "the network secret is not an OCCAM-K8S-NET/1 file this node accepts"),
+                    "the network secret is not an OCCAM-K8S-NET file this node accepts"),
+    "net-no-psk": (EXIT_CONFIG, "net-config", False,
+                   "the network secret is OCCAM-K8S-NET/1, with no WireGuard preshared key root: this node "
+                   "requires OCCAM-K8S-NET/2 (occam-k8s net set on a pool built with the preshared keys)"),
     "join-not-one-ca": (EXIT_CONFIG, "net-config", False,
                         "the WireGuard mesh needs exactly one cluster CA certificate (the cluster id is the SHA-256 "
                         "of one certificate)"),
@@ -558,6 +584,51 @@ class Net:
     peers: tuple[str, ...]
     cluster_cidr: str
     registries: tuple[str, ...]
+    #: 1 (no preshared key) or 2.
+    version: int = 1
+    #: The ``wg-psk=`` values, ``<epoch> <from> <64 hex>`` each (version 2).
+    wg_psk: tuple[str, ...] = ()
+    #: The ``peer-without-psk=`` values (version 2).
+    peers_without_psk: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class WgPskRoot:
+    """One ``wg-psk=`` line: a 32-byte root, its epoch and its start."""
+
+    epoch: int
+    start: int
+    root: bytes
+
+    def line(self) -> str:
+        """The line's value, ``<epoch> <from> <64 hex>``."""
+        return f"{self.epoch} {self.start} {self.root.hex()}"
+
+
+def parse_wg_psk(value: str) -> WgPskRoot:
+    """A ``wg-psk=`` value, or :class:`NetRefused`. The node reads it again
+    in Go (``internal/wgpsk.ParseLine``), with the same rules."""
+    m = _WG_PSK.fullmatch(value)
+    if m is None:
+        raise NetRefused("wg-psk: <epoch> <from> <64 lowercase hex>, the numbers without a leading zero")
+    epoch, start, root = int(m[1]), int(m[2]), bytes.fromhex(m[3])
+    if epoch > 2**63 - 1 or start > 2**63 - 1:
+        raise NetRefused("wg-psk: the epoch is 1 to 2^63 - 1, the from 0 to 2^63 - 1")
+    if root == bytes(32):
+        raise NetRefused("wg-psk: a root of 32 zero bytes")
+    return WgPskRoot(epoch, start, root)
+
+
+def _check_wg_psk(values: list[str]) -> tuple[str, ...]:
+    if not 1 <= len(values) <= NET_MAX_WG_PSK:
+        raise NetRefused(f"wg-psk: 1 to {NET_MAX_WG_PSK} lines")
+    roots = [parse_wg_psk(v) for v in values]
+    for a, b in zip(roots, roots[1:]):
+        if b.epoch <= a.epoch or b.start <= a.start:
+            raise NetRefused("wg-psk: the epochs and the froms go up, line after line")
+        if a.root == b.root:
+            raise NetRefused("wg-psk: a root named twice")
+    return tuple(values)
 
 
 def _check_registry(value: str) -> str:
@@ -610,18 +681,19 @@ def parse_net(data: bytes) -> Net:
     if len(lines) != end + 2 or lines[-1] != "":
         raise NetRefused("the END line must end the file, with its LF, and nothing after it")
     lines = lines[:end]
-    if not lines or lines[0] != NET_HEADER:
-        raise NetRefused(f"the first line must be {NET_HEADER}")
-    groups: dict[str, list[str]] = {k: [] for k in _NET_ORDER}
+    if not lines or lines[0] not in (NET_HEADER, NET_HEADER_V2):
+        raise NetRefused(f"the first line must be {NET_HEADER_V2} (or {NET_HEADER}, a pool built before the preshared keys)")
+    version = 2 if lines[0] == NET_HEADER_V2 else 1
+    order = _NET_ORDER_V2 if version == 2 else _NET_ORDER
+    groups: dict[str, list[str]] = {k: [] for k in order}
     last = 0
     for line in lines[1:]:
         key, sep, value = line.partition("=")
         if not sep or key not in groups:
-            raise NetRefused(f"line {line[:40]!r}: decision-plane=, peer=, cluster-cidr=, registry= or END")
-        rank = _NET_ORDER.index(key)
+            raise NetRefused(f"line {line[:40]!r}: {'=, '.join(order)}= or END")
+        rank = order.index(key)
         if rank < last:
-            raise NetRefused(f"line {line[:40]!r}: the lines go decision-plane, peer, cluster-cidr, registry, "
-                             "in that order")
+            raise NetRefused(f"line {line[:40]!r}: the lines go {', '.join(order)}, in that order")
         last = rank
         groups[key].append(value)
     decision_plane = _measurements(groups["decision-plane"], "decision-plane", NET_MAX_DECISION_PLANE)
@@ -634,18 +706,34 @@ def parse_net(data: bytes) -> Net:
     registries = tuple(_check_registry(r) for r in groups["registry"])
     if len(set(registries)) != len(registries):
         raise NetRefused("a registry is named twice")
-    return Net(decision_plane=decision_plane, peers=peers, cluster_cidr=cidr, registries=registries)
+    if version == 1:
+        return Net(decision_plane=decision_plane, peers=peers, cluster_cidr=cidr, registries=registries)
+    without = tuple(groups["peer-without-psk"])
+    for m in without:
+        if m not in peers[1:]:
+            raise NetRefused(f"peer-without-psk {m[:16]!r}: a peer= line other than the first (the image's own)")
+    if len(set(without)) != len(without):
+        raise NetRefused("peer-without-psk: a measurement is named twice")
+    return Net(decision_plane=decision_plane, peers=peers, cluster_cidr=cidr, registries=registries, version=2,
+               wg_psk=_check_wg_psk(groups["wg-psk"]), peers_without_psk=without)
 
 
-def render_net(decision_plane, peers, cluster_cidr: str, registries=()) -> bytes:
+def render_net(decision_plane, peers, cluster_cidr: str, registries=(), *, wg_psk=None,
+               peers_without_psk=()) -> bytes:
     """The canonical bytes of a network secret, checked by :func:`parse_net`
     before they are returned (the writer never writes what the reader
-    refuses)."""
-    lines = [NET_HEADER]
+    refuses). With ``wg_psk`` (:class:`WgPskRoot` values, 1 or 2), an
+    ``OCCAM-K8S-NET/2`` one; without, ``OCCAM-K8S-NET/1``, for a pool built
+    before the preshared keys (and then no ``peers_without_psk``)."""
+    if wg_psk is None and peers_without_psk:
+        raise NetRefused("peer-without-psk lines are for an OCCAM-K8S-NET/2 secret, with its wg-psk lines")
+    lines = [NET_HEADER if wg_psk is None else NET_HEADER_V2]
     lines += [f"decision-plane={m}" for m in decision_plane]
     lines += [f"peer={m}" for m in peers]
+    lines += [f"peer-without-psk={m}" for m in peers_without_psk]
     lines.append(f"cluster-cidr={cluster_cidr}")
     lines += [f"registry={r}" for r in registries]
+    lines += [f"wg-psk={r.line()}" for r in (wg_psk or ())]
     try:
         data = ("\n".join(lines) + "\nEND\n").encode("ascii")
     except UnicodeEncodeError:
@@ -919,6 +1007,8 @@ def net_config(*, agent_env: str = AGENT_ENV, image_env: str = IMAGE_AGENT_ENV, 
         return refuse("net-missing", f"{net} ({e.strerror})")
     if parsed_net is None:
         return refuse("net-missing", net)
+    if parsed_net.version != 2:
+        return refuse("net-no-psk", net)
     try:
         with open(ca_pin, "rb") as f:
             pinned = f.read(MAX_BYTES + 1)
@@ -949,7 +1039,7 @@ def net_config(*, agent_env: str = AGENT_ENV, image_env: str = IMAGE_AGENT_ENV, 
             "start; its decision-plane and peer lines taken now")
         cidr, registries = kept
     doc = {
-        "v": 1,
+        "v": 2,
         "node_name": node_id,
         "cp_endpoint": cp,
         "share_releaser_url": releaser,
@@ -959,6 +1049,10 @@ def net_config(*, agent_env: str = AGENT_ENV, image_env: str = IMAGE_AGENT_ENV, 
         "peers": list(parsed_net.peers),
         "cluster_cidr": cidr,
         "registries": registries,
+        # The WireGuard preshared key roots, each the wg-psk= line's value,
+        # and the peers set without one.
+        "wg_psk": list(parsed_net.wg_psk),
+        "peers_without_psk": list(parsed_net.peers_without_psk),
     }
     out.write(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
     out.flush()

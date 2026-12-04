@@ -21,11 +21,9 @@ status: built
 > **Post-quantum.** The one suite is MLKEM1024-P384 (HPKE KEM `0x0051`, a
 > hybrid of ML-KEM-1024 and P-384), HKDF-SHA384, AES-256-GCM: a recording
 > of your requests stays closed as long as either half holds. There is no
-> fallback: neither X-Wing (the previous suite, ML-KEM-768 and
-> X25519) nor DHKEM(P-256) is accepted by the gateway or the proxy. A proxy
-> of an earlier SDK does not talk to a current gateway, and this proxy
-> refuses a gateway still publishing X-Wing (`key_suite`): the gateway and
-> the SDK move together. Built and tested, not yet run against a deployed
+> fallback: neither X-Wing (ML-KEM-768 and X25519) nor DHKEM(P-256) is
+> accepted by the gateway or the proxy; the proxy refuses a gateway
+> publishing either (`key_suite`). Built and tested, not yet run against a deployed
 > gateway; the run on B300 hardware described above was made with X-Wing.
 
 **This page is for** a developer whose application already calls an
@@ -79,10 +77,8 @@ events to your client as each chunk opens. If the stream is cut on the way
 (the ingress, a dropped connection), or a chunk does not open (altered, out
 of order), the proxy ends your client's stream with one `event: error`
 (`stream_truncated`, `stream_refused`) and closes it: a cut stream is never
-handed to you as a complete answer. **Use the current 1.1.0 wheel for that
-guarantee**: an earlier 1.1.0 build ended your client's stream with no
-`event: error` when a connection closed inside the HTTP transfer itself
-(before its last chunk). Built and tested, not yet run against a deployed
+handed to you as a complete answer, also when a connection closes inside
+the HTTP transfer itself, before its last chunk. Built and tested, not yet run against a deployed
 gateway.
 
 ## What it checks before it sends anything
@@ -158,7 +154,7 @@ unsigned one and kept the previous list.
 | `--tee-type`, `--tcb-status` | what you accept: `TDX_WITH_NVIDIA_GPU` or `SEV_SNP_WITH_NVIDIA_GPU` with GPUs, `TDX` or `SEV_SNP` without; `UpToDate`, and `NotPublished` for SEV-SNP | your decision |
 | `--require-gpu`, `--gpu-hwmodel` | the fewest GPUs, and the chips you accept | your decision |
 | `--refuse-advisory ID` (optional, repeatable) | accept the inference VM only when its platform meets this security bulletin, `AMD-SB-3059` for instance (`occam.verify.require_tcb_posture`, refusal rule `tcb_posture`). On an Intel TDX VM an `INTEL-SA` advisory is judged against the level that fixes it on the VM's platform (baseline revision 3, which this SDK ships); a result of an older service named Intel's verdict, its advisories each `behind` | your decision |
-| `--require-posture current` (optional) | accept only a platform current on every bulletin of the baseline the SDK ships (on Intel TDX: as deployed, current only when Intel's verdict is `UpToDate` and lists no advisory; with a newer service, not yet deployed, every Intel entry of the baseline met, an FMSPC it does not cover `unknown` and refused) | your decision |
+| `--require-posture current` (optional) | accept only a platform current on every bulletin of the baseline the SDK ships (on Intel TDX: every Intel entry of the baseline met, an FMSPC it does not cover `unknown` and refused; a result of an older service, which named Intel's verdict, is current only when that verdict is `UpToDate` and lists no advisory) | your decision |
 | `--show-advisories` (optional) | name each accepted key's advisories in the proxy's log; refuses nothing | off |
 | `--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]` (1.1.0, optional) | a floor for the decision plane's own SEV-SNP evidence: its committed and launch TCB and its VCEK's level | your decision; without it no such floor applies |
 | `--policy-id` (optional) | the policy the result must name | the image's owner |

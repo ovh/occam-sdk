@@ -182,10 +182,14 @@ signed by one of those keys names (`occam.release_statement`: a DSSE
 envelope the operator signs OFFLINE, with a key that never lives on the
 control plane). The statements are read again at every evidence refresh -
 which a new decision plane's unknown kid triggers - so a statement copied
-into the directory after a deployment is taken without a restart, and a
-statement removed is no longer accepted at the next refresh, the keys of
-its running guests forgotten then too. A statement that does not verify is
-refused, logged with its rule, and widens nothing.
+into the directory after a deployment is taken without a restart. Every
+token is checked against the keys of decision planes trusted NOW: before a
+token is verified, each cached key is held to the measurements pinned and
+those the statements name at that moment, so a statement removed, or one
+retired by another statement's `retires`, refuses the next token of its
+running guests too, their keys forgotten, whether or not an unknown kid
+ever arrives. A statement that does not verify is refused, logged with its
+rule, and widens nothing.
 
 The rules of the options together:
   * --release-key and --release-statements go together: either alone is
@@ -231,7 +235,12 @@ deploy. With --min-statement-age the new statement is still refused until it
 has aged, as intended. An unknown kid alone still reads nothing: only a
 genuine report of an untrusted measurement, served by the control plane,
 does, so an anonymous caller makes the releaser read the log at most twice a
-minute. When the
+minute. A cached signer key is held, before every token, to the set the last
+read accepted: a measurement the log retires (`retires`) is refused from
+the read that sees it, the next poll at the latest (an hour), its running
+guests' keys forgotten; one
+--max-statement-age ages out is refused from the moment it passes the age,
+no read needed. When the
 state file is created, the statements already in the log count from their
 head's time (trust on first use of the log as it is then), and the releaser
 says so loudly at start: a state file removed between two runs resets that
@@ -240,10 +249,19 @@ keeps the newest head accepted, so a restart does not forget it; it is
 written whole through a new file mkstemp creates beside it, mode 0600, never
 through a file or link placed there.
 
-Not checked: revocation. A token revoked between issue and use is still
-accepted here. The lookup is public - `GET /.well-known/revocations/{jti}`
-answers without a credential - but this releaser does not call it. Keep
-token lifetimes short, or add the lookup. This is stated rather than papered over.
+REVOCATION
+
+Every token that passed the checks above, its nonce open (looked at, not
+spent, so a replayed token costs the control plane nothing), is looked up
+before its nonce is spent: `GET <cp>/.well-known/revocations/{jti}`, public, no credential, on the
+control plane --signer-evidence names (its address without
+`/.well-known/signer-evidence`), through the same TLS settings, https only
+but to a loopback address. `revoked` is refused. So is no answer: a lookup
+not reached, a status other than 200, a body that is not the service's
+answer about that jti, a jti that is not a UUID. A revocation is the
+operator's statement, so this check protects against a result the operator
+withdrew (an enclave revoked between issue and use), not against the
+operator; that is the signer evidence's job above.
 
 Not production. It has no TLS, no rate limiting, and it holds your share in
 process memory in the clear. It is the shortest complete thing that shows the
@@ -254,6 +272,7 @@ import datetime
 import errno
 import json
 import os
+import pathlib
 import re
 import socket
 import ssl
@@ -268,22 +287,27 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 # AMD check of the decision plane's evidence, and its refusal type.
 from ._b64 import b64url_decode
 from . import _cli
-from ._https import MAX_PUBLIC_BYTES, fetch as https_fetch
-from .errors import OccamError, VerificationError
+from ._https import MAX_PUBLIC_BYTES, check_url, fetch as https_fetch
+from .errors import OccamError, RevocationCheckFailed, VerificationError
 from .release_log import STATE_VERSION as rl_state_version
 from .release_log import (ReleaseLogError, accepted_statements, check_max_age_days, check_min_index,
                           extends_problem, fetch_log, load_state, read_log, record_first_sight, save_state,
                           state_time_text)
 from .release_log import _https_get as release_log_https_get
-from .release_statement import load_public_key, read_statements, retired_measurements
+from .release_statement import (MAX_STATEMENT_FILES, STATEMENT_SUFFIX, load_public_key, read_statements,
+                                retired_measurements)
 from .relying_party_nonce import new as new_nonce
 from .secret_wrap import wrap_for
 from .signer_evidence import UntrustedMeasurement, verify_signer_evidence
 from . import tcb_posture
-from .verify import (TDX_TEE_TYPES, AttestationResult, _decode_jws, _verify_token, parse_snp_tcb_floor,
-                     require_gpu, require_snp_tcb, require_tcb_posture)
+from .verify import (TDX_TEE_TYPES, AttestationResult, _decode_jws, _result_revocation_at, _verify_token,
+                     parse_snp_tcb_floor, require_gpu, require_snp_tcb, require_tcb_posture)
 
 __all__ = ["main"]
+
+#: The path --signer-evidence names; the revocation lookup is asked of what
+#: precedes it.
+SIGNER_EVIDENCE_PATH = "/.well-known/signer-evidence"
 
 def _has_key(jwks, kid):
     """Whether ``jwks`` (``{"keys": [...]}``) holds a key under ``kid``
@@ -639,6 +663,18 @@ class NonceBook:
             self._per[address] = self._per.get(address, 0) + 1
             return nonce
 
+    def peek(self, nonce):
+        """-> None when `nonce` is open and not expired, else why not.
+        Spends nothing: asked before the revocation lookup, so that a
+        replayed token costs no request to the control plane."""
+        with self._lock:
+            got = self._open.get(nonce) if isinstance(nonce, str) else None
+            if got is None:
+                return "the nonce is not one this releaser issued, or it was already spent"
+            if got[0] <= self.clock():
+                return "the nonce expired %ds ago" % int(self.clock() - got[0])
+            return None
+
     def spend(self, nonce):
         """-> None when `nonce` was open and is now spent, else why not.
 
@@ -740,14 +776,53 @@ class ReleaseStatements:
     `keys`: read again at every call, so that a statement added after a
     deployment is taken, and one removed is dropped, without a restart."""
 
+    # A full read (every statement verified, every refusal logged) at most
+    # this often while the files stay as they were: the releaser asks for
+    # the measurements before every token, an anonymous caller's included.
+    REREAD_EVERY = 60
+
     def __init__(self, path, keys, log=None):
         self.path, self.keys = path, list(keys)
         self.log = log or sys.stderr.write
         self.last_refused = []
+        self._seen = None  # (fingerprint, monotonic time, result) of the last full read
+        self._seen_lock = threading.Lock()
+
+    def _fingerprint(self):
+        """What a change of the statements moves: each candidate file's name,
+        size, modification time and inode (the directory's own entry for one
+        file). None when it cannot be read, which forces a full read."""
+        try:
+            p = pathlib.Path(self.path)
+            files = sorted(p.glob("*" + STATEMENT_SUFFIX)) if p.is_dir() else [p]
+            if len(files) > MAX_STATEMENT_FILES:
+                return None
+            out = []
+            for f in files:
+                st = f.stat()
+                out.append((f.name, st.st_size, st.st_mtime_ns, st.st_ino))
+            return tuple(out)
+        except OSError:
+            return None
 
     def measurements(self):
         """-> {measurement: where it was named}. A refused statement is logged
-        and widens nothing; an unreadable path names nothing."""
+        and widens nothing; an unreadable path names nothing. Read again in
+        full when a statement file is added, removed or changed (name, size,
+        modification time, inode), and at least every REREAD_EVERY seconds;
+        otherwise the last full read's answer."""
+        fp = self._fingerprint()
+        with self._seen_lock:
+            seen = self._seen
+            if (fp is not None and seen is not None and seen[0] == fp
+                    and time.monotonic() - seen[1] < self.REREAD_EVERY):
+                return dict(seen[2])
+        out = self._read()
+        with self._seen_lock:
+            self._seen = (fp, time.monotonic(), dict(out)) if fp is not None else None
+        return out
+
+    def _read(self):
         try:
             accepted, refused = read_statements(self.path, self.keys)
         except OSError as e:
@@ -901,6 +976,10 @@ class ReleaseLog:
         self.bootstrap = True  # the first read takes the log as it is (trust on first use)
         self.state = state
         self._current = {}  # what the last refresh accepted
+        # measurement -> the newest issued_at of the first heads covering the
+        # entries that name it, among those the last read accepted: so that
+        # --max-statement-age ages a measurement out between two reads.
+        self._issued = {}
         self._lock = threading.Lock()
         if state is not None:
             self._load_state()
@@ -958,8 +1037,14 @@ class ReleaseLog:
     def measurements(self):
         """-> {measurement: where it was published}, as the last
         :meth:`refresh` accepted it ({} before the first, and after a
-        refusal of the log). Reads nothing."""
-        return dict(self._current)
+        refusal of the log), less any that --max-statement-age has aged out
+        since: an age passes without a read. Reads nothing."""
+        current, issued = dict(self._current), self._issued
+        if self.max_age_secs is None:
+            return current
+        now = self.now()
+        return {m: w for m, w in current.items()
+                if m not in issued or (now - issued[m]).total_seconds() <= self.max_age_secs}
 
     def refresh(self):
         """Read the log, verify it and keep what it publishes; -> the new
@@ -1066,6 +1151,12 @@ class ReleaseLog:
             self.last_refused.append(("entry %d" % i, why))
             self.log("release log entry %d (decision plane %s) not yet accepted: %s\n"
                      % (i, rel.decision_plane_measurement[:16], why))
+        issued = {}
+        for i, rel, _since in accepted:
+            at = rlog.published_at(i).issued()
+            m = rel.decision_plane_measurement
+            issued[m] = max(issued.get(m, at), at)
+        self._issued = issued
         for i, rel, since in accepted:
             out.setdefault(rel.decision_plane_measurement,
                            "release log entry %d (commit %s, released %s, in the log since %s)"
@@ -1144,16 +1235,58 @@ class TeeSigner:
         self.keys = {}  # kid -> jwk, oldest first
         self.tried = {}
         self.last = float("-inf")
-        self._refresh_trusted = None
-        # One refresh at a time: every request runs in its own thread, and
-        # the keys, the fetch times and the trusted set are this object's.
+        # The keys and the fetch times are this object's, shared by every
+        # request thread: the lock guards them, and is never held across a
+        # fetch, so a slow control plane does not hold up the shares of keys
+        # already verified.
+        self._local = threading.local()
         self._lock = threading.RLock()
         self.refresh(force=True)
 
     @property
+    def _refresh_trusted(self):
+        """The trusted measurements of the refresh this thread runs (None outside one)."""
+        return getattr(self.__dict__.get("_local"), "trusted", None)
+
+    @_refresh_trusted.setter
+    def _refresh_trusted(self, value):
+        self.__dict__.setdefault("_local", threading.local()).trusted = value
+
+    @property
     def jwks(self):
+        """The keys a token may be verified with NOW: before they are
+        returned, every cached key is held to the measurements trusted at
+        this moment (:meth:`forget_unstated`), so that a decision plane
+        retired, or aged out, since its key was verified is refused even
+        while its running guests keep presenting the same kid."""
         with self._lock:
+            self.forget_unstated()
             return {"keys": list(self.keys.values())}
+
+    def revocation_base(self):
+        """The control plane the revocation lookup is asked of: --signer-evidence
+        without its `/.well-known/signer-evidence` path (and any query), the
+        root where api-gw mounts the public lookup too."""
+        parts = urllib.parse.urlsplit(self.url)
+        path = parts.path
+        if path.endswith(SIGNER_EVIDENCE_PATH):
+            path = path[: -len(SIGNER_EVIDENCE_PATH)]
+        else:
+            path = ""
+        return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path.rstrip("/"), "", ""))
+
+    def revocation_refusal(self, claims):
+        """None when the control plane answers `not_listed` for the token's
+        jti; the reason otherwise, a revoked result and no answer alike."""
+        base = self.revocation_base()
+        try:
+            check_url(base)  # https, or http to a loopback address only
+            status = _result_revocation_at(base, claims.get("jti"), timeout=10, context=self.context)
+        except (RevocationCheckFailed, VerificationError, ValueError) as e:
+            return "revocation status unknown, refused (fail closed): %s" % e
+        if status.revoked:
+            return "the result %s is revoked (%s at %s)" % (status.subject, status.reason, status.revoked_at)
+        return None
 
     def _fetch(self, url):
         status, body = https_fetch(url, timeout=10, limit=MAX_PUBLIC_BYTES, context=self.context)
@@ -1177,12 +1310,13 @@ class TeeSigner:
         if self.statements is None:
             return
         trusted = set(self._trusted())
-        for kid, meas in list(self.key_measurement.items()):
-            if meas not in trusted:
-                self.keys.pop(kid, None)
-                self.key_measurement.pop(kid, None)
-                sys.stderr.write("signer key %s forgotten: no release statement names its measurement %s now\n"
-                                 % (kid, meas))
+        with self._lock:
+            for kid, meas in list(self.key_measurement.items()):
+                if meas not in trusted:
+                    self.keys.pop(kid, None)
+                    self.key_measurement.pop(kid, None)
+                    sys.stderr.write("signer key %s forgotten: no release statement names its measurement %s "
+                                     "now\n" % (kid, meas))
 
     def _trusted(self):
         """The trusted measurements of the refresh in progress, computed once
@@ -1242,14 +1376,15 @@ class TeeSigner:
                 if not self._may_fetch(kid):
                     return False
         refused = self._refusal_types()
-        with self._lock:
-            # Once per refresh, whatever the URLs asked. With a
-            # release log this reads the poll's cached set, never the log.
-            self._refresh_trusted = self.trusted_measurements()
-            try:
-                return self._refresh(kid, force, refused)
-            finally:
-                self._refresh_trusted = None
+        # Once per refresh, whatever the URLs asked, kept for this thread.
+        # With a release log this reads the poll's cached set, never the log.
+        # The fetches and the verification run outside the lock; only
+        # installing a key takes it.
+        self._refresh_trusted = self.trusted_measurements()
+        try:
+            return self._refresh(kid, force, refused)
+        finally:
+            self._refresh_trusted = None
 
     def _refresh(self, kid, force, refused):
         self.forget_unstated()
@@ -1266,11 +1401,12 @@ class TeeSigner:
                 why = "%s: %s" % (url, e)
                 sys.stderr.write("signer evidence not usable from %s\n" % why)
                 continue
-            self.keys.pop(key.kid, None)
-            self.keys[key.kid] = key.jwk
-            self.key_measurement[key.kid] = key.report.measurement.hex()
-            while len(self.keys) > self.MAX_KEYS:
-                self.keys.pop(next(iter(self.keys)))
+            with self._lock:
+                self.keys.pop(key.kid, None)
+                self.keys[key.kid] = key.jwk
+                self.key_measurement[key.kid] = key.report.measurement.hex()
+                while len(self.keys) > self.MAX_KEYS:
+                    self.keys.pop(next(iter(self.keys)))
             meas = key.report.measurement.hex()
             sys.stderr.write("signer evidence verified: kid %s, measurement %s%s\n"
                              % (key.kid, meas, ", named by " + self.named[meas] if meas in self.named else ""))
@@ -1359,11 +1495,15 @@ def make_handler(shares, args, tee, nonces):
                 token = ""
             # A kid the verified key does not carry: the guest may have
             # rebooted. Re-verify its evidence, then decide on that key.
+            # tee.jwks holds every cached key to the decision planes trusted
+            # now: a retired one's key is forgotten here, before the token.
             kid = kid_of(token)
-            if not _has_key(tee.jwks, kid):
+            jwks = tee.jwks
+            if not _has_key(jwks, kid):
                 tee.refresh(kid)
+                jwks = tee.jwks
             claims, why = verify_eat(
-                token, tee.jwks, args.audience, args.tenant, args.measurement,
+                token, jwks, args.audience, args.tenant, args.measurement,
                 issuer=getattr(args, "issuer", None),
             )
             if claims is not None and args.policy_signer:
@@ -1396,6 +1536,20 @@ def make_handler(shares, args, tee, nonces):
             needs_gpus = bool(gpu_count) and (not gpu_shares or name in gpu_shares)
             if claims is not None and needs_gpus:
                 why = gpu_refusal(claims, gpu_count, getattr(args, "gpu_hwmodel", None) or [])
+                if why:
+                    claims = None
+            # The nonce looked at, not spent, before the revocation lookup:
+            # a replayed token (its nonce spent, foreign or expired) costs no
+            # request to the control plane.
+            if claims is not None:
+                nonce, why = nonce_of(claims)
+                why = why or nonces.peek(nonce)
+                if why:
+                    claims = None
+            # Revocation, last before the nonce: a revoked result, or one
+            # whose status the control plane does not answer, spends none.
+            if claims is not None:
+                why = tee.revocation_refusal(claims)
                 if why:
                     claims = None
             if claims is not None:
@@ -1677,8 +1831,12 @@ def main(argv=None):
     if not args.measurement:
         sys.stderr.write(
             "  no --measurement given: any enclave whose attestation passed, in\n"
-            "  this tenant, gets the share. Name the measurements you expect.\n"
+            "  %s, gets the share. Name the measurements you expect.\n"
+            % ("tenant %s" % args.tenant if args.tenant else "ANY tenant")
         )
+    if not args.tenant:
+        sys.stderr.write("  WARNING: no --tenant given: a result for any tenant of this control plane is "
+                         "accepted; pass --tenant <your tenant id>\n")
     if args.customer_keys:
         sys.stderr.write("  customer keys: each --share is a WHOLE key, oCCAM holds no share; only tenant %s and "
                          "the measurements named get them\n" % args.tenant)

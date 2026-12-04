@@ -97,6 +97,37 @@ def test_a_nonce_is_used_once(cp):
         gate.admit(token, nonce)
 
 
+def test_the_web_relying_party_drops_expired_nonces_and_bounds_the_rest(cp, monkeypatch):
+    web = load("relying_party_web")
+    gate = web.Gate(issuer=cp.issuer, audience=cp.audience, jwks=cp.jwks, measurements={"ab" * 48})
+    stale = gate.new_nonce()
+    gate._nonces[stale] = time.monotonic() - 1  # expired, never presented
+    gate.new_nonce()
+    assert stale not in gate._nonces and gate.outstanding() == 1
+    monkeypatch.setattr(web, "MAX_NONCES", 2)
+    gate.new_nonce()
+    with pytest.raises(web.TooManyNonces):
+        gate.new_nonce()
+    assert gate.outstanding() == 2
+    server = web.make_server(gate, ("127.0.0.1", 0))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/nonce", timeout=10)  # noqa: S310
+        assert e.value.code == 503
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_web_relying_party_refuses_to_start_without_an_audience(cp, monkeypatch, capsys):
+    web = load("relying_party_web")
+    monkeypatch.setattr(web.occam, "audience_from_discovery", lambda doc: None)
+    monkeypatch.setattr(web, "make_server", lambda *a, **k: pytest.fail("started without an audience"))
+    rc = web.main(["--issuer", cp.issuer, "--measurement", "ab" * 48, "--allow-http"])
+    assert rc == 2 and "pass --audience" in capsys.readouterr().err
+
+
 def test_the_cvm_app_reads_its_secret(tmp_path):
     (tmp_path / "db-password").write_bytes(b"hunter2")
     assert load("cvm_app").read_secret("db-password", tmp_path) == b"hunter2"

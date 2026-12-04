@@ -341,8 +341,7 @@ to it with `secret_wrap` v2 (HPKE, X-Wing, hybrid post-quantum), never v1:
 `occam-share-releaser` requires the request's `recipient_pubkey_xwing_b64` to
 equal it, and with `--require-wrap-v2` refuses a result without it.
 
-**`enclave_encryption_key_mlkem1024p384`** (written and tested, not yet
-deployed): the enclave's MLKEM1024-P384 public key (1665 bytes: the
+**`enclave_encryption_key_mlkem1024p384`**: the enclave's MLKEM1024-P384 public key (1665 bytes: the
 ML-KEM-1024 encapsulation key, then the uncompressed P-384 point,
 base64url), present exactly when the attestation request sent
 `encryption_pubkey_mlkem1024p384` and the quote committed to every key

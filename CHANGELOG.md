@@ -6,53 +6,6 @@ All notable changes to `occam-sdk`. The format follows
 
 ## Unreleased
 
-### Changed (breaking)
-
-- Confidential inference: the one HPKE suite is now MLKEM1024-P384 (HPKE KEM
-  `0x0051`: ML-KEM-1024, the parameter set CNSA 2.0 approves, with P-384),
-  HKDF-SHA384, AES-256-GCM, replacing X-Wing (`0x647a`, ML-KEM-768 with
-  X25519, HKDF-SHA256). One suite at a time: `occam-ci-proxy` refuses a
-  gateway key configuration of X-Wing, or one offering HKDF-SHA256
-  (`key_suite`), and a gateway of the new suite refuses an X-Wing request.
-  The proxy and a gateway must move together. The OHTTP response keys are
-  derived with the suite's KDF (RFC 9458 section 4.4), HKDF-SHA384.
-- `occam.hpke_xwing` is renamed `occam.hpke_mlkem1024p384`: `MLKEM1024_P384`
-  and `MlKem1024P384Kem` (Npk and Nenc 1665 bytes, a 32-byte seed as private
-  key, the seed read as `secret_wrap` v3 reads it) replace `XWING` and
-  `XWingKem`; `KDF_HKDF_SHA384` is added; `labeled_extract` and
-  `labeled_expand` take a required `kdf_id` keyword; a `Context` carries its
-  `kdf_id`. RFC 9180's key schedule and exporter over `cryptography`'s
-  ML-KEM-1024 and P-384 (its own `KEM.MLKEM1024_P384` HPKE is single-shot,
-  without the exporter OHTTP needs), held to draft-ietf-hpke-pq-05 Appendix
-  A.6, exactly this suite, and to `cryptography`'s single-shot HPKE both
-  ways.
-- `occam.ohttp`: `SUITE` is `(0x0051, 0x0002, 0x0002)`; `KEM_XWING` is
-  removed, `KEM_MLKEM1024_P384` and `KDF_HKDF_SHA384` are added; a key
-  configuration of the suite is 1674 bytes; `ChunkedResponseReader` and
-  `ChunkSealer` take a required `kdf_id` keyword.
-
-`secret_wrap` v2 and the `okms` key mode keep X-Wing: unchanged.
-
-### Added
-
-- `secret_wrap` v3: `wrap_v3`, `unwrap_v3`, `mlkem1024p384_public_key`,
-  `DOMAIN_V3`, `MLKEM1024P384_PUBKEY_LEN`. HPKE base mode, single-shot,
-  MLKEM1024-P384 (ML-KEM-1024, the parameter set CNSA 2.0 approves, with
-  P-384), HKDF-SHA384, AES-256-GCM, through `cryptography`'s own HPKE (50.0.1
-  or newer, the floor unchanged). Held to draft-ietf-hpke-pq-05 Appendix A.6,
-  exactly this suite.
-- `wrap_for` takes an optional fourth argument, the enclave's MLKEM1024-P384
-  key: v3 whenever it is given, never v2 or v1 then.
-- The share releaser wraps to the key a result names in
-  `enclave_encryption_key_mlkem1024p384` with v3, requires the request's
-  `recipient_pubkey_mlkem1024p384_b64` to equal it, and takes
-  `--require-wrap-v3`.
-- `OccamClient.require_secret_wrap_v3`; `get_secret_wrap_policy` returns
-  `require_secret_wrap_v3` and `enclaves_without_mlkem1024p384_key` from a
-  service that has them.
-
-Not yet deployed by the service: a v3 release has not been observed.
-
 ## 1.1.0
 
 The first public release.
@@ -114,6 +67,13 @@ What this release does not hand you:
   release receipts, the published result lifetime.
 - `occam.relying_party_nonce`: the nonce a result can carry for you
   (`occam.relying_party_nonce.new()` works after a bare `import occam`).
+- `VerifyOptions` raises `ValueError` for an issuer that is not a
+  non-empty string (a `None` would turn the `iss` pin off) and for an
+  audience or nonce of another type; a `None` or empty audience is refused
+  by `verify` as a `VerificationError`. `verify` refuses `iat` or `nbf`
+  present and null, and an `iss`, `sub` or `jti` that is not a string.
+- `verify_signer_evidence` refuses a decision-plane report whose VMPL is not
+  0, as the service refuses one; `SnpReport.vmpl` carries it.
 - `occam.verify.parse_snp_tcb_floor` (and so `--min-snp-tcb`) reads a floor
   exactly as the service reads `OCCAM_SNP_MIN_TCB`: a component may carry a
   leading `+` and Unicode white space around it.
@@ -149,11 +109,11 @@ What this release does not hand you:
   occam.tcb_posture required` give the level each covered FMSPC needs.
   `require_tcb_posture(result, advisories=["INTEL-SA-..."])` accepts an
   Intel advisory of the baseline the result's FMSPC meets; Intel's
-  `tcb_status` is never read for the posture. **The service side of this is
-  not deployed yet**: until it is, a TDX result's posture is Intel's verdict
-  (`level` `intel_tcb_level`: `current` only when Intel's `tcbStatus` is
-  `UpToDate`, Intel's advisories each listed `behind`), which this SDK
-  reads and recomputes against the baseline's Intel entries.
+  `tcb_status` is never read for the posture. A TDX result whose posture is
+  Intel's verdict (`level` `intel_tcb_level`, from a service that does not
+  judge TDX against the baseline: `current` only when Intel's `tcbStatus` is
+  `UpToDate`, Intel's advisories each listed `behind`) is read too, and
+  recomputed against the baseline's Intel entries.
 - `--show-advisories`, `--refuse-advisory ID` (repeatable) and
   `--require-posture current` on `occam-share-releaser`, `occam-image
   releaser` (handed on to the share releaser and its printed unit) and
@@ -233,12 +193,25 @@ What this release does not hand you:
   `occam-image` cVM launched by Cloud Hypervisor (told from `cvm_image` by
   the measurement of the enclave's newest passing result, a value your
   whitelist holds from `compute_measurement(..., vmm="cloud-hypervisor")`;
-  not deployed yet: until it is, the service shows such a cVM `cvm_image`),
+  a service that does not tell them apart shows such a cVM `cvm_image`),
   `k8s_node`, `disk_bound_node`, `lab`, `unknown`. The SDK passes the value
   through unchanged: code that matches the roles exhaustively meets a new
   one.
-- `occam.secret_wrap` (HPKE with X-Wing, post-quantum) and
-  `occam.secret_split`.
+- `occam.secret_wrap`, a released secret's three forms: v3 (`wrap_v3`,
+  `unwrap_v3`, `mlkem1024p384_public_key`, `DOMAIN_V3`,
+  `MLKEM1024P384_PUBKEY_LEN`: HPKE base mode, single-shot, MLKEM1024-P384,
+  ML-KEM-1024 with P-384, HKDF-SHA384, AES-256-GCM, through `cryptography`'s
+  own HPKE, held to draft-ietf-hpke-pq-05 Appendix A.6), v2 (HPKE with
+  X-Wing, ML-KEM-768 with X25519, HKDF-SHA256) and v1 (ECIES over P-256).
+  `wrap_for(p256_pubkey, xwing_pubkey, plaintext, mlkem1024p384_pubkey=None)`
+  chooses: v3 whenever an MLKEM1024-P384 key is given (never v2 or v1
+  then), else v2 whenever an X-Wing key is given (never v1 then), else v1.
+  The `okms` key mode uses X-Wing. And `occam.secret_split`.
+  `occam.okms_release.Client` follows no redirect and reads at most 1 MiB
+  of an OKMS answer; `key_policy` holds the committed SEV-SNP TCB only.
+- `OccamClient.require_secret_wrap_v3`; `get_secret_wrap_policy` returns
+  `require_secret_wrap_v3` and `enclaves_without_mlkem1024p384_key` from a
+  service that has them.
 - `OccamClient.submit_policy_signature_confirmed` and
   `submit_whitelist_signature_confirmed`: a signature is a `POST`, never
   sent twice; after a lost answer or a `502`, `503` or `504` they read the
@@ -291,18 +264,27 @@ What this release does not hand you:
   and prints its public key and thumbprint.
 - `occam-host`: check a TEE server and, on request, prepare its operating
   system, on the server itself as root. `audit` is read-only: the platform
-  audit (ending `oCCAM READY - TEE type: SEV_SNP` or `TDX`, or `oCCAM NOT
-  READY`), then what is left, each item `OK`, `TODO`, `REBOOT`, `BIOS` or
-  `REFUSED`; `--json` prints one document, with each FAIL and WARN line
-  of the audit (`findings`). `configure` prints its plan and
+  audit (ending `oCCAM READY - TEE type: SEV_SNP` or `TDX`, `oCCAM NOT
+  READY` or `oCCAM PARTIAL`), then what is left, each item `OK`, `TODO`,
+  `REBOOT`, `BIOS` or `REFUSED` (read from the SEV-SNP check: none on
+  Intel); it exits 0 only on `oCCAM READY`. On Intel TDX a host is READY
+  only with SGX and SGX launch control present, its registration with Intel
+  `complete` and `qgsd` active. `--json` prints one document, with the
+  verdict, each item and each FAIL and WARN line of the audit
+  (`findings`). `configure` prints its plan and
   applies it only with `--yes`: on AMD SEV-SNP the kernel, the command line,
-  swap and AMD's QEMU, on Intel TDX Intel's DCAP packages, the registration,
-  the quote service and its watchdog, the command line and swap;
+  swap and AMD's QEMU, on Intel TDX Intel's DCAP packages (its apt key
+  accepted only under the fingerprint `occam-host` pins, which needs `gpg`),
+  swap and the command line, the registration (naming the BIOS settings
+  when it is not complete), the quote service and its watchdog;
   `--openstack --cp URL` prepares an OpenStack Nova SEV-SNP compute host,
   its firmware fetched with `occam-firmware`. It never reboots and never
   touches the BIOS. `scripts --out DIR` writes the bash scripts it runs
   and the cVM launcher `image-guest.sh`, which the package carries, each
-  with its SHA-256.
+  with its SHA-256. `image-guest.sh` reads nothing beside itself: for a TD
+  it reads the quote service's transport from `/etc/qgs.conf`.
+- `occam-agent fetch` and `occam-ci-proxy`: an unreadable `--ca-cert` is a
+  one-line error, exit 2.
 
 ### Confidential VM images
 
@@ -350,7 +332,32 @@ What this release does not hand you:
   launch, `source = build`, with its root hash.
 - `occam-share-releaser`: serve your share of split secrets to attested
   enclaves only, optionally bound to a release log. It verifies a token with
-  the checks of `occam.verify.verify`; `--issuer URL` also checks `iss`.
+  the checks of `occam.verify.verify`; `--issuer URL` also checks `iss`. It
+  wraps the share to the strongest key the result names: to
+  `enclave_encryption_key_mlkem1024p384` with `secret_wrap` v3, only when
+  the request's `recipient_pubkey_mlkem1024p384_b64` equals it
+  (`--require-wrap-v3` refuses a result that names none), else X-Wing (v2)
+  or P-256 (v1) the same way.
+- `occam-share-releaser` holds every cached signer key to the measurements
+  trusted at the moment a token arrives: a decision plane retired by a
+  statement, or aged out of the log, is refused even while its running
+  guests present the key verified before. With `--release-statements` the
+  directory is verified again when a statement file is added, changed or
+  removed, and at least every minute. The evidence is fetched and verified
+  outside the lock that guards the keys. Without `--tenant` its banner says
+  it serves ANY tenant of the control plane, with a warning.
+- `occam-image releaser --print-systemd-unit` with `--release-log-state`
+  makes the state file's directory writable (`ReadWritePaths=`), and refuses
+  a state file inside OUT, which the unit keeps read-only.
+- `occam-share-releaser` (and so `occam-image releaser`) asks the public
+  revocation lookup, `GET <cp>/.well-known/revocations/{jti}` on the control
+  plane `--signer-evidence` names, before it spends a token's nonce, and
+  refuses a revoked result and no answer alike (not reached, a status other
+  than 200, a body that is not the service's answer about that jti, a jti
+  that is not a UUID): its host must reach the control plane. The answer is
+  the operator's statement: it stops a result the operator withdrew, not the
+  operator. The lookup is asked only for a nonce it issued and has not
+  spent, so a replayed token costs no request to the control plane.
 - `occam.release_statement`, `occam.release_log`, `occam.dp_bundle`: signed
   release statements, their append-only log, and the decision plane's launch
   bundle recomputed on your machine.
@@ -360,9 +367,40 @@ What this release does not hand you:
 - `occam-k8s`, `occam.k8s_node`, `occam.k8s_pod`, `occam-k8s-controller`:
   pools of confidential Kubernetes nodes, attested pod identity, signed join
   and network secrets, revocation handling.
-- `occam-ci-proxy`, `occam.ohttp`, `occam.hpke_xwing`: an OpenAI-compatible
-  local endpoint whose requests are encrypted end to end to an attested
-  inference VM.
+- A WireGuard preshared key per pair of confidential Kubernetes nodes: the
+  network secret `OCCAM-K8S-NET/2` (`occam.k8s_join`: `wg-psk=` and
+  `peer-without-psk=` lines, `WgPskRoot`, `parse_wg_psk`; the node's
+  `net-config` refuses `OCCAM-K8S-NET/1`, `net-no-psk`), and in
+  `occam-k8s register` and `net set` the roots kept in
+  `image/keys/wg-psk.json`, `--wg-psk-from`, `--rotate-wg-psk`,
+  `--peer-without-psk`. Each pair derives its key (HKDF-SHA384) from the
+  root in use, on the node, in `occam-k8s-wg`. A node image takes only an
+  `OCCAM-K8S-NET/2` network secret, and its nodes have no WireGuard session
+  with the nodes of a pool whose image takes `OCCAM-K8S-NET/1` unless the
+  network secret names their measurement with `--peer-without-psk`:
+  `occam-k8s upgrade` moves such a pool, and refuses two pools whose nodes
+  would have no session (chapter 11 of the documentation).
+- `occam-ci-proxy`, `occam.ohttp`, `occam.hpke_mlkem1024p384`: an
+  OpenAI-compatible local endpoint whose requests are encrypted end to end
+  to an attested inference VM. One HPKE suite: MLKEM1024-P384 (HPKE KEM
+  `0x0051`: ML-KEM-1024, the parameter set CNSA 2.0 approves, with P-384),
+  HKDF-SHA384, AES-256-GCM. `occam-ci-proxy` refuses a gateway key
+  configuration of another suite, X-Wing (`0x647a`) or one offering
+  HKDF-SHA256 included (`key_suite`). The OHTTP response keys are derived
+  with the suite's KDF (RFC 9458 section 4.4), HKDF-SHA384.
+- `occam.hpke_mlkem1024p384`: `MLKEM1024_P384` and `MlKem1024P384Kem` (Npk
+  and Nenc 1665 bytes, a 32-byte seed as private key, the seed read as
+  `secret_wrap` v3 reads it), `KDF_HKDF_SHA384`; `labeled_extract` and
+  `labeled_expand` take a required `kdf_id` keyword; a `Context` carries its
+  `kdf_id`. RFC 9180's key schedule and exporter over `cryptography`'s
+  ML-KEM-1024 and P-384 (its own `KEM.MLKEM1024_P384` HPKE is single-shot,
+  without the exporter OHTTP needs), held to draft-ietf-hpke-pq-05 Appendix
+  A.6, exactly this suite, and to `cryptography`'s single-shot HPKE both
+  ways.
+- `occam.ohttp`: `SUITE` is `(0x0051, 0x0002, 0x0002)`;
+  `KEM_MLKEM1024_P384` and `KDF_HKDF_SHA384`; a key configuration of the
+  suite is 1674 bytes; `ChunkedResponseReader` and `ChunkSealer` take a
+  required `kdf_id` keyword.
 - `python -m occam.inference_node`: the recipe of a confidential inference
   image (llama.cpp `b12774` on a CPU, vLLM on GPUs).
 
@@ -396,6 +434,8 @@ What this release does not hand you:
   `occam.release_statement.sign` and `load_private_key`,
   `occam.dp_bundle.make` and `occam-firmware publish` are operator tools,
   outside the customer's surface.
+- The test suite stops at collection when the installed `cryptography` is
+  below the floor `pyproject.toml` declares.
 - The package ships `py.typed`, the full Apache-2.0 licence text and a
   `NOTICE` naming the provenance of the AMD material it bundles; its
   classifiers name the platforms and the Python version it is tested on

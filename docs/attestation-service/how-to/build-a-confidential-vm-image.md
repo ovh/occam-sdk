@@ -233,7 +233,7 @@ How each mode works:
 | Who could open your disks without you | whoever controls the control plane and its key store (OKMS) | nobody: oCCAM's share alone opens nothing | nobody: oCCAM holds nothing |
 | What you run | nothing after `register` | `occam-image releaser`, reachable by the cVMs at every boot | the same, holding the whole keys |
 | Policy | `require_split_secret: false` (the tenant [hardening report](../reference/api-reference.md#hardening-report) counts such policies) | `require_split_secret: true` | `require_split_secret: true` (no value is stored under it) |
-| A revoked cVM | refused by oCCAM at once | refused by oCCAM at once (its share) | your releaser does not ask oCCAM: a result issued before the revocation is accepted until it expires (at most 3600 s) |
+| A revoked cVM | refused by oCCAM at once | refused by oCCAM at once (its share) | refused by your releaser: it asks oCCAM's public revocation lookup for every result before it releases, and refuses when no answer comes |
 | Verified on SEV-SNP | ● booted, the running agent attesting | ● booted; releaser stopped → disks locked | ● booted, both disk keys handed over by your releaser alone, none released by oCCAM; releaser stopped → disks locked; Kubernetes nodes run in this mode too |
 | Verified on TDX | ● booted, keys released, the running agent attesting | ● booted, both shares released, the running agent attesting `UpToDate`; releaser stopped → disks locked | ● booted, its keys handed over by the customer's releaser, `verified` and `UpToDate`; a Kubernetes TDX node too |
 
@@ -252,7 +252,7 @@ How each mode works:
   key of the image. `register` stores no secret, and refuses an image whose
   `<image id>-*` secrets the service already holds. The price: your releaser
   holds the keys whole (whoever holds `keys/*.kept` opens every cVM of the
-  image), it is the only gate, it checks no revocation, no receipt exists,
+  image), it is the only gate (its revocation check is oCCAM's word), no receipt exists,
   and no cVM of the image boots while it is down. Run it with
   `occam-image releaser`, which passes `--customer-keys`, `--tenant`,
   `--measurement` and `--policy-signer`, and pins the decision plane by
@@ -775,8 +775,10 @@ The verified launches used
 `occam/_image_assets/image-guest.sh`), which refuses artefacts or a firmware
 that are not the manifest's before it launches and writes the serial console
 to `console.log`; it is launcher tooling, run on the TEE host. The packaged
-copy launches SEV-SNP only: a TD's launch reads
-`tdx-lab.sh` beside it, which only a checkout has.
+copy needs no file beside it: for a TD it reads the quote service's
+transport from `/etc/qgs.conf` itself (the Unix socket, Intel's default, or
+the vsock port the file names). A TD launched from the packaged copy, rather
+than from a checkout, has not yet been observed on a TDX host.
 
 Ask the launcher for the serial console when a cVM does not come up: it is the
 only place the cVM says why ([When the cVM stops](#when-the-cvm-stops)).
@@ -841,7 +843,7 @@ python3 -m venv .venv && . .venv/bin/activate
 python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"   # or ".[image]" in a checkout of the public repository
 # the agent package, fetched and checked as in "Before you start" (signing key, CHECKSUMS.sig, the .deb's hash)
 dpkg-deb -x occam-agent_<version>_amd64.deb agent-pkg
-sha256sum OVMF.fd      # a8135e3d…a72e: Ubuntu 25.10's ovmf package, /usr/share/ovmf/OVMF.fd
+sha256sum OVMF.fd      # 83e3549c…d2be: Ubuntu 25.10's ovmf 2025.02-8ubuntu3.2, /usr/share/ovmf/OVMF.fd
 occam-image build --qcow2 app.qcow2 --profile tdx-u2510-4c-8g --key-mode whole --acknowledge-operator-access --net dhcp \
     --cp "$OCCAM" --tenant <your tenant id> --region <region-name> \
     --agent agent-pkg/usr/bin/occam-agent --ovmf OVMF.fd --out out/ --build-container
@@ -918,10 +920,13 @@ address. `--listen` is not needed for such an image:
 
 What differs from SEV-SNP:
 
-- **The firmware** is Ubuntu 25.10's `ovmf 2025.02-8ubuntu3`,
-  `/usr/share/ovmf/OVMF.fd`, SHA-256 `a8135e3d…a72e`; any copy with that
+- **The firmware** is Ubuntu 25.10's `ovmf 2025.02-8ubuntu3.2`,
+  `/usr/share/ovmf/OVMF.fd`, SHA-256 `83e3549c…d2be`; any copy with that
   SHA-256 is the profile's firmware, and nothing has to come from the
-  operator.
+  operator. A host whose installed `ovmf` package is older takes the file
+  from that version's `.deb` ([obtain and verify the firmware](obtain-and-verify-firmware.md#tdx-the-distributions-package)),
+  or `occam-image build --firmware` fetches the profile's firmware from the
+  control plane, checked by its SHA-256.
 - **The measurement** is the TD measurement, SHA-384 over MRTD and RTMR0-2:
   the kernel is measured into RTMR1, the initramfs and command line into
   RTMR2. `register` sends the image's kernel Authenticode digest, initramfs

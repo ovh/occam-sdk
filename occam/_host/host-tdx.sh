@@ -52,9 +52,11 @@
 #                       the file already holds both and no iommu=pt.
 #   all                 install, register, qcnl --pcs, qgs, then
 #                       qgs-watchdog install, status; with --with-swap-off,
-#                       swap-off too (after qgs); with --with-grub, grub too
-#                       (after qgs); with --with-kernel-pin, kernel-pin hold
-#                       too
+#                       swap-off too and with --with-grub, grub too, both
+#                       after install and before register (so that a
+#                       registration the BIOS stops still leaves the
+#                       command line written); with --with-kernel-pin,
+#                       kernel-pin hold too
 #   kernel-pin status|hold|release
 #                       (opt-in) the running kernel held: apt-mark hold on
 #                       its packages and metapackages, and an
@@ -132,6 +134,12 @@ readonly VERSION="1.0.0"
 readonly INTEL_REPO="https://download.01.org/intel-sgx/sgx_repo/ubuntu"
 readonly INTEL_KEY_URL="${INTEL_REPO}/intel-sgx-deb.key"
 readonly INTEL_KEYRING="/etc/apt/keyrings/intel-sgx-keyring.asc"
+# The fingerprint of Intel's apt signing key ("Intel(R) Software Development
+# Products"), pinned: the key INTEL_KEY_URL serves is refused unless it is
+# this one key. Read on the key the repository serves and on
+# keyserver.ubuntu.com, which agree. A key Intel extends keeps it; a key
+# Intel replaces is refused until this line moves.
+readonly INTEL_KEY_FPR="150434D1488BF80308B69398E5C7F0FA1C6C6C3C"
 readonly INTEL_LIST="/etc/apt/sources.list.d/intel-sgx.list"
 # msr-tools (Ubuntu's): status reads the seven TDX MSR fields
 # with its rdmsr; installed with Intel's packages, simulated with them.
@@ -1244,6 +1252,35 @@ cmd_status() {
 
 need_root() { [ "$DRY_RUN" = true ] || [ "$(id -u)" -eq 0 ] || die "run as root (sudo), or with --dry-run"; }
 
+# key_fprs COLONS: the primary keys' fingerprints in the output of
+# `gpg --show-keys --with-colons`, one a line (a subkey's are not listed).
+key_fprs() {
+    printf '%s\n' "$1" | awk -F: '$1 == "pub" { want = 1; next }
+        $1 == "fpr" && want { print $10; want = 0; next }
+        $1 == "sub" || $1 == "ssb" { want = 0 }'
+}
+
+# intel_key_fetch DEST: Intel's apt key fetched, then written to DEST only
+# when it is the one key INTEL_KEY_FPR names; read by gpg in a keyring of
+# its own, so root's is not touched.
+intel_key_fetch() {
+    local dest="$1" tmp home fprs
+    command -v gpg >/dev/null 2>&1 \
+        || { echo "no gpg: Intel's apt key cannot be checked against its pinned fingerprint (apt-get install gnupg)"; return 1; }
+    tmp=$(mktemp); home=$(mktemp -d)
+    if ! curl -fsSL "$INTEL_KEY_URL" -o "$tmp"; then
+        rm -rf "$tmp" "$home"; echo "${INTEL_KEY_URL}: not fetched"; return 1
+    fi
+    fprs=$(key_fprs "$(GNUPGHOME="$home" gpg --batch --show-keys --with-colons "$tmp" 2>/dev/null || true)")
+    if [ "$fprs" != "$INTEL_KEY_FPR" ]; then
+        rm -rf "$tmp" "$home"
+        echo "refused: ${INTEL_KEY_URL} serves the key(s) $(printf '%s' "${fprs:-none}" | tr '\n' ' '), not the pinned ${INTEL_KEY_FPR}"
+        return 1
+    fi
+    install -m 0644 "$tmp" "$dest"
+    rm -rf "$tmp" "$home"
+}
+
 # The simulation runs against the host's own lists plus Intel's, in a
 # temporary directory: /etc/apt and /var/lib/apt are not touched.
 simulate_install() {
@@ -1251,7 +1288,7 @@ simulate_install() {
     mkdir -p "$t/keyrings" "$t/parts"
     cp -a /var/lib/apt/lists "$t/lists"; mkdir -p "$t/lists/partial"
     cp /etc/apt/sources.list.d/* "$t/parts/" 2>/dev/null || true
-    curl -fsSL "$INTEL_KEY_URL" -o "$t/keyrings/intel-sgx.asc"
+    intel_key_fetch "$t/keyrings/intel-sgx.asc" || { rm -rf "$t"; return 1; }
     echo "deb [signed-by=$t/keyrings/intel-sgx.asc arch=amd64] ${INTEL_REPO} ${SUITE} main" > "$t/parts/intel-sgx.list"
     local opts=(-o "Dir::State::Lists=$t/lists" -o "Dir::Etc::SourceParts=$t/parts" -o "Dir::Etc::SourceList=/etc/apt/sources.list")
     apt-get "${opts[@]}" update -qq 2>&1 | grep -v unsandboxed || true
@@ -1269,7 +1306,7 @@ simulate_install() {
 
 install_packages() {
     install -d /etc/apt/keyrings
-    curl -fsSL "$INTEL_KEY_URL" -o "$INTEL_KEYRING"
+    intel_key_fetch "$INTEL_KEYRING" || return 1
     echo "deb [signed-by=${INTEL_KEYRING} arch=amd64] ${INTEL_REPO} ${SUITE} main" > "$INTEL_LIST"
     apt-get update -qq 2>&1 | grep -v unsandboxed || true
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${PACKAGES[@]}"
@@ -1282,7 +1319,7 @@ cmd_install() {
     plan "apt-get -s install --no-install-recommends ${pkgs}against /var/lib/apt/lists + ${INTEL_REPO} ${SUITE}, in a temporary directory" \
          "refused if any line is Remv or Purg, or an Inst whose package is already installed (its version in brackets right after the name: upgrade, downgrade, reinstall)"
     run_step "install: packages" install_packages
-    plan "curl -fsSL ${INTEL_KEY_URL} -o ${INTEL_KEYRING}" \
+    plan "curl -fsSL ${INTEL_KEY_URL} -o ${INTEL_KEYRING}, refused unless its fingerprint is ${INTEL_KEY_FPR}" \
          "echo 'deb [signed-by=${INTEL_KEYRING} arch=amd64] ${INTEL_REPO} ${SUITE} main' > ${INTEL_LIST}" \
          "apt-get update; apt-get install -y --no-install-recommends ${pkgs}"
     run_step "install: memlock limit" memlock_write "$MEMLOCK_FILE"
@@ -1361,7 +1398,9 @@ register_platform() {
     for f in "${EFIVARS}"/SgxRegistrationStatus-*; do [ -f "$f" ] && od_line=$(od -A d -t x1 "$f" | head -n 1); done
     local st; st=$(reg_status_from_od "$od_line")
     echo "UEFI registration status: ${st} (${od_line#* })"
-    [ "$st" = complete ]
+    [ "$st" = complete ] && return 0
+    echo "the platform is not registered with Intel: in the BIOS, enable SGX and SGX Auto MP Registration (and SGX Package Info In-Band Access on two sockets or more), reboot, then run this again; no TD on this host gets a quote until the status reads complete"
+    return 1
 }
 
 cmd_register() {
@@ -1647,9 +1686,12 @@ main() {
         grub)     cmd_grub ;;
         swap-off) cmd_swap_off ;;
         kernel-pin) cmd_kernel_pin "${args[@]:1}" ;;
-        all)      cmd_install; cmd_register; cmd_qcnl --pcs; cmd_qgs
+        all)      cmd_install
+                  # Before register, which the BIOS can stop: the command
+                  # line is then written, and one reboot serves both.
                   [ "$WITH_SWAP_OFF" != true ] || cmd_swap_off
                   [ "$WITH_GRUB" != true ] || cmd_grub
+                  cmd_register; cmd_qcnl --pcs; cmd_qgs
                   [ "$WITH_KERNEL_PIN" != true ] || cmd_kernel_pin hold
                   # The QGS watchdog: installed by every `all`, idempotent
                   # (the units rewritten, the timer enabled again).

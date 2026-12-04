@@ -579,12 +579,9 @@ makes it decide with `tcb_posture_required` (the four modes deployed; no `report
   nodes until their hosts are patched.
 - `advisories`, with `tcb_posture_advisories` naming them (for example
   `["AMD-SB-3059"]`): an attestation passes only when each named bulletin is
-  listed `met`. A new bulletin does not move it. On Intel TDX, the deployed
-  service's posture is Intel's own verdict, whose advisories are each
-  `behind`, so no named bulletin is ever `met`: today, name advisories in a
-  policy for AMD SEV-SNP nodes. *Written and tested, not yet deployed:* a TDX
-  posture judged like a SEV-SNP one against the baseline's Intel entries
-  (`INTEL-SA-...`), where a named Intel advisory is `met` once the node's
+  listed `met`. A new bulletin does not move it. On Intel TDX the posture
+  is judged like a SEV-SNP one against the baseline's Intel entries
+  (`INTEL-SA-...`): a named Intel advisory is `met` once the node's
   platform reaches the level that fixes it.
 
 Intel's `tcb_status` (`UpToDate`, `OutOfDate`, ...) is a different thing:

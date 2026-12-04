@@ -792,7 +792,12 @@ def main(argv: list[str] | None = None) -> int:
         ohttp.check_available()  # say now that this cryptography has no ML-KEM, not at the first request
     except (ValueError, OccamError) as exc:
         p.error(str(exc))
-    context = ssl.create_default_context(cafile=args.ca_cert) if args.ca_cert else None
+    context = None
+    if args.ca_cert:
+        try:
+            context = ssl.create_default_context(cafile=args.ca_cert)
+        except OSError as exc:  # ssl.SSLError included: a missing file or no PEM certificate in it
+            p.error(f"--ca-cert {args.ca_cert}: not a readable PEM CA certificate ({exc})")
     gateway = GatewayClient(args.gateway, context=context)
     proxy = Proxy(gateway, policy, context=context, reverify_secs=args.reverify_secs)
     if args.check:

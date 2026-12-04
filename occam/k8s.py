@@ -34,6 +34,7 @@ both.
         --key tenant.pem --client-secret-file F
     occam-k8s join status --pool DIR --client-secret-file F [--json]
     occam-k8s net set --pool DIR --decision-plane-measurement HEX96 [--peer-measurement HEX96 ...] \\
+        [--peer-without-psk HEX96 ...] [--wg-psk-from POOL] [--rotate-wg-psk] \\
         [--cluster-cidr CIDR] [--egress-registry HOST ...] [--releaser-stopped] --key tenant.pem \\
         --client-secret-file F
     occam-k8s declare-kubernetes --pool DIR --client-secret-file F
@@ -159,12 +160,25 @@ What each command holds:
   a node takes either value only so signed and refuses an epoch below the
   highest it accepted. A pool whose nodes pin no key is refused: build a new
   pool and ``upgrade`` to it.
+
+- The mesh's WireGuard preshared keys: a pool built since
+  (``pool.json``'s ``image.wg_psk``) stores an ``OCCAM-K8S-NET/2`` network
+  secret, which carries 1 or 2 roots (:func:`wg_psk_for`), kept here in
+  ``image/keys/wg-psk.json`` (0600); each pair of nodes derives its key from
+  the root in use (``occam-k8s-wg``'s ``internal/wgpsk``). Every pool of a
+  cluster carries the same roots (``--wg-psk-from``); ``net set
+  --rotate-wg-psk`` adds one, in use two hours later. A pool built before
+  reads ``OCCAM-K8S-NET/1`` and gets it still; a node built since refuses it.
+  While ``upgrade`` replaces such a pool, the new pool names the old
+  measurement with ``--peer-without-psk``, and :func:`wg_psk_upgrade_problem`
+  refuses an upgrade whose two pools would not peer.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import dataclasses
 import datetime
 import hashlib
 import json
@@ -367,6 +381,8 @@ def validate_pool(doc: Any) -> dict[str, Any]:
           f"{SIGNED_SECRETS}: null or {{k8s-join, k8s-net, pod-<NAME>}} epochs, 1 to 2^63 - 1")
     # Whether the pool's nodes take a pod secret only signed.
     _need(isinstance(img.get(POD_SECRETS_SIGNED, False), bool), f"image.{POD_SECRETS_SIGNED}: a boolean")
+    # Whether the pool's nodes require a WireGuard preshared key root.
+    _need(isinstance(img.get(WG_PSK, False), bool), f"image.{WG_PSK}: a boolean")
     creds = doc.get("credentials")
     _need(isinstance(creds, list) and all(isinstance(c, dict) and isinstance(c.get("id"), str) for c in creds),
           "credentials: a list of {id, file, max_nodes, expires_at, revoked}")
@@ -401,7 +417,7 @@ def new_pool(m: dict[str, Any], *, net: str, tenant: str, recipe_manifest_sha256
                   "tenant": tenant, "expected_measurement": m.get("expected_measurement"),
                   "recipe_manifest_sha256": recipe_manifest_sha256,
                   "policy_signer": policy_signer, "policy_min_epoch": policy_min_epoch,
-                  POD_SECRETS_SIGNED: True},
+                  POD_SECRETS_SIGNED: True, WG_PSK: True},
         "registered": None, "credentials": [], "instances": [],
     }
 
@@ -819,10 +835,162 @@ def _join_args(a: argparse.Namespace) -> tuple[str, str, str] | None:
     return a.join_server, a.join_token, a.join_ca
 
 
-def net_secret(m: dict[str, Any], a: argparse.Namespace) -> bytes | None:
+#: The ``pool.json`` flag (``image.wg_psk``) of a pool whose nodes require a
+#: WireGuard preshared key root in their network secret (``OCCAM-K8S-NET/2``):
+#: absent in a pool built before, whose nodes read
+#: ``OCCAM-K8S-NET/1`` only.
+WG_PSK = "wg_psk"
+#: The pool's preshared key roots, under the image's keys (0600): this
+#: tool's copy, which every later ``net set`` renders again. Secret: whoever
+#: holds it derives every pair's key of the cluster.
+WG_PSK_FILE = "wg-psk.json"
+#: How far ahead ``net set --rotate-wg-psk`` starts the new root: every node
+#: claims the network secret again within :data:`JOIN_REFRESH_SECS`, so
+#: every node holds the new root before any uses it.
+WG_PSK_LEAD_SECS = 2 * 3600
+
+
+@dataclasses.dataclass(frozen=True)
+class WgPsk:
+    """The preshared key lines of a network secret: the roots (1 or 2) and the
+    peer measurements set without a key."""
+
+    roots: tuple[k8s_join.WgPskRoot, ...]
+    without: tuple[str, ...] = ()
+
+
+def wg_psk_path(pool: pathlib.Path) -> pathlib.Path:
+    return _image_dir(pool) / "keys" / WG_PSK_FILE
+
+
+def load_wg_psk(path: pathlib.Path) -> tuple[k8s_join.WgPskRoot, ...] | None:
+    """The roots kept at ``path``, or None when there is no file;
+    :class:`K8sError` when it does not read."""
+    if not path.is_file():
+        return None
+    try:
+        doc = json.loads(path.read_text(encoding="ascii"))
+        roots = tuple(k8s_join.parse_wg_psk(f"{r['epoch']} {r['from']} {r['root']}") for r in doc["roots"])
+        k8s_join._check_wg_psk([r.line() for r in roots])
+    except (OSError, ValueError, KeyError, TypeError, k8s_join.NetRefused) as e:
+        raise K8sError(f"{path} does not read as the pool's WireGuard preshared key roots ({e}). Nothing was sent") \
+            from None
+    return roots
+
+
+def save_wg_psk(pool: pathlib.Path, roots: tuple[k8s_join.WgPskRoot, ...]) -> pathlib.Path:
+    """``roots`` written to the pool's :data:`WG_PSK_FILE` (0600), beside then
+    renamed over: before the network secret that carries them is sent, so the
+    tool never loses a root a node holds."""
+    path = wg_psk_path(pool)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    doc = {"roots": [{"epoch": r.epoch, "from": r.start, "root": r.root.hex()} for r in roots]}
+    image._write_private_text(tmp, json.dumps(doc, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+    return path
+
+
+def wg_psk_for(pool: pathlib.Path, doc: dict[str, Any], a: argparse.Namespace, *,
+               now: float | None = None, urandom: Callable[[int], bytes] = os.urandom,
+               log: Callable[[str], None] = _say) -> WgPsk | None:
+    """The preshared key lines of the network secret ``register`` or ``net
+    set`` is about to render, or None for a pool built before
+    the preshared keys (its nodes read ``OCCAM-K8S-NET/1``; the options are refused there).
+    Nothing is written: :func:`save_wg_psk` after the secret rendered.
+
+    The roots: ``--wg-psk-from POOL``'s (another pool of the same cluster: a
+    pair of nodes of two pools derives its key from the same root, so every
+    pool of a cluster carries the same roots), else this pool's file, else
+    one new root (32 bytes of ``os.urandom``, epoch 1, from now) when the pool
+    has never stored one. A root whose successor's ``from`` has passed is
+    dropped. ``--rotate-wg-psk`` adds a new root from
+    :data:`WG_PSK_LEAD_SECS` ahead (refused while one is still ahead): give
+    the same rotated file to the other pools of the cluster with
+    ``--wg-psk-from`` before that time."""
+    without = tuple(x.lower() for x in (getattr(a, "peer_without_psk", None) or []))
+    rotate = bool(getattr(a, "rotate_wg_psk", False))
+    source = getattr(a, "wg_psk_from", None)
+    if not doc["image"].get(WG_PSK):
+        if without or rotate or source:
+            raise K8sError("--peer-without-psk, --rotate-wg-psk and --wg-psk-from are for a pool built with the preshared keys "
+                           "(its nodes require a WireGuard preshared key); this pool's nodes read none. Build a new "
+                           f"pool and move to it ({PROG} upgrade). Nothing was sent")
+        return None
+    t = int(time.time() if now is None else now)
+    mine = wg_psk_path(pool)
+    if source:
+        roots = load_wg_psk(wg_psk_path(pathlib.Path(source)))
+        if roots is None:
+            raise K8sError(f"--wg-psk-from {source}: no {wg_psk_path(pathlib.Path(source))}. Nothing was sent")
+        held = load_wg_psk(mine)
+        if held is not None and held != roots:
+            log(f"the pool's WireGuard preshared key roots replaced by {source}'s: a node of this pool and a node "
+                "still on the old roots have no session until both claimed the new network secret")
+    else:
+        roots = load_wg_psk(mine)
+    if roots is None:
+        recorded = ((doc.get("registered") or {}).get("net") or {}).get("wg_psk")
+        if recorded:
+            raise K8sError(f"{mine} is missing while the network secret last stored carries roots (epochs "
+                           f"{', '.join(str(r['epoch']) for r in recorded)}): a new root would cut every link of "
+                           "the mesh until every node claimed it. Restore the file, or give --wg-psk-from another "
+                           "pool of the cluster. Nothing was sent")
+        roots = (k8s_join.WgPskRoot(1, t, urandom(32)),)
+        log(f"a new WireGuard preshared key root (epoch 1), kept in {mine} (0600): every pool of this cluster "
+            f"carries it (--wg-psk-from {pool})")
+    while len(roots) > 1 and roots[1].start <= t:
+        roots = roots[1:]
+    if rotate:
+        if roots[-1].start > t:
+            raise K8sError(f"a root (epoch {roots[-1].epoch}) is already ahead, from {_utc(roots[-1].start)}: rotate "
+                           "again once it is in use. Nothing was sent")
+        new = k8s_join.WgPskRoot(roots[-1].epoch + 1, t + WG_PSK_LEAD_SECS, urandom(32))
+        roots = (*roots, new)
+        log(f"a new WireGuard preshared key root (epoch {new.epoch}) in use from {_utc(new.start)}: give it to the "
+            "cluster's other pools before then (net set --wg-psk-from)")
+    return WgPsk(roots=tuple(roots), without=without)
+
+
+def wg_psk_upgrade_problem(old_pool: pathlib.Path, old: dict[str, Any], new_pool: pathlib.Path,
+                           new: dict[str, Any]) -> str | None:
+    """Why the nodes of ``new`` would have no WireGuard session with those of
+    ``old`` while ``occam-k8s upgrade`` replaces one by the other, or None:
+    a new pool built before the preshared keys has nothing to agree on; one built
+    since needs, against an old pool built since too, the same roots in both
+    pools' files, and against an old pool built before, the old measurement
+    among its ``peers_without_psk`` (its nodes have no preshared key)."""
+    if not new["image"].get(WG_PSK):
+        return None
+    rec = ((new.get("registered") or {}).get("net") or {})
+    if not rec.get("wg_psk"):
+        return (f"the new pool's network secret carries no WireGuard preshared key root as {new_pool}/{POOL_FILE} "
+                f"records it: store it again ({PROG} net set --pool {new_pool} ...)")
+    if old["image"].get(WG_PSK):
+        mine, theirs = load_wg_psk(wg_psk_path(old_pool)), load_wg_psk(wg_psk_path(new_pool))
+        if mine is None or theirs is None or mine != theirs:
+            return (f"the two pools do not carry the same WireGuard preshared key roots ({wg_psk_path(old_pool)}, "
+                    f"{wg_psk_path(new_pool)}): a new node and an old one would have no session. Run `{PROG} net set "
+                    f"--pool {new_pool} ... --wg-psk-from {old_pool}` and let the new nodes claim it")
+        return None
+    old_m = old["registered"]["measurement"].lower()
+    if old_m not in (rec.get("peers_without_psk") or []):
+        return (f"the old pool's nodes have no WireGuard preshared key (built before the preshared keys) and the new pool's "
+                f"network secret does not name their measurement {old_m[:16]}... without one: run `{PROG} net set "
+                f"--pool {new_pool} ... --peer-measurement {old_m} --peer-without-psk {old_m}` first")
+    return None
+
+
+def _utc(ts: int) -> str:
+    return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def net_secret(m: dict[str, Any], a: argparse.Namespace, psk: WgPsk | None = None) -> bytes | None:
     """The network secret's bytes (:func:`occam.k8s_join.render_net`) from
     ``register``'s options, checked before any request, or None when no
     ``--decision-plane-measurement`` is given (the service's value is kept).
+    With ``psk`` (:func:`wg_psk_for`), ``OCCAM-K8S-NET/2``, its preshared key
+    lines included; without, ``OCCAM-K8S-NET/1`` (a pool built before the preshared keys).
 
     The peers a node admits: the image's own expected measurement, always
     first, then each ``--peer-measurement``. The decision-plane measurements
@@ -832,9 +1000,12 @@ def net_secret(m: dict[str, Any], a: argparse.Namespace) -> bytes | None:
     by the node, or the node is replaced."""
     dps = [d.lower() for d in (a.decision_plane_measurement or [])]
     if not dps:
-        if a.peer_measurement or a.egress_registry or a.cluster_cidr is not None:
-            raise K8sError("--peer-measurement, --cluster-cidr and --egress-registry write the network secret, "
-                           "which needs --decision-plane-measurement. Nothing was sent")
+        if (a.peer_measurement or a.egress_registry or a.cluster_cidr is not None
+                or getattr(a, "peer_without_psk", None) or getattr(a, "rotate_wg_psk", False)
+                or getattr(a, "wg_psk_from", None)):
+            raise K8sError("--peer-measurement, --peer-without-psk, --cluster-cidr, --egress-registry, "
+                           "--rotate-wg-psk and --wg-psk-from write the network secret, which needs "
+                           "--decision-plane-measurement. Nothing was sent")
         return None
     em = m.get("expected_measurement")
     if em is None:
@@ -842,7 +1013,9 @@ def net_secret(m: dict[str, Any], a: argparse.Namespace) -> bytes | None:
                        "Nothing was sent")
     peers = [em] + [x.lower() for x in (a.peer_measurement or [])]
     try:
-        return k8s_join.render_net(dps, peers, a.cluster_cidr or DEFAULT_CLUSTER_CIDR, list(a.egress_registry or []))
+        return k8s_join.render_net(dps, peers, a.cluster_cidr or DEFAULT_CLUSTER_CIDR, list(a.egress_registry or []),
+                                   wg_psk=None if psk is None else psk.roots,
+                                   peers_without_psk=() if psk is None else psk.without)
     except k8s_join.NetRefused as e:
         raise K8sError(f"the network secret is refused: {e}. Nothing was sent") from None
 
@@ -852,10 +1025,17 @@ def net_record(net: bytes) -> dict[str, Any]:
     (``registered.net``): its pins as :func:`occam.k8s_join.parse_net`
     reads them back from the very bytes stored, and when. A public record
     (measurements, a network, registries), never what a node holds: a node
-    takes a new value at its next claim."""
+    takes a new value at its next claim. Of the preshared key roots
+    (``OCCAM-K8S-NET/2``), their epochs and starts only, never a root."""
     parsed = k8s_join.parse_net(net)
-    return {"decision_plane": list(parsed.decision_plane), "peers": list(parsed.peers),
-            "cluster_cidr": parsed.cluster_cidr, "registries": list(parsed.registries), "stored_at": _now()}
+    rec: dict[str, Any] = {"decision_plane": list(parsed.decision_plane), "peers": list(parsed.peers),
+                           "cluster_cidr": parsed.cluster_cidr, "registries": list(parsed.registries),
+                           "stored_at": _now()}
+    if parsed.version == 2:
+        rec["wg_psk"] = [{"epoch": r.epoch, "from": r.start}
+                         for r in (k8s_join.parse_wg_psk(v) for v in parsed.wg_psk)]
+        rec["peers_without_psk"] = list(parsed.peers_without_psk)
+    return rec
 
 
 def _write_tmp(path: pathlib.Path, data: bytes, log: Callable[[str], None]) -> None:
@@ -888,9 +1068,12 @@ def cmd_register(a: argparse.Namespace, *, api: Any = None, log: Callable[[str],
         problem = join_ca_problem(doc.get("registered"), join)
         if problem:
             raise K8sError(f"{problem}. Nothing was sent")
-    net = net_secret(m, a)                               # before any request
+    psk = wg_psk_for(pool, doc, a, log=log) if a.decision_plane_measurement else None
+    net = net_secret(m, a, psk)                          # before any request
     allowlist = _allowlist_arg(doc, a.allowlist, clear=False) if a.allowlist else None   # before any request too
     key = _load_key(a)
+    if psk is not None:
+        save_wg_psk(pool, psk.roots)                     # kept before the secret that carries them is sent
     # Each value signed by the key the pool's nodes pin, before
     # any request; `join` and `net` stay the payloads, which pool.json's
     # records read.
@@ -2509,11 +2692,19 @@ def cmd_net_set(a: argparse.Namespace, *, api: Any = None, log: Callable[[str], 
         a.cluster_cidr = rec["cluster_cidr"]
     if a.egress_registry is None and rec.get("registries"):
         a.egress_registry = list(rec["registries"])
-    net = net_secret(m, a)                               # before any request
+    # The peers set without a preshared key too, those still among
+    # the peers given: dropping the old pool's --peer-measurement drops it.
+    if getattr(a, "peer_without_psk", None) is None and rec.get("peers_without_psk"):
+        given = {x.lower() for x in (a.peer_measurement or [])}
+        a.peer_without_psk = [x for x in rec["peers_without_psk"] if x in given]
+    psk = wg_psk_for(pool, doc, a, log=log) if a.decision_plane_measurement else None
+    net = net_secret(m, a, psk)                          # before any request
     if net is None:
         raise K8sError("give --decision-plane-measurement: the network secret names the decision plane's "
                        "measurements. Nothing was sent")
     key = _load_key(a)
+    if psk is not None:
+        save_wg_psk(pool, psk.roots)                     # kept before the secret that carries them is sent
     if is_customer(doc):
         if doc.get("registered") is None:
             raise K8sError(f"the pool's image is not registered: run `{PROG} register --pool {pool} ...` first. "
@@ -2545,6 +2736,20 @@ def _auth(p: argparse.ArgumentParser) -> None:
                    help="send a request again up to N times (0 to 10) on no answer or a 502, 503 or 504, never "
                         "on a 4xx; a signature is read back before it is sent again, at the same epoch "
                         "(default %(default)s, about a minute; 0 turns it off)")
+
+
+def _wg_psk_args(p: argparse.ArgumentParser) -> None:
+    """The preshared key options of the network secret."""
+    p.add_argument("--peer-without-psk", action="append", metavar="HEX96",
+                   help="a --peer-measurement whose nodes have no WireGuard preshared key (a pool built before "
+                   "the preshared keys, while it is upgraded): set without one, X25519 only (0 to 15; net set keeps the "
+                   "recorded ones still among the peers)")
+    p.add_argument("--wg-psk-from", metavar="POOL",
+                   help="take the WireGuard preshared key roots of another pool of the same cluster (its "
+                   f"image/keys/{WG_PSK_FILE}): every pool of a cluster carries the same roots")
+    p.add_argument("--rotate-wg-psk", action="store_true",
+                   help=f"add a new WireGuard preshared key root, in use {WG_PSK_LEAD_SECS // 3600} hours from now "
+                   "(every node claims it before); then give it to the cluster's other pools (--wg-psk-from)")
 
 
 def _key(p: argparse.ArgumentParser) -> None:
@@ -2654,6 +2859,7 @@ def _parser() -> argparse.ArgumentParser:
                    "oCCAM moves it: `net set` stores the network secret again alone")
     r.add_argument("--peer-measurement", action="append", metavar="HEX96",
                    help="another measurement a node admits as a WireGuard peer, beside the image's own (0 to 15)")
+    _wg_psk_args(r)
     r.add_argument("--cluster-cidr", help=f"the cluster's pod network, IPv4 (default {DEFAULT_CLUSTER_CIDR}, "
                    "k3s's)")
     r.add_argument("--egress-registry", action="append", metavar="HOST[:PORT]",
@@ -2815,6 +3021,7 @@ def _parser() -> argparse.ArgumentParser:
     ns.add_argument("--peer-measurement", action="append", metavar="HEX96",
                     help="another measurement a node admits as a WireGuard peer, beside the image's own (0 to 15): "
                     "the other pools of the same cluster")
+    _wg_psk_args(ns)
     ns.add_argument("--cluster-cidr", help="the cluster's pod network (default: the one recorded at the last store, "
                     f"else {DEFAULT_CLUSTER_CIDR})")
     ns.add_argument("--egress-registry", action="append", metavar="HOST[:PORT]",

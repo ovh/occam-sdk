@@ -693,12 +693,16 @@ occam-image releaser out/ --decision-plane-measurement <96 hex>
   for a `customer` image.
 - A second `register` of the image needs no `--secret-value` again for an
   application secret whose `out/keys/NAME.kept` is already there.
-- **What you give up against `split`:** the releaser does not ask oCCAM
-  whether an enclave was revoked. A result lives at most the image policy's
-  `attestation_ttl_secs` (3600 s), and your releaser accepts each nonce once,
-  so a revoked cVM can obtain a key only with a result issued before its
-  revocation, within that hour. In `split` mode oCCAM's revocation stops its
-  share at once.
+- **Revocation is asked of oCCAM, and fails closed.** Before it spends a
+  result's nonce, the releaser asks the control plane's public revocation
+  lookup, `GET <cp>/.well-known/revocations/{jti}` (no credential, the
+  control plane `--signer-evidence` names), and refuses a revoked result and
+  no answer alike: a lookup not reached, a status other than 200, an answer
+  that is not about that result. The answer is the operator's statement: it
+  stops a result the operator withdrew (an enclave revoked between issue
+  and use), not the operator itself, which the signer evidence and your
+  policy signer are there for. While the control plane does not answer, no
+  key is released.
 - **No release receipt.** oCCAM releases nothing for such an image, so it
   signs no receipt; your releaser's own log is the record.
 - Not for a GPU image or a weights volume: `build` refuses
@@ -803,7 +807,11 @@ operator regenerates them (`tdx-acpi-tables.sh --layout image --profile …`
 on the TDX host; `occam-image profiles` says which profiles an image can
 launch under). The same
 commands with `--profile tdx-u2510-4c-8g` and Ubuntu 25.10's OVMF
-(`/usr/share/ovmf/OVMF.fd` of the `ovmf` package, SHA-256 `a8135e3d…a72e`):
+(`/usr/share/ovmf/OVMF.fd` of the `ovmf` package version
+`2025.02-8ubuntu3.2`, SHA-256 `83e3549c…d2be`; a host with an older package
+installed takes the file from that version's `.deb`, as
+[obtain and verify the firmware](../attestation-service/how-to/obtain-and-verify-firmware.md)
+shows):
 
 ```bash
 # the build machine, Ubuntu 25.10, after: sudo apt install python3.13-venv, the venv, pip install "…[image]"

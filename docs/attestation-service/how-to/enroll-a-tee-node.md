@@ -653,40 +653,46 @@ plane.
 **1. Prepare the host so its TDs get a quote** (instead of step 1):
 
 ```bash
-# TDX host, as root: Intel DCAP (QGS, QPL, registration agent), the platform
-# registered with Intel, the QCNL pointed at Intel PCS (or --pccs URL), QGS
-sudo ./occam-tdx.sh status          # read-only
-sudo ./occam-tdx.sh --dry-run all   # the plan
-sudo ./occam-tdx.sh all
+# TDX host, as root, with occam-sdk installed: Intel DCAP (QGS, QPL,
+# registration agent), the platform registered with Intel, the QCNL, QGS and
+# its watchdog, the kernel command line, swap off
+sudo occam-host audit                  # read-only
+sudo occam-host configure --dry-run    # the plan
+sudo occam-host configure --yes
 # the suite of Intel's repository follows the host's VERSION_CODENAME (resolute on
-# 26.04, noble on 24.04 and on an interim release); --suite NAME overrides it
+# 26.04, noble on 24.04 and on an interim release)
 ```
+
+[Check and prepare a TEE server](check-and-prepare-a-server.md) says what
+each step changes and the BIOS settings it needs. `occam-host scripts --out
+DIR` writes the script it runs, `host-tdx.sh`, for running a step alone
+(`sudo ./host-tdx.sh status`, `sudo ./host-tdx.sh qcnl --pccs URL`).
 
 Expected: registration `PLATFORM_ESTABLISHMENT … passed`, `qgsd` active, and
 `status` saying, per TD, whether QGS serves it. QGS listens on a Unix socket
 by default; a TD's `quote-generation-socket` must name the transport
-`qgs.conf` names (`tdx-lab.sh` reads it from there).
+`qgs.conf` names (the SDK's `image-guest.sh` reads it from `/etc/qgs.conf`, as the operator's reference launcher `tdx-lab.sh` does).
 
-`install` refuses only a package it would remove or replace. `all` has run
-end to end on a two-socket Xeon 6 host on Ubuntu 26.04.1 (Intel publishes
-`noble` and `resolute`, not the interim releases; the script reads the suite
-from the host's release): 13 new packages, none upgraded or removed, the
-platform registered, `qgsd` active. Ubuntu 25.10 is out of support since
-July 2026: a new TDX host runs 26.04.
+The DCAP install refuses only a package it would remove or replace. It has
+run end to end on a two-socket Xeon 6 host on Ubuntu 26.04.1 (Intel
+publishes `noble` and `resolute`, not the interim releases; the script reads
+the suite from the host's release): 13 new packages, none upgraded or
+removed, the platform registered, `qgsd` active. Ubuntu 25.10 is out of
+support since July 2026: a new TDX host runs 26.04.
 
-The verified TD firmware is Ubuntu 25.10's `/usr/share/ovmf/OVMF.fd` of
-`ovmf 2025.02-8ubuntu3` (`a8135e3d…`, published as
-`ubuntu-25.10-ovmf-2025.02-8ubuntu3`). Ubuntu 26.04's `OVMF.fd` faults
-inside a TD; `tdx-lab.sh` stops at once when the TD's firmware prints a CPU
-exception, and warns when the firmware is not that one.
+The TD firmware of the profile `tdx-u2510-4c-8g` is Ubuntu 25.10's
+`/usr/share/ovmf/OVMF.fd` of `ovmf 2025.02-8ubuntu3.2` (`83e3549c…d2be`,
+published as `ubuntu-25.10-ovmf-2025.02-8ubuntu3.2`); a host with another
+`ovmf` package installed takes the file from that version's `.deb`
+([obtain and verify the firmware](obtain-and-verify-firmware.md#tdx-the-distributions-package)).
+Ubuntu 26.04's `OVMF.fd` faults inside a TD: the profile's firmware is
+checked by its SHA-256 before any launch, so use the file the profile names.
 
 QGS stops producing quotes seven days after it starts: when its cached PCK
 certificate expires it asks Intel PCS again with a zero PPID, which is
-refused, and every TD's quote is then empty until `qgsd` restarts. `all`
-does not guard against it;
-`sudo ./occam-tdx.sh qgs-watchdog install` adds a
-timer that restarts `qgsd` when, and only when, that refusal happens, and
-`status` flags it.
+refused, and every TD's quote is then empty until `qgsd` restarts.
+`configure` installs a watchdog timer that restarts `qgsd` when, and only
+when, that refusal happens, and `host-tdx.sh status` flags it.
 
 **2. Boot the TD by measured direct boot**, with the agent in its initrd and
 an empty variable store - the reference procedure is

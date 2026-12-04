@@ -13,6 +13,7 @@ claim, with AMD's root and nothing from oCCAM:
 2. **the signature** of the report by the VCEK;
 3. **the policy** of the report: neither ``DEBUG`` nor ``MIGRATE_MA``, each of
    which gives the host a way to read the guest's memory - hence the key;
+   and the report requested at VMPL 0, as the service requires;
 4. **the measurement**, against a list that *you* supply;
 5. **the binding**: ``REPORT_DATA == SHA-512(DOMAIN ‖ 0x04 ‖ X ‖ Y)``;
 6. **the kid**: the RFC 7638 thumbprint of the JWK.
@@ -147,6 +148,7 @@ AMD_ARK_SPKI_SHA256: dict[str, str] = {
 _MIN_LEN = 1184
 _VERSION_RANGE = (2, 5)  # MIN/MAX_REPORT_VERSION
 _POLICY = slice(0x08, 0x10)
+_VMPL = slice(0x30, 0x34)  # VMPL_OFFSET: a little-endian u32
 _REPORT_DATA = slice(0x50, 0x90)
 _MEASUREMENT = slice(0x90, 0xC0)
 _CURRENT_TCB = slice(0x38, 0x40)
@@ -195,6 +197,10 @@ class SnpReport:
     #: The TCB level the signing VCEK was issued for, read from its
     #: extensions; ``None`` when it carries none.
     vcek_tcb: Mapping[str, int] | None = None
+    #: The VMPL the report was requested at (0x30), always read by
+    #: :func:`verify_snp_report`; :func:`verify_signer_evidence` refuses any
+    #: but 0. The default is for a report composed by a test.
+    vmpl: int = 0
 
 
 @dataclass(frozen=True)
@@ -415,6 +421,7 @@ def verify_snp_report(report: bytes, vcek_der: bytes, cert_chain_pem: bytes, *,
         launch_tcb=report[_LAUNCH_TCB],
         cpuid=(report[_CPUID_FAM], report[_CPUID_MOD]),
         vcek_tcb=_vcek_tcb(vcek),
+        vmpl=int.from_bytes(report[_VMPL], "little"),
     )
 
 
@@ -521,6 +528,14 @@ def verify_signer_evidence(
         raise VerificationError("policy DEBUG: the host can read the guest's memory, hence the key")
     if parsed.policy & _MIGRATE_MA_BIT:
         raise VerificationError("policy MIGRATE_MA: a migration agent can export the guest")
+    # The service's rule (verifier-svc's check_vmpl): a report requested
+    # below VMPL 0 was asked for by a less privileged guest component, under
+    # a VMPL 0 component this verifier does not measure.
+    if parsed.vmpl != 0:
+        raise VerificationError(
+            f"the report's VMPL is {parsed.vmpl!r}, not 0: requested by a guest component below "
+            "the most privileged level"
+        )
 
     if parsed.measurement not in trusted:
         raise UntrustedMeasurement(parsed.measurement)

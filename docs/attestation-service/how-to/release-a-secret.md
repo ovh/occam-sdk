@@ -30,8 +30,7 @@ node (claiming it), and, for a split secret, the customer's own releaser.
 > down and a node of another measurement both refused), and the
 > cVM (Confidential VM) images of `occam-image` unlocked the same way on SEV-SNP
 > (split and whole) and on Intel TDX (whole and split key). What is not yet
-> available - a releaser that checks revocation, two refusal cases not
-> verified live - is listed under [Not yet available](#not-yet-available).
+> available - two refusal cases not verified live - is listed under [Not yet available](#not-yet-available).
 
 For a node's disk (a verified root, a LUKS2 volume opened by a 2-of-2 key,
 rotating that key) see [Bind a node's disk](bind-a-node-disk.md); for your
@@ -97,7 +96,7 @@ X25519), HKDF-SHA256 and AES-256-GCM, a hybrid post-quantum wrap a recording
 of the TLS session cannot open later; never v1 then. A tenant may require v2
 (`PUT /tenants/{id}/secret-wrap-policy`, one-way), and from 2027-01-01 every
 tenant does: an enclave without an X-Wing key then receives nothing.
-**v3** (written and tested, not yet deployed): an enclave whose agent also registered an MLKEM1024-P384 key (ML-KEM-1024, the parameter set CNSA 2.0 approves, with P-384; 1665 bytes) receives `{"v": 3, "enc", "ct"}`, HPKE with MLKEM1024-P384, HKDF-SHA384 and AES-256-GCM, never v2 or v1 then. A tenant may require v3 (`require_secret_wrap_v3` on the same route, one-way); no date requires it for every tenant.
+**v3** (deployed; no v3 release observed yet): an enclave whose agent also registered an MLKEM1024-P384 key (ML-KEM-1024, the parameter set CNSA 2.0 approves, with P-384; 1665 bytes) receives `{"v": 3, "enc", "ct"}`, HPKE with MLKEM1024-P384, HKDF-SHA384 and AES-256-GCM, never v2 or v1 then. A tenant may require v3 (`require_secret_wrap_v3` on the same route, one-way); no date requires it for every tenant.
 
 **The release condition is a policy, not application code.** Which secret
 a workload may obtain is bound to an attestation policy, so loosening it is
@@ -335,8 +334,8 @@ against the measurement you pinned or the operator's signed release log
 (`--release-key`, `--release-log`), then hands each key over whole, wrapped
 to the cVM's quote-bound key. oCCAM attests and releases nothing, so no
 [release receipt](#the-release-receipt) exists for such a cVM, and your
-releaser checks no revocation (a result lives at most its policy's
-`attestation_ttl_secs`). Verified on SEV-SNP and Intel TDX (both disk keys
+releaser asks the public revocation lookup for each result before it
+releases, and refuses a revoked result or no answer. Verified on SEV-SNP and Intel TDX (both disk keys
 handed over by the customer's releaser alone, none released by oCCAM;
 refused with the releaser stopped). How to choose between the three
 modes: [Build a cVM image, whole, split or customer](build-a-confidential-vm-image.md#whole-split-or-customer).
@@ -711,13 +710,6 @@ any other `GET` answers `405` with a sentence naming the protocol.
 
 ## Not yet available
 
-- **Revocation at the releaser.** `occam-share-releaser` does not call the
-  public `GET /.well-known/revocations/{jti}`; its single-use nonce limits a
-  result to one release, but a result revoked between issue and use is
-  accepted. Add the lookup to your own releaser if you need it (the SDK's
-  `examples/release_split_secret.py release --check-revocation` shows it).
-  Tracked in the releaser's own docstring (`occam/share_releaser.py`, "Not
-  checked: revocation").
 - **Two refusals not verified live**: a releaser given another tenant's
   result, and a releaser refusing a request whose `recipient_pubkey_b64` is
   not the result's `enclave_encryption_key` (a bearer asking for its own

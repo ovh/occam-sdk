@@ -108,7 +108,7 @@ python -m pip install './occam-sdk[image]'
 ```
 
 Python 3.10 or later (tested on 3.12, on Linux and Windows). One required dependency, `cryptography>=50.0.1`
-(ES256, the AMD certificate chain, the tenant's signatures, ML-KEM-768). The
+(ES256, the AMD certificate chain, the tenant's signatures, ML-KEM-768 and ML-KEM-1024). The
 API client uses the standard library only, so the SDK imposes no HTTP
 client on your project. Verification, signing and the API client run on any
 operating system; `occam-image` (which runs the image builder in Docker) and

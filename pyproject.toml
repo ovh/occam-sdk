@@ -31,8 +31,9 @@ classifiers = [
 # One dependency: ES256 verification, the AMD certificate chain (RSA-PSS,
 # verified with `verify_directly_issued_by`), the tenant's signatures and
 # ML-KEM (ML-KEM-768 for X-Wing, ML-KEM-1024 for MLKEM1024-P384). 50.0.1 is
-# the first version without the known advisories of the 45 line (GHSA-g6cj-pr64-35w5 among them) and the first
-# whose wheels carry ML-KEM. The admin client uses the standard library only:
+# the first version without the known advisories of the 45 line (GHSA-g6cj-pr64-35w5 among them); its
+# wheels carry ML-KEM (the first that do are 48's: 47's has the module and its backend refuses the
+# algorithm, observed on the Windows wheels). The admin client uses the standard library only:
 # an SDK that imposes an HTTP client imposes its versions on every project
 # that installs it.
 dependencies = ["cryptography>=50.0.1"]

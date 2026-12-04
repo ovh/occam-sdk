@@ -2534,8 +2534,20 @@ def systemd_unit(out: str | os.PathLike[str], reg: dict[str, Any], decision_plan
     ``registration.json``, which the command reads; the chip names pinned
     with ``--gpu-hwmodel`` are carried here, and so is the tenant's
     SEV-SNP TCB floor, ``--min-snp-tcb``, and the release keys and
-    statements, absolute paths."""
+    statements, absolute paths. With ``release_log_state`` the unit makes
+    the state file's directory writable (``ReadWritePaths=``): under
+    ``ProtectSystem=strict`` it would be read-only, the state never
+    written, and every measurement refused. A state file inside OUT, which
+    the unit keeps read-only, is refused."""
     out_abs = pathlib.Path(out).resolve()
+    state_dir = None
+    if release_log_state is not None:
+        state_abs = pathlib.Path(release_log_state).resolve()
+        if state_abs == out_abs or out_abs in state_abs.parents:
+            raise ImageError(f"--release-log-state {state_abs}: inside {out_abs}, which the unit keeps read-only "
+                             "(ReadOnlyPaths=): the state could never be written and every measurement would be "
+                             "refused; put it outside, /var/lib/occam-share-releaser/ for instance")
+        state_dir = state_abs.parent
     args = [python or sys.executable, "-m", "occam.image", "releaser", str(out_abs)]
     for d in decision_plane_measurements:
         args += ["--decision-plane-measurement", d]
@@ -2585,6 +2597,8 @@ def systemd_unit(out: str | os.PathLike[str], reg: dict[str, Any], decision_plan
         "ProtectSystem=strict",
         "ProtectHome=read-only",
         f"ReadOnlyPaths={q(str(out_abs))}",
+        *([f"# The release log's state is written in {state_dir}: create it, owned by User=, before starting.",
+           f"ReadWritePaths={q(str(state_dir))}"] if state_dir is not None else []),
         "",
         "[Install]",
         "WantedBy=multi-user.target",
