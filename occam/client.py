@@ -411,9 +411,11 @@ class OccamClient:
             with self._open(req, idempotent=True) as resp:
                 tok = json.loads(_https.read_bounded(resp, _https.MAX_PUBLIC_BYTES))
         except urllib.error.HTTPError as exc:
-            # The body is included: Keycloak says `invalid_client` for a wrong
-            # secret and `unauthorized_client` for a client that exists but
-            # cannot use this grant. Two errors, two fixes.
+            # The body is included: Keycloak 26.8 says `unauthorized_client`
+            # "Invalid client or Invalid client credentials" for a wrong
+            # secret, `unauthorized_client` "Client not enabled to retrieve
+            # service account" for a client that cannot use this grant, and
+            # `invalid_client` for an absent or disabled client.
             raise AuthError(
                 f"the authorization server answered {exc.code}: {_error_text(exc)}"
             ) from exc

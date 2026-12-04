@@ -3262,6 +3262,19 @@ APT_NETWORK_FAULT = ("Connection timed out", "Could not connect", "Failed to fet
                      "Unable to connect", "502 ", "503 ", "504 ", "Connection reset")
 DOWNLOAD_ATTEMPTS = 3
 DOWNLOAD_RETRY_WAIT_SECS = 20
+# snapshot.ubuntu.com can answer 500, 502 and 503 for hours, or stop
+# answering mid-transfer: `apt-get update`
+# failed on the first index or waited with no end, the build with it. Each
+# request now gives up after APT_TIMEOUT_SECS without a byte (apt's Timeout is
+# the connect and the read wait alike), and the update is retried on a network
+# fault as the download is, its waits longer: an outage there lasts minutes.
+APT_TIMEOUT_SECS = 60
+APT_NETWORK_OPTIONS = ("-o", f"Acquire::http::Timeout={APT_TIMEOUT_SECS}",
+                       "-o", f"Acquire::https::Timeout={APT_TIMEOUT_SECS}")
+UPDATE_ATTEMPTS = 5
+UPDATE_RETRY_WAIT_SECS = 60
+UPDATE_FAILED = ("apt-get update against the pinned snapshot: an index was not fetched "
+                 "(snapshot.ubuntu.com unreachable or failing); nothing is known about its packages, run again later")
 
 
 def apt_download_fault(text: str) -> str:
@@ -3282,7 +3295,7 @@ def download_modules_extra(runner, pkg: str, kver: str, dl: Path, *, sleep=time.
     as a package the snapshot lacks."""
     for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
         try:
-            runner.run(["apt-get", "download", "-q", pkg], f"apt-get download {pkg}", cwd=dl)
+            runner.run(["apt-get", "download", "-q", *APT_NETWORK_OPTIONS, pkg], f"apt-get download {pkg}", cwd=dl)
             return
         except BuildError as e:
             fault = apt_download_fault(str(e))
@@ -3303,6 +3316,23 @@ def download_modules_extra(runner, pkg: str, kver: str, dl: Path, *, sleep=time.
                              f"package nor a network fault; read its output\n{e}") from e
 
 
+def update_snapshot_index(runner, *, sleep=time.sleep) -> None:
+    """`apt-get update` against the pinned snapshot, every index required
+    (`--error-on=any`), retried on a network fault only, then refused with
+    UPDATE_FAILED: an index never read is never taken for a package missing."""
+    for attempt in range(1, UPDATE_ATTEMPTS + 1):
+        try:
+            runner.run(["apt-get", "update", "-q", "--error-on=any", *APT_NETWORK_OPTIONS], UPDATE_FAILED)
+            return
+        except BuildError as e:
+            if apt_download_fault(str(e)) == "network" and attempt < UPDATE_ATTEMPTS:
+                log(f"  snapshot.ubuntu.com failing (attempt {attempt} of {UPDATE_ATTEMPTS}), "
+                    f"again in {UPDATE_RETRY_WAIT_SECS} s")
+                sleep(UPDATE_RETRY_WAIT_SECS)
+                continue
+            raise
+
+
 def add_modules_extra(runner, stage: Path, kver: str, work: Path, missing: list[str]) -> list[str]:
     """Add the image kernel's linux-modules-extra from the pinned snapshot
     (apt checks the snapshot's signed Release and the package's hash), into
@@ -3317,9 +3347,7 @@ def add_modules_extra(runner, stage: Path, kver: str, work: Path, missing: list[
     # --error-on=any: apt-get update exits 0 when every index fails to download
     # (snapshot.ubuntu.com answering 502), and the download
     # below then reported a package missing from a snapshot nobody had read.
-    runner.run(["apt-get", "update", "-q", "--error-on=any"],
-               "apt-get update against the pinned snapshot: an index was not fetched "
-               "(snapshot.ubuntu.com unreachable or failing); nothing is known about its packages, run again later")
+    update_snapshot_index(runner)
     download_modules_extra(runner, pkg, kver, dl)
     debs = sorted(dl.glob(f"{pkg}_*.deb"))
     if len(debs) != 1:

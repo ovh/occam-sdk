@@ -440,8 +440,9 @@ whoever holds the control plane's credentials.
 
 | Step | What you see | Meaning | Fix |
 |---|---|---|---|
-| 2 | `AuthError: the authorization server answered 401: … invalid_client …` | Wrong client id or secret | Check both with the operator; the secret file must hold the secret only |
-| 2 | `AuthError: … unauthorized_client …` | The client exists but cannot use `client_credentials` | The operator enables the service account on that client |
+| 2 | `AuthError: the authorization server answered 401: … unauthorized_client … Invalid client or Invalid client credentials` | Wrong secret | The secret file must hold the secret only, no final newline; otherwise check it with the operator |
+| 2 | `AuthError: … unauthorized_client … Client not enabled to retrieve service account` | The client exists, the secret is right, its service account is disabled | The operator enables the service account on that client |
+| 2 | `AuthError: … invalid_client …` | No client with this id, or the client is disabled | Check the client id with the operator |
 | 3 | `ValueError: vcpus and vcpu_type are required for SEV_SNP` | The shape is part of the measurement | Pass exactly QEMU's `-smp` and `-cpu` |
 | 3 | `ValueError: initrd or cmdline without a kernel: …` | Without a kernel only the firmware is measured | Pass the kernel too |
 | 3 | `covers` is `OVMF and VMSA only - no kernel, no initrd, no agent` | The guest is not booted by measured direct boot | [Put the agent inside the measurement](how-to/measure-the-agent.md) |

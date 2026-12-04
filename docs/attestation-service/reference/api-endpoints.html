@@ -2286,7 +2286,7 @@ data: {&quot;enclave_id&quot;:&quot;11111111-2222-4333-8444-555555555555&quot;,&
         &quot;bulletins_without_value&quot;: []
       }
     ],
-    &quot;decides&quot;: &quot;nothing: a result&#x27;s tcb_posture is a warning; snp_tcb_floor is what refuses&quot;,
+    &quot;decides&quot;: &quot;nothing by itself: a result&#x27;s tcb_posture is a warning unless the deciding policy requires it (tcb_posture_required current or advisories refuses it with fail_code tcb_posture_behind; report judges and records it, never refusing); snp_tcb_floor refuses a report below it&quot;,
     &quot;note&quot;: &quot;oCCAM&#x27;s curated baseline, not AMD&#x27;s or Intel&#x27;s word: AMD publishes no TCB status, and Intel&#x27;s tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current&quot;
   },
   &quot;snp_tcb_floor&quot;: {
@@ -3070,7 +3070,7 @@ data: {&quot;enclave_id&quot;:&quot;11111111-2222-4333-8444-555555555555&quot;,&
         &quot;bulletins_without_value&quot;: []
       }
     ],
-    &quot;decides&quot;: &quot;nothing: a result&#x27;s tcb_posture is a warning; snp_tcb_floor is what refuses&quot;,
+    &quot;decides&quot;: &quot;nothing by itself: a result&#x27;s tcb_posture is a warning unless the deciding policy requires it (tcb_posture_required current or advisories refuses it with fail_code tcb_posture_behind; report judges and records it, never refusing); snp_tcb_floor refuses a report below it&quot;,
     &quot;note&quot;: &quot;oCCAM&#x27;s curated baseline, not AMD&#x27;s or Intel&#x27;s word: AMD publishes no TCB status, and Intel&#x27;s tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current&quot;
   },
   &quot;decision_plane_tcb_posture&quot;: null,
@@ -3133,7 +3133,7 @@ data: {&quot;enclave_id&quot;:&quot;11111111-2222-4333-8444-555555555555&quot;,&
   &quot;tcb_posture&quot;: {
     &quot;claim&quot;: &quot;cpu_claims.tcb_posture&quot;,
     &quot;presence&quot;: &quot;optional: absent (never null) from a result whose verifier computed none, every result issued before the field among them&quot;,
-    &quot;decides&quot;: &quot;nothing: a warning; no result is refused for it, and tcb_status keeps its meaning (NotPublished on SEV_SNP)&quot;,
+    &quot;decides&quot;: &quot;nothing by itself: a warning, unless the deciding policy requires it (tcb_posture_required current or advisories refuses with fail_code tcb_posture_behind; report judges it, records the outcome on the attestation record and never refuses); tcb_status keeps its meaning (NotPublished on SEV_SNP)&quot;,
     &quot;baseline&quot;: &quot;{revision, digest}: the bulletin baseline it was judged against, the SHA-256 of its bytes; the discovery document&#x27;s tcb_baseline publishes the one in service; null when none loaded&quot;,
     &quot;generation&quot;: &quot;SEV_SNP only: Milan, Genoa or Turin, from the report&#x27;s CPUID; absent when unknown&quot;,
     &quot;level&quot;: &quot;lowest_of_committed_launch_signing (SEV_SNP: the component-wise minimum of snp_tcb.committed, launch and signing; lowest_of_committed_launch without signing) or pck_and_tee_tcb_svn (TDX: intel_tcb&#x27;s PCK SGX components and PCESVN and the TD report&#x27;s TEE_TCB_SVN); intel_tcb_level only in a TDX record of an earlier service (Intel&#x27;s matched level and verdict)&quot;,
@@ -3206,7 +3206,7 @@ data: {&quot;enclave_id&quot;:&quot;11111111-2222-4333-8444-555555555555&quot;,&
   &quot;tcb_posture&quot;: {
     &quot;claim&quot;: &quot;cpu_claims.tcb_posture&quot;,
     &quot;presence&quot;: &quot;optional: absent (never null) from a result whose verifier computed none, every result issued before the field among them&quot;,
-    &quot;decides&quot;: &quot;nothing: a warning; no result is refused for it, and tcb_status keeps its meaning (NotPublished on SEV_SNP)&quot;,
+    &quot;decides&quot;: &quot;nothing by itself: a warning, unless the deciding policy requires it (tcb_posture_required current or advisories refuses with fail_code tcb_posture_behind; report judges it, records the outcome on the attestation record and never refuses); tcb_status keeps its meaning (NotPublished on SEV_SNP)&quot;,
     &quot;baseline&quot;: &quot;{revision, digest}: the bulletin baseline it was judged against, the SHA-256 of its bytes; the discovery document&#x27;s tcb_baseline publishes the one in service; null when none loaded&quot;,
     &quot;generation&quot;: &quot;SEV_SNP only: Milan, Genoa or Turin, from the report&#x27;s CPUID; absent when unknown&quot;,
     &quot;level&quot;: &quot;lowest_of_committed_launch_signing (SEV_SNP: the component-wise minimum of snp_tcb.committed, launch and signing; lowest_of_committed_launch without signing) or pck_and_tee_tcb_svn (TDX: intel_tcb&#x27;s PCK SGX components and PCESVN and the TD report&#x27;s TEE_TCB_SVN); intel_tcb_level only in a TDX record of an earlier service (Intel&#x27;s matched level and verdict)&quot;,

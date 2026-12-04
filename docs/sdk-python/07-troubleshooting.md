@@ -155,8 +155,9 @@ to you.
 |---|---|---|
 | `no client secret: pass client_secret or set OCCAM_CLIENT_SECRET. …` | neither was given | pass `client_secret=` read from your `0600` file ([Install, step 2](02-install-and-authenticate.md#2-authenticate-to-the-api)) |
 | `ValueError: the password grant needs both username and password` | one of the two given | pass both, or neither |
-| `the authorization server answered 401: {"error":"invalid_client"…}` | wrong client secret | ask the operator for the right one |
-| `… unauthorized_client …` | the client exists and may not use `client_credentials` | the operator must enable its service account |
+| `the authorization server answered 401: {"error":"unauthorized_client","error_description":"Invalid client or Invalid client credentials"}` | wrong client secret, often with a final newline or a space copied with it | read it from the file the operator gave, without its final newline; otherwise ask the operator |
+| `… unauthorized_client … "Client not enabled to retrieve service account"` | the client exists, the secret is right, its service account is disabled | the operator must enable its service account |
+| `… {"error":"invalid_client"…}` | no client with this id, or the client is disabled | check the client id; otherwise ask the operator |
 | `the authorization server is unreachable: …` | wrong endpoint, or `token_url` | the default is `{endpoint}/auth/realms/occam/protocol/openid-connect/token` |
 | `401`, `OCCAM_ERR_002`, `Authentication required` | a token that expired (`access_token=` is never renewed), or one from another realm | let the SDK obtain tokens itself |
 | `503` with `Retry-After` on every call | Keycloak is unreachable and api-gw holds no cached signing keys to check your token with | retry after the delay; tell the operator |

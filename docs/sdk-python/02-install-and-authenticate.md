@@ -211,9 +211,14 @@ tr -d '\r\n' < client_secret | curl -s -X POST "$OCCAM/auth/realms/occam/protoco
   --data-urlencode client_secret@-                      # your client id, as above
 ```
 
-Keycloak answers `invalid_client` for a wrong secret and
-`unauthorized_client` for a client that exists but may not use this grant.
-The SDK puts that body into the `AuthError` message.
+Keycloak answers `401` and tells three states apart (observed on Keycloak
+26.8.2): `unauthorized_client` with "Invalid client or Invalid
+client credentials" for a **wrong secret**; `unauthorized_client` with
+"Client not enabled to retrieve service account" for the right secret on a
+client whose service account is disabled; `invalid_client` for a client id
+that does not exist or a client that is disabled, whatever the secret. Read
+`error_description` as well as `error`. The SDK puts that body into the
+`AuthError` message.
 
 ## 3. Create your tenant key
 
@@ -293,8 +298,9 @@ thumbprint down: your Relying Parties and your share releaser pin it.
 | `python3 -m venv` fails on Debian or Ubuntu, naming `ensurepip` (the distribution's message) | the distribution's `venv` package is missing | `sudo apt install python3.<minor>-venv` |
 | `occam-image verify` says `SKIP expected measurement` on SEV-SNP | installed without the `image` extra | reinstall with `[image]` |
 | `AuthError: no client secret: pass client_secret (…) or set OCCAM_CLIENT_SECRET.` | no secret given | pass `client_secret=` read from your `0600` file |
-| `AuthError: the authorization server answered 401: {"error":"invalid_client"…}` | wrong client secret | ask the operator for the right one |
-| `AuthError: … unauthorized_client …` | the client exists and may not use `client_credentials` | the operator enables its service account |
+| `AuthError: the authorization server answered 401: {"error":"unauthorized_client","error_description":"Invalid client or Invalid client credentials"}` | wrong client secret, often with a final newline or a space copied with it | read it from the file the operator gave, without its final newline; otherwise ask the operator |
+| `AuthError: … unauthorized_client … "Client not enabled to retrieve service account"` | the client exists, the secret is right, its service account is disabled | the operator enables its service account |
+| `AuthError: … {"error":"invalid_client"…}` | no client with this id, or the client is disabled | check the client id; otherwise ask the operator |
 | `AuthError: the authorization server is unreachable: …` | wrong endpoint or `token_url` | the default is `{endpoint}/auth/realms/occam/protocol/openid-connect/token` |
 | `ValueError: the password grant needs both username and password` | one of the two given | pass both, or neither |
 | `ApiError 401`, `OCCAM_ERR_002` | an `access_token=` that expired (it is never renewed), or a token from another realm | let the SDK obtain tokens itself |
