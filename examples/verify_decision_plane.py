@@ -26,7 +26,9 @@ service would prove only that SOME code runs in a TEE.
 The key changes at every boot of the guest: re-run this
 after a restart, and do not cache the key beyond the evidence you checked.
 
-With --token-file, the result is then verified against THAT key alone. Passing
+With --token-file, the evidence asked for is that of the key named in the
+result's header (`?kid=`): with several decision-plane guests, each signs with
+its own key. The result is then verified against THAT key alone. Passing
 the full JWKS as well would let the OKMS key sign alongside, and the check
 above would be decoration.
 """
@@ -34,6 +36,7 @@ above would be decoration.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import pathlib
 import sys
@@ -43,6 +46,21 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from occam import VerificationError, VerifyOptions, discover, verify_result  # noqa: E402
 from occam.verify import audience_from_discovery  # noqa: E402
 from occam.signer_evidence import fetch_signer_evidence, verify_signer_evidence  # noqa: E402
+
+
+def token_kid(token: str) -> str | None:
+    """The ``kid`` in a result's header, read only to ask for that key's
+    evidence: with several decision-plane guests, each signs with its own
+    key, and the evidence of whichever guest answers would not be the one
+    that signed. Nothing is trusted from it: the evidence is verified for
+    that kid, then the result against that key alone."""
+    try:
+        part = token.split(".", 1)[0]
+        header = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+    except (ValueError, IndexError):
+        return None
+    kid = header.get("kid") if isinstance(header, dict) else None
+    return kid if isinstance(kid, str) and kid else None
 
 
 def main() -> int:
@@ -74,8 +92,10 @@ def main() -> int:
               "and there is no TEE evidence to verify.", file=sys.stderr)
         return 3
 
+    token = pathlib.Path(a.token_file).read_text().strip() if a.token_file else None
+    kid = token_kid(token) if token else None
     try:
-        key = verify_signer_evidence(fetch_signer_evidence(issuer, allow_http=a.allow_http),
+        key = verify_signer_evidence(fetch_signer_evidence(issuer, kid, allow_http=a.allow_http),
                                      trusted_measurements=a.measurement, snp_tcb_floor=a.min_dp_snp_tcb)
     except VerificationError as e:
         print(f"REFUSED: {e}", file=sys.stderr)
@@ -91,7 +111,7 @@ def main() -> int:
             return 2
         jwks = json.dumps({"keys": [key.jwk]}).encode()   # this key, and only this key
         try:
-            result = verify_result(pathlib.Path(a.token_file).read_text().strip(), jwks, VerifyOptions(
+            result = verify_result(token, jwks, VerifyOptions(
                 issuer=issuer, audience=a.audience or audience_from_discovery(disco),
                 expected_nonce=None if a.no_nonce else a.nonce))
         except VerificationError as e:

@@ -58,6 +58,10 @@ still change between releases.
   registering it.
 - The test kit's token endpoint answers as Keycloak does: `invalid_client`
   for another client id, `unauthorized_client` for a wrong secret.
+- `examples/verify_decision_plane.py --token-file` asks for the evidence of
+  the key the result's header names (`?kid=`): with several decision-plane
+  guests, each signing with its own key, it refused a result signed by the
+  guest that did not answer the evidence request.
 
 ### What you need from your operator
 

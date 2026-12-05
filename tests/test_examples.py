@@ -374,3 +374,47 @@ def test_verify_decision_plane_refuses_a_plain_http_issuer_without_allow_http(is
     # With it, the stub's okms discovery document is read and named.
     okms = run("verify_decision_plane.py", "--allow-http", "--issuer", url, "--measurement", "ab" * 48)
     assert okms.returncode == 3 and "OKMS" in okms.stderr, okms.stderr
+
+
+def _load_example(name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name.removesuffix(".py"), EX / name)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_verify_decision_plane_asks_for_the_evidence_of_the_key_that_signed_the_result(tmp_path, monkeypatch):
+    """With several decision-plane guests each signs with its own key: the
+    evidence asked for is that of the result header's kid, not whichever
+    guest answers, and the result is verified against that key alone."""
+    vdp = _load_example("verify_decision_plane.py")
+    header = base64.urlsafe_b64encode(json.dumps({"alg": "ES384", "kid": "guest-b"}).encode()).rstrip(b"=")
+    token = header.decode() + ".e30.c2ln"
+    assert vdp.token_kid(token) == "guest-b"
+    assert vdp.token_kid("not a token") is None and vdp.token_kid("e30.e30.x") is None
+    (tmp_path / "r.jwt").write_text(token + "\n", encoding="utf-8")
+
+    asked, verified = [], []
+
+    class Key:
+        kid, jwk = "guest-b", {"kid": "guest-b"}
+
+        class report:  # noqa: N801
+            measurement, version, product, reported_tcb = b"\x01" * 48, 5, "Turin", b"\x00" * 8
+
+    class Result:
+        policy_result, sub = "pass", "enclave"
+
+    monkeypatch.setattr(vdp, "discover", lambda issuer, allow_http=False: {"result_signer": "tee"})
+    monkeypatch.setattr(vdp, "fetch_signer_evidence",
+                        lambda issuer, kid=None, allow_http=False: asked.append(kid) or b"{}")
+    monkeypatch.setattr(vdp, "verify_signer_evidence", lambda doc, **kw: Key)
+    monkeypatch.setattr(vdp, "verify_result",
+                        lambda tok, jwks, opts: verified.append((tok, json.loads(jwks))) or Result)
+    monkeypatch.setattr(sys, "argv", ["verify_decision_plane.py", "--issuer", "https://cp.example.com/api",
+                                      "--measurement", "01" * 48, "--token-file", str(tmp_path / "r.jwt"),
+                                      "--audience", "a", "--no-nonce"])
+    assert vdp.main() == 0
+    assert asked == ["guest-b"]
+    assert verified == [(token, {"keys": [{"kid": "guest-b"}]})]

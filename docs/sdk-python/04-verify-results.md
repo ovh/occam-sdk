@@ -506,9 +506,9 @@ uses nothing of oCCAM's. It returns `SignerKey(kid, jwk, report)`.
 - `examples/verify_decision_plane.py` does the check from a shell:
   `--issuer`, `--measurement <96 hex>` (repeatable), and optionally
   `--min-dp-snp-tcb` (1.1.0), `--token-file`, `--audience` (default: the discovery document's) and
-  `--nonce` or `--no-nonce`. It asks for the evidence **without** a `kid`,
-  so with several guests it checks only the one that answered; use the code
-  above for a result signed by another.
+  `--nonce` or `--no-nonce`. With `--token-file` it asks for the evidence
+  of the key the result's header names (`?kid=`), so the guest that signed
+  is the one checked; without it, the evidence of whichever guest answers.
 - The discovery document's `caveats` follow the mode: `verifier_in_tee` is
   `true` under `tee`, and `caveats.tcb_status` is an **object**
   (`SEV_SNP: "NotPublished"`, `TDX`, `fault: "Unknown"`, with notes). The
@@ -636,12 +636,12 @@ All messages, with their exact source: [Troubleshooting](07-troubleshooting.md#v
   sources of each deployed version, `https://github.com/ovh/occam-transparency`
   (tag `dp-` and the measurement's first 12 hex, its README the commands).
   Tracked in [Limits and guarantees](08-limits-and-guarantees.md).
-- **`examples/verify_decision_plane.py` with several guests.** Both
-  `relying_party_verify.py` and `verify_decision_plane.py` have run against
-  a live control plane and accepted (the result's revocation checked; the
-  result signed inside the guest). `verify_decision_plane.py` asks for the evidence without a
-  `kid`, so with several guests it checks only the one that answered, and
-  when the discovery document's `audience` lists several entries it needs
+- **`examples/verify_decision_plane.py` without `--token-file`, with
+  several guests.** Both `relying_party_verify.py` and
+  `verify_decision_plane.py` have run against a live control plane and
+  accepted (the result's revocation checked; the result signed inside the
+  guest). Without a result, `verify_decision_plane.py` checks the guest that
+  answered only; and when the discovery document's `audience` lists several entries it needs
   `--audience`: without it, it passes no audience and every token is refused
   (`aud is [...] and does not contain None`).
 - **Revocation of the VCEK inside `occam.signer_evidence`.** Nothing there
