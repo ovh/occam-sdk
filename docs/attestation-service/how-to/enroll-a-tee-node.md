@@ -851,8 +851,7 @@ then exits `79`, which the unit does not restart.
 - **Sigstore-signed agent releases.** No release is published with a
   Sigstore bundle, and the installer refuses `--verify sigstore`.
   `--verify reproducible` has reproduced a package on one machine only,
-  which shows a repeatable build until someone else rebuilds it; a control
-  plane serves the `.buildinfo` it needs only in a recent release.
+  which shows a repeatable build until someone else rebuilds it.
 - **Intel TDX in production shape.** One host and a few TDs: weeks of
   operation and a second machine are not verified (a TD's certificate
   renews in place, one row per renewal); the QCNL points at Intel PCS

@@ -30,7 +30,6 @@ customer before it puts a workload on the service.
 | Open | Step |
 |---|---|
 | The Terraform provider's `auto_revoke_stale_after_secs` and `force_stale_revocation`, never run against the service | 06 |
-| The agent installer's `--verify reproducible` is not yet observed against the deployed control plane: api-gw serves the `.buildinfo` beside the package, the check not yet observed against the service, and `--verify sigstore` is refused, no release having a Sigstore bundle | 09 |
 | Written or deployed, not yet observed: a TDX enrolment refused `400 OCCAM_ERR_008` or `503` (deployed), a malformed CSR refused `400 OCCAM_ERR_001` `CSR refused:` (deployed); a customer-key releaser reading the release log again on a measurement it does not yet accept (written and tested, the running releasers not restarted on it); no releaser yet observed requiring the release log, and the public demonstration page still reading its `#measurement=` link | 03, 08 |
 | Fixes of an internal logic security review, deployed and not yet read back in service: the monitoring credentials, the v1 secret wrap, the audit key rotation, the image digest, and one database role and one internal token per service (observed: the shared token refused; the former shared role is still the database's owner, with its privileges); four code-quality fixes deployed, their effect not provoked (a database fault while the attestation nonce is spent answered `503`, not `403`; the KMS key registry; a graceful stop, so that a deploy does not cut attestations in flight; retry jitter); a pod's refused secret audited `admitted` by the agent (fixed and deployed, a refused entry not yet read) | 06 |
 | The Intel TDX test host runs Ubuntu 25.10, out of support since July 2026; powering off a TD that held GPUs leaves its VM in the kernel, the GPUs freed only by a host reboot | 05 |
@@ -280,12 +279,11 @@ result signer. Open:
   `verify-deb-reproducible.sh` and `.buildinfo` are what a second builder
   needs; both, with the sources of each deployed version, are in the public
   `occam-transparency` repository (`https://github.com/ovh/occam-transparency`).
-- **The installer's `reproducible` check is not yet observed against the
-  control plane**: api-gw serves `occam-agent_<version>_<arch>.buildinfo`
-  beside the package, and the installer refuses `--verify sigstore`, no
-  version having ever been published with a Sigstore bundle. The installer's
-  path is tested. What
-  stops a substituted agent is the launch measurement.
+- **The installer's `reproducible` check, observed against the control
+  plane, not run through the installer**: the package served by the control plane and its `.buildinfo`, fetched from the addresses that mode reads, rebuilt identical by the tool it runs (`verify-deb-reproducible.sh`); the installer itself, which installs the agent, was not run for it.
+  The installer refuses `--verify sigstore`, no version having ever been
+  published with a Sigstore bundle. What stops a substituted agent is the
+  launch measurement.
 
 ## 10 - dpkg and measured boot both place the agent binary
 

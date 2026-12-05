@@ -1,7 +1,7 @@
 ---
 title: "oCCAM SDK kit for Python: start here"
 excerpt: "What you are handed, who does what, and the path from an empty tenant to a verified enclave and a released secret"
-updated: 2026-11-16
+updated: 2026-12-04
 status: built
 ---
 
@@ -14,6 +14,37 @@ status: built
 > 1.1.0, installed from its wheel, passes the SDK's end-to-end checks against
 > the live service. What is not yet available is listed at the end of this
 > page and of each page.
+
+## What works today
+
+Each capability of the SDK has one of three statuses, and every page of this
+kit says the same:
+
+- **Observed**: run through the SDK against the live service, on real AMD
+  SEV-SNP or Intel TDX hardware, with the result checked.
+- **Built and tested**: its automated tests pass, but it has not yet run end
+  to end on real hardware, or not yet by a customer. Expect rough edges.
+- **Experimental**: built against a stand-in only, or its contract may still
+  change. Do not depend on it.
+
+| Capability | Where | Status |
+|---|---|---|
+| Verify an Attestation Result and who signed it, offline or as a Relying Party | [chapter 4](04-verify-results.md), `occam.verify`, `occam.signer_evidence` | **Observed** |
+| Onboard a tenant, sign your whitelist and policy set | [chapters 2 and 3](03-enrol-your-enclave.md) | **Observed** |
+| Enrol and attest an enclave | [chapter 3](03-enrol-your-enclave.md) | **Observed** on SEV-SNP and TDX |
+| Release a secret, whole or split with your share releaser | [chapter 5](05-release-secrets.md) | **Observed** |
+| The share releaser refusing a revoked result | [chapter 5](05-release-secrets.md) | **Built and tested**; the refusal not yet provoked against the live service |
+| A disk-bound node (`/data` opened after attestation) | [chapter 9](09-bind-a-node-disk.md) | **Observed** on SEV-SNP; not built for TDX |
+| Build a cVM image with `occam-image`, keys whole, split or `customer` | [chapter 10](10-build-a-confidential-vm-image.md) | **Observed** on SEV-SNP and TDX |
+| Key mode `okms` (keys released by your own OKMS) | [chapter 10](10-build-a-confidential-vm-image.md) | **Experimental**: tested against a fake OKMS only |
+| A GPU attested inside a composite type (NVIDIA B300) | [Limits and guarantees](08-limits-and-guarantees.md) | **Observed** (a TD with eight B300) |
+| `occam-host`: audit and prepare a SEV-SNP or TDX host, its packaged launcher | [Install](02-install-and-authenticate.md) | **Built and tested**; not yet run on a host from the package |
+| A pool of confidential Kubernetes nodes, `occam-k8s` | [chapter 11](11-kubernetes-nodes.md) | **Built and tested**; nodes joined and attesting on the operator's clusters, not yet run by a customer; pod identity, pod secrets, the node mesh and the signed allowlist not yet observed in a node |
+| Confidential inference from an OpenAI client, `occam-ci-proxy` | [chapter 12](12-confidential-inference-proxy.md) | **Experimental**: tested against a gateway in tests, never run end to end |
+| Test your own code offline, `occam.testing` | [chapter 13](13-test-kit.md) | **Observed**: the shipped AMD report is genuine; the stub control plane is a stand-in made for your tests |
+
+The other deliverables (the Rust library `occam-verify`, the Terraform
+provider) and their maturity: [Client deliverables](../attestation-service/reference/client-deliverables.md).
 
 **This page is for** the team that receives the kit: what oCCAM is, who
 holds what, what you need from the operator, and the order of the pages.

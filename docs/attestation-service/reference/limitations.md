@@ -930,8 +930,9 @@ wheel or an image is not scanned.
 optional and reaches an operator only by being read off the deploy summary;
 `reproducible` was measured byte-identical on one machine and no second
 builder has confirmed it. api-gw serves the `.buildinfo`
-`--verify reproducible` needs beside the package (that mode not yet
-observed against the service), and the installer refuses `--verify
+`--verify reproducible` needs beside the package (the check that mode runs
+observed against the service: the served package rebuilt identical), and
+the installer refuses `--verify
 sigstore`, no release being published with a Sigstore bundle
 ([Enroll a TEE node](../how-to/enroll-a-tee-node.md)). What refuses a
 substituted agent is the launch measurement.

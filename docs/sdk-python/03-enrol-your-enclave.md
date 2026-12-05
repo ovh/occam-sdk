@@ -481,8 +481,8 @@ clone of the public `occam-transparency` repository,
 `https://github.com/ovh/occam-transparency`, checked out at the commit whose
 `MANIFEST.json` names the `.buildinfo`'s `source-commit`) also rebuilds the
 package from those sources and compares it byte for byte; the control plane serves
-that `.buildinfo` beside the package (`--verify reproducible` not yet run
-end to end against the service). `--verify sigstore` is refused: no release is
+that `.buildinfo` beside the package (the check `--verify reproducible`
+runs observed against the service: the served package rebuilt identical). `--verify sigstore` is refused: no release is
 published with a Sigstore bundle. None of this is what stops a substituted
 agent. The **measurement** stops it.
 

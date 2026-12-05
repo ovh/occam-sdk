@@ -7078,7 +7078,8 @@
           "revocations_24h",
           "pck_cache_hit_ratio",
           "attestation_timeline",
-          "enclave_distribution"
+          "enclave_distribution",
+          "enclaves_by_posture"
         ],
         "properties": {
           "active_enclaves": {
@@ -7192,6 +7193,38 @@
                 }
               }
             }
+          },
+          "enclaves_by_posture": {
+            "type": "object",
+            "required": [
+              "current",
+              "behind",
+              "unknown",
+              "not_assessed"
+            ],
+            "properties": {
+              "current": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "behind": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "unknown": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "not_assessed": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            },
+            "description": "Enclaves `enrolled` or `verified`, in the same scope as the other counts, by the TCB posture verdict of their newest passing record; `not_assessed` when that record carries none. Every key present, 0 when none. The statement of the gauge `occam_enclaves_by_posture`. Absent from an older service."
           }
         },
         "examples": [
@@ -7226,7 +7259,13 @@
                 "tee_type": "TDX",
                 "count": 1
               }
-            ]
+            ],
+            "enclaves_by_posture": {
+              "current": 2,
+              "behind": 1,
+              "unknown": 0,
+              "not_assessed": 0
+            }
           }
         ]
       },
@@ -25628,7 +25667,13 @@
                       "tee_type": "TDX",
                       "count": 1
                     }
-                  ]
+                  ],
+                  "enclaves_by_posture": {
+                    "current": 2,
+                    "behind": 1,
+                    "unknown": 0,
+                    "not_assessed": 0
+                  }
                 }
               }
             }

@@ -579,10 +579,7 @@ Its limits, in the order that matters:
 7. **The next tier of the list is closed too.** What the list keeps open
    blocks nothing: lower-priority items, among them the Terraform
    provider's setting for the automatic revocation, not yet run against the
-   service, and the agent installer's `--verify reproducible`, not yet
-   observed against the control plane (api-gw serves the `.buildinfo`
-   beside the package; the installer refuses `--verify sigstore`, no
-   release having a bundle). A deployment cut off from the network has been
+   service. A deployment cut off from the network has been
    observed, and a deleted tenant's OKMS keys are destroyed, after its audit
    is archived, by the purge route `POST /api/v1/tenants/{id}/purge`. A TDX
    host's quoting service that stops after seven days is restarted by a

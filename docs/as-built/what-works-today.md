@@ -425,8 +425,10 @@ browser) shows an administrator the release in service (the decision
 plane's launch bundle recorded for the measurement in service, its commit,
 links to the public transparency page opened on that measurement, to the
 bundle, to the occam-transparency tag of its sources and to the release log
-the discovery document names), the `occam-dp-bundle fetch` command a reader
-runs to verify, and in a History sub-tab, read only when opened, the bundles recorded before it; it verifies nothing itself and
+the discovery document names, and to the public demo opened on that same
+measurement, so the demo link follows each deploy), the record of that
+bundle on the same tab, the `occam-dp-bundle fetch` command a reader
+runs to verify, and in a History sub-tab, read only when opened, only the bundles recorded before it; it verifies nothing itself and
 reads no release log entry (the public page does). Each secret stored whole is
 marked readable by the operator, the policy editor warns when a split secret
 is no longer required, and an image policy's declared key mode is shown
@@ -439,7 +441,13 @@ attestations, certificates), Role and declared key mode filters on the
 Enclaves list, a search and type filters on the Policies page, and a
 Firmware tab saying whether each published firmware has a newer upstream
 release, which the browser asks of GitHub and Launchpad (the control plane
-makes no request of its own).
+makes no request of its own).  The Policies list shows, per row, the tenant's policy set
+signed or not (a state it could not read is never shown as unsigned), the
+firmware posture required ("not recorded" when the answer carries none), the
+GPU part and what a release requires, with a detail row opened under it
+(measurements read only then), policies in force first; a failed read is an
+error, never "no policies"; and an opened policy is laid out in two columns
+(general, admission, secrets and root; measurements), the GPU part below.
 
 The NetworkPolicies are default-deny both ways with twelve targeted rules, and
 four more for the decision-plane guests, which reach PostgreSQL through
@@ -450,9 +458,9 @@ control-plane host; no figure exists and nothing alerts.
 
 `--verify okms,reproducible` at install; `reproducible` rebuilt the package
 byte-identical on one machine - *repeatable*, not yet *reproduced*. api-gw
-serves the `.buildinfo` beside the `.deb` and its signed checksums
-(deployed), but `install.sh --verify reproducible` has not been
-watched passing against the service. `--verify sigstore` is
+serves the `.buildinfo` beside the `.deb` and its signed checksums, and
+the check `--verify reproducible` runs was observed against the service:
+the package served by the control plane and its `.buildinfo`, fetched from the addresses that mode reads, rebuilt identical by the tool it runs (`verify-deb-reproducible.sh`) (the installer itself not run for it). `--verify sigstore` is
 refused: no release has ever been published with a Sigstore bundle. Neither
 is what stops a substituted agent: the launch measurement is.
 
