@@ -7,6 +7,7 @@ the tests in this directory says nothing about what they cover.
 
 | Test file | Why it is not here |
 |---|---|
+| `test_cli_options_documented.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_client.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_firmware.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_getting_started.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |

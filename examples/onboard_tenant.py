@@ -200,7 +200,9 @@ def first_line(path: pathlib.Path, what: str) -> str:
 def load_or_create_key(path: pathlib.Path, create: bool, password: bytes | None = None):
     if path.exists():
         try:
-            return ts.load_key_file(path, password)
+            key = ts.load_key_file(path, password)
+            ts.prove_possession(key)
+            return key
         except (TypeError, ValueError) as e:  # TypeError: encrypted and no password, or the reverse
             sys.exit(f"cannot load the tenant key {path}: {e}")
     if not create:
@@ -212,9 +214,16 @@ def load_or_create_key(path: pathlib.Path, create: bool, password: bytes | None 
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as fh:
         fh.write(pem)
+    # Read back from the file and made to sign: the key registered below is
+    # the one this file holds, never one that lived only in memory.
+    written = ts.load_key_file(path, password)
+    if ts.prove_possession(written) != ts.public_sec1_hex(key):
+        sys.exit(f"{path} does not hold the key just drawn; nothing registered")
     state = "encrypted under --key-password-file" if password else "NOT encrypted (no --key-password-file)"
-    say(f"new key written to {path}, {state}. Keep it: losing it means you cannot re-sign.")
-    return key
+    say(f"new key written to {path}, {state}, read back and checked to sign. BACK IT UP NOW (and its "
+        "password): it is the only way to sign for your tenant, and once registered, losing it locks the "
+        "tenant out of new whitelists, policy sets and enrolment credentials.")
+    return written
 
 
 TEE_TYPES = ("SEV_SNP", "TDX", "TDX_WITH_NVIDIA_GPU")
@@ -673,7 +682,8 @@ def main() -> int:
         # 3. policies, key, policy signature
         state = client.get_policy_signature(t)
         if not state.get("signer"):
-            out = enable_signed_policies(client, key, defs, tenant_id=t, log=say)
+            out = enable_signed_policies(client, key, defs, tenant_id=t, log=say, key_file=a.key,
+                                         key_password=password)
             say(f"signed policies on: signer {out.signer}, epoch {out.set_epoch}")
         else:
             if state["signer"] != me:

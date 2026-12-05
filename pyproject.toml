@@ -88,6 +88,9 @@ occam-agent = "occam.agent_package:main"
 occam-secret = "occam.secret_cli:main"
 # The tenant signing key, created and read on your machine.
 occam-keys = "occam.keys_cli:main"
+# A read-only diagnosis of your setup: configuration, token, tenant, service,
+# signing key, signed whitelist and policy set, enrolment credentials.
+occam-doctor = "occam.doctor:main"
 
 [tool.setuptools.packages.find]
 include = ["occam*"]

@@ -13,7 +13,9 @@ It serves, over plain HTTP on ``127.0.0.1`` (the SDK admits http to a
 loopback address only), the routes a tenant's code and a Relying Party call,
 in the shapes the service writes them:
 
-- the token endpoint (``client_credentials``, the one client it was given);
+- the token endpoint (``client_credentials``, the one client it was given;
+  a client id it does not know answers ``invalid_client``, a wrong secret
+  ``unauthorized_client``, as Keycloak does);
 - ``GET /api/.well-known/attestation-service`` (the discovery document,
   ``result_signer: "okms"``: the stub has no SEV-SNP evidence to offer) and
   ``/api/.well-known/jwks.json``;
@@ -288,9 +290,17 @@ class StubControlPlane:
 
     def _token(self, h: BaseHTTPRequestHandler, body: bytes) -> None:
         form = dict(urllib.parse.parse_qsl(body.decode()))
-        if (form.get("grant_type") != "client_credentials" or form.get("client_id") != self.client_id
-                or form.get("client_secret") != self.client_secret):
-            return self._send(h, 401, {"error": "invalid_client"})
+        # Keycloak's answers: a client id it does not know is invalid_client,
+        # a wrong secret on the known client unauthorized_client, both with
+        # the same description; another grant is unauthorized_client too.
+        bad = "Invalid client or Invalid client credentials"
+        if form.get("client_id") != self.client_id:
+            return self._send(h, 401, {"error": "invalid_client", "error_description": bad})
+        if form.get("client_secret") != self.client_secret:
+            return self._send(h, 401, {"error": "unauthorized_client", "error_description": bad})
+        if form.get("grant_type") != "client_credentials":
+            return self._send(h, 400, {"error": "unauthorized_client",
+                                       "error_description": "Client not allowed for direct access grants"})
         token = "stub-" + uuid.uuid4().hex
         with self._lock:
             self._tokens.add(token)

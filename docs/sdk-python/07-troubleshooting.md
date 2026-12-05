@@ -1,7 +1,7 @@
 ---
 title: "Troubleshooting"
 excerpt: "The real error texts of the SDK and the service, grepped from the code, with cause and fix"
-updated: 2026-12-01
+updated: 2026-12-05
 status: built
 ---
 
@@ -116,28 +116,29 @@ CPU's, each sentence as the service writes it (the whole table:
 The service's error body is `{"error_code": "OCCAM_ERR_0xx", "message": …,
 "request_id": …}`.
 
-| Code | Name | Where you meet it |
-|---|---|---|
-| `OCCAM_ERR_001` | `MalformedQuote` | enrolment: `400 Quote verification failed` (since the cutover of 2026-12-01 most often an agent without an enrolment credential, see below), or `400` with a sentence naming a refused TEE type (`AMD_MI300X`, `NVIDIA_B300_CC`). `put_secret` with a `value_b64` that is not base64url |
-| `OCCAM_ERR_002` | `CertExpiredOrRevoked` | any `401 Authentication required`. Secret release: `403 Attestation does not authorise this secret` |
-| `OCCAM_ERR_003` | `TenantMismatch` | enrolment: `403 Tenant authorization failed` (the named tenant is unavailable) |
-| `OCCAM_ERR_004` | `InsufficientRole` | `403 Forbidden`: an administrator-only route, such as `create_tenant` |
-| `OCCAM_ERR_005` | `EnclaveNotFound` | `404` for an enclave, an attestation, a certificate, the tenant CA or a secret that does not exist or is not yours, whatever the name says: `Enclave not found` (`get_enclave`), `Attestation not found`, `Certificate not found, not yours, or already revoked` (`revoke_certificate`), `No CA certificate for this tenant yet` (`get_ca`), `No such secret`. The SDK raises `NotFound` |
-| `OCCAM_ERR_006` | `AlreadyEnrolled` | enrolment: `409 Node already enrolled` |
-| `OCCAM_ERR_007` | `MrenclaveNotWhitelisted` | enrolment: `403 Enclave measurement not approved` |
-| `OCCAM_ERR_008` | `TcbNonCompliant` | enrolment: `400 The platform's TCB was refused: on Intel TDX, Intel's TCB status for this platform or its TDX module is neither UpToDate nor SwHardeningNeeded, or none could be obtained; on AMD SEV-SNP, the platform's TCB is below the operator's floor (OCCAM_SNP_MIN_TCB), or AMD revoked its VCEK. Update the platform's firmware, or ask the operator` (an older service answered it `OCCAM_ERR_001`). An attestation's `fail_code` `platform_tcb_rejected` |
-| `OCCAM_ERR_009` | `PolicyViolation` | `409 This tenant signs its policies: …` on a policy write without `acknowledge_unsigned` ([below](#measurements-whitelist-policies-api)) |
-| `OCCAM_ERR_010` | `EnclaveRevoked` | enrolment: `403`, the node (TEE type, measurement, signer and hostname) was revoked and has not been reinstated (`POST /api/v1/enclaves/{id}/reinstate`, administrator). A revoked enclave answers this everywhere. The agent exits 79 on it at an enrolment or a renewal, not restarted |
-| `OCCAM_ERR_011` | `RateLimited` | `429 Rate limit exceeded. Try again later.` or `503 Rate limiter unavailable. Try again later.` |
-| `OCCAM_ERR_012` | `KmsUnavailable` | `503` on a transient storage or KMS failure (`Could not read the policy set`, `Could not store the policy signature`, `Service temporarily unavailable`). At enrolment, also verifier-svc unable to decide; the agent retries. Retry |
-| `OCCAM_ERR_014` | `ValidationFailed` | every `400`/`403`/`409` about a body you sent: the rows below |
-| `OCCAM_ERR_015` | `ResourceNotFound` | `404`. "Does not exist" and "belongs to another tenant" are the same answer on purpose |
-| `OCCAM_ERR_016` | `AuditUnavailable` | `503`. Nothing was done: the service writes every audited action's entry first and refused because it could not. While audit-svc is down nothing audited happens - administration, enrolment, attestation results, secret store, delete and release. Retry later; `ApiError.error_code` says which |
-| `OCCAM_ERR_017` | `PolicyRetired` | the policy is retired: enrolment and renewal `403 The policy that governs this enclave is retired: …`, an attestation `403` (the agent exits 77, [below](#the-agent-inside-your-guest)), and `409` for a change to it, a secret stored under it or an enclave attached to it |
-| `OCCAM_ERR_018` | `EnrolmentCredentialRefused` | enrolment: `403 Enrolment not authorised: present a valid enrolment credential this tenant issued (OCCAM_ENROLMENT_CREDENTIAL_FILE)`, one answer whatever the cause; the agent exits 79 |
+| Code | Name | Where you meet it | What to do |
+|---|---|---|---|
+| `OCCAM_ERR_001` | `MalformedQuote` | enrolment: `400 Quote verification failed` (since the cutover of 2026-12-01 most often an agent without an enrolment credential, see below), or `400` with a sentence naming a refused TEE type (`AMD_MI300X`, `NVIDIA_B300_CC`). `put_secret` with a `value_b64` that is not base64url | Read the message: at enrolment, give the node an enrolment credential if it has none (the most frequent cause); otherwise give the operator the time, the route and the request id. |
+| `OCCAM_ERR_002` | `CertExpiredOrRevoked` | any `401 Authentication required`. Secret release: `403 Attestation does not authorise this secret` | Let the SDK obtain its own tokens (a token passed as access_token is never renewed); on a release, present a passing result that meets the secret's conditions. |
+| `OCCAM_ERR_003` | `TenantMismatch` | enrolment: `403 Tenant authorization failed` (the named tenant is unavailable) | Check the tenant id the node or the call names against the tenant your OAuth client belongs to. |
+| `OCCAM_ERR_004` | `InsufficientRole` | `403 Forbidden`: an administrator-only route, such as `create_tenant` | Use the call on your own tenant, or ask the operator to perform it. |
+| `OCCAM_ERR_005` | `EnclaveNotFound` | `404` for an enclave, an attestation, a certificate, the tenant CA or a secret that does not exist or is not yours, whatever the name says: `Enclave not found` (`get_enclave`), `Attestation not found`, `Certificate not found, not yours, or already revoked` (`revoke_certificate`), `No CA certificate for this tenant yet` (`get_ca`), `No such secret`. The SDK raises `NotFound` | Check the identifier, and that it belongs to the tenant of your OAuth client. |
+| `OCCAM_ERR_006` | `AlreadyEnrolled` | enrolment: `409 Node already enrolled` | Wait for the renewal window, or check the policy's certificate lifetime (cert_ttl_secs). |
+| `OCCAM_ERR_007` | `MrenclaveNotWhitelisted` | enrolment: `403 Enclave measurement not approved` | Register the measurement the node really has, then sign the whitelist again with your tenant key. |
+| `OCCAM_ERR_008` | `TcbNonCompliant` | enrolment: `400 The platform's TCB was refused: on Intel TDX, Intel's TCB status for this platform or its TDX module is neither UpToDate nor SwHardeningNeeded, or none could be obtained; on AMD SEV-SNP, the platform's TCB is below the operator's floor (OCCAM_SNP_MIN_TCB), or AMD revoked its VCEK. Update the platform's firmware, or ask the operator` (an older service answered it `OCCAM_ERR_001`). An attestation's `fail_code` `platform_tcb_rejected` | Update the platform's firmware (or TDX module), or ask the operator about the floor in force. |
+| `OCCAM_ERR_009` | `PolicyViolation` | `409 This tenant signs its policies: …` on a policy write without `acknowledge_unsigned` ([below](#measurements-whitelist-policies-api)) | Make the change where your tenant key is and sign the set right after (acknowledge_unsigned=True only for a caller that signs next). |
+| `OCCAM_ERR_010` | `EnclaveRevoked` | enrolment: `403`, the node (TEE type, measurement, signer and hostname) was revoked and has not been reinstated (`POST /api/v1/enclaves/{id}/reinstate`, administrator). A revoked enclave answers this everywhere. The agent exits 79 on it at an enrolment or a renewal, not restarted | An administrator reinstates it, or enrol the machine as a new node with a valid enrolment credential. |
+| `OCCAM_ERR_011` | `RateLimited` | `429 Rate limit exceeded. Try again later.` or `503 Rate limiter unavailable. Try again later.` | Retry later, more slowly. |
+| `OCCAM_ERR_012` | `KmsUnavailable` | `503` on a transient storage or KMS failure (`Could not read the policy set`, `Could not store the policy signature`, `Service temporarily unavailable`). At enrolment, also verifier-svc unable to decide; the agent retries. Retry | Retry later; tell the operator if it lasts. |
+| `OCCAM_ERR_013` | `DuplicateKmsKey` | not on the paths a tenant calls: a duplicated key provisioning, on the operator's side | Give the operator the time, the route and the request id. |
+| `OCCAM_ERR_014` | `ValidationFailed` | every `400`/`403`/`409` about a body you sent: the rows below | Read the message, which names the field and the rule; correct the request and send it again. |
+| `OCCAM_ERR_015` | `ResourceNotFound` | `404`. "Does not exist" and "belongs to another tenant" are the same answer on purpose | Check the identifier, and that it belongs to the tenant of your OAuth client. |
+| `OCCAM_ERR_016` | `AuditUnavailable` | `503`. Nothing was done: the service writes every audited action's entry first and refused because it could not. While audit-svc is down nothing audited happens - administration, enrolment, attestation results, secret store, delete and release. Retry later; `ApiError.error_code` says which | Retry later: nothing happened, so retrying is safe; tell the operator if it lasts. |
+| `OCCAM_ERR_017` | `PolicyRetired` | the policy is retired: enrolment and renewal `403 The policy that governs this enclave is retired: …`, an attestation `403` (the agent exits 77, [below](#the-agent-inside-your-guest)), and `409` for a change to it, a secret stored under it or an enclave attached to it | Attach a policy in force to the enclave, or list the measurement in one. |
+| `OCCAM_ERR_018` | `EnrolmentCredentialRefused` | enrolment: `403 Enrolment not authorised: present a valid enrolment credential this tenant issued (OCCAM_ENROLMENT_CREDENTIAL_FILE)`, one answer whatever the cause; the agent exits 79 | Issue a credential for this measurement (occam-credential issue) and give it to the node; the cause is in your tenant's audit log (action enrollment.rejected). |
 
-`OCCAM_ERR_013` exists in the enum. The paths this kit uses do not surface it
-to you.
+The code, its name and what to do are `occam.error_codes.ERROR_CODES`, the table
+`ApiError.explanation` and `ApiError.remedy` read: the SDK's test holds these rows to it.
 
 ### The audit log (`OccamClient`)
 
@@ -151,14 +152,20 @@ to you.
 
 ## Authentication
 
+`AuthError.cause` names each case below with a stable code, and
+`AuthError.remedy` says what to do ([Install, step 2](02-install-and-authenticate.md#2-authenticate-to-the-api)).
+`occam-doctor` runs the token request and the other checks a new tenant
+needs, and prints the remedy of each failure.
+
 | Message | Cause | Fix |
 |---|---|---|
-| `no client secret: pass client_secret or set OCCAM_CLIENT_SECRET. …` | neither was given | pass `client_secret=` read from your `0600` file ([Install, step 2](02-install-and-authenticate.md#2-authenticate-to-the-api)) |
+| `no client secret: pass client_secret …` (`cause` `no_secret`) | neither was given | pass `client_secret=` read from your `0600` file ([Install, step 2](02-install-and-authenticate.md#2-authenticate-to-the-api)) |
 | `ValueError: the password grant needs both username and password` | one of the two given | pass both, or neither |
-| `the authorization server answered 401: {"error":"unauthorized_client","error_description":"Invalid client or Invalid client credentials"}` | wrong client secret, often with a final newline or a space copied with it | read it from the file the operator gave, without its final newline; otherwise ask the operator |
-| `… unauthorized_client … "Client not enabled to retrieve service account"` | the client exists, the secret is right, its service account is disabled | the operator must enable its service account |
-| `… {"error":"invalid_client"…}` | no client with this id, or the client is disabled | check the client id; otherwise ask the operator |
-| `the authorization server is unreachable: …` | wrong endpoint, or `token_url` | the default is `{endpoint}/auth/realms/occam/protocol/openid-connect/token` |
+| `the authorization server answered 401: {"error":"unauthorized_client","error_description":"Invalid client or Invalid client credentials"} - …` (`cause` `wrong_secret`) | wrong client secret, often with a final newline or a space copied with it | read it from the file the operator gave, without its final newline; otherwise ask the operator |
+| `… unauthorized_client … "Client not enabled to retrieve service account"` (`cause` `service_account_disabled`) | the client exists, the secret is right, its service account is disabled | the operator must enable its service account |
+| `… {"error":"invalid_client"…}` (`cause` `unknown_or_disabled_client`) | no client with this id, or the client is disabled: Keycloak's answer is the same for both | check the client id; otherwise ask the operator whether the client exists and is enabled |
+| `… unauthorized_client …` with another description (`cause` `grant_not_allowed`) | the client may not use this grant | a customer's client uses `client_credentials`; ask the operator |
+| `the authorization server is unreachable: …` (`OccamConnectionError`, `cause` `unreachable`) | wrong endpoint, or `token_url` | the default is `{endpoint}/auth/realms/occam/protocol/openid-connect/token` |
 | `401`, `OCCAM_ERR_002`, `Authentication required` | a token that expired (`access_token=` is never renewed), or one from another realm | let the SDK obtain tokens itself |
 | `503` with `Retry-After` on every call | Keycloak is unreachable and api-gw holds no cached signing keys to check your token with | retry after the delay; tell the operator |
 | `400`, `An administrator must name the tenant this belongs to. Pass tenant_id, or create it from that tenant's own context.` | an administrator token on a write without `tenant_id` | pass `tenant_id=` |

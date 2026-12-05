@@ -199,4 +199,9 @@ EXAMPLES: dict[str, list[str]] = {
         "occam-keys genkey --out tenant.pem --password-file tenant.pass",
     ],
     "occam-keys show": ["occam-keys show tenant.pem --password-file tenant.pass"],
+    # occam-doctor
+    "occam-doctor": [
+        f"occam-doctor --cp https://<domain> {AUTH}",
+        f"occam-doctor --cp https://<domain> {AUTH} --key tenant.pem --key-password-file tenant.pass --json",
+    ],
 }

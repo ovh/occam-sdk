@@ -58,6 +58,10 @@ key in the clear. One OKMS key per image. Your OKMS client certificate and
 key are required for an https OKMS, and so is the CA of your OKMS's server
 certificate (`--okms-ca-cert`): it is measured into the image, and the cVM
 trusts that CA for your OKMS and never the public roots, as the build does.
+`--okms-insecure-http` admits an `http://` `--okms-url`, for testing only.
+`register --okms-min-snp-tcb BL,TEE,SNP,UCODE[,FMC]` (SEV-SNP) writes that
+committed TCB floor into `out/okms-policy.json`, the policy to set on your
+OKMS key.
 The mode needs `--build-container` until a builder container carrying it is
 published.
 
@@ -794,6 +798,42 @@ console (`occam-init: FATAL: …`): the table is in
 The console also shows the running
 system's agent after `switch_root`: its attestations, each application
 secret written (`secret written`), its refusals.
+
+## OpenStack Nova (AMD SEV-SNP)
+
+An image can be launched by OpenStack Nova instead of `image-guest.sh`:
+`occam-image build ... --target nova` builds it for Nova's direct kernel
+boot (SEV-SNP, the network by DHCP), its manifest naming the Glance images
+and their properties, its enrolment credential handed as the instance's
+user data. Observed on one Nova compute host, in the whole and customer key
+modes. The compute host is prepared first (`sudo occam-host configure
+--openstack`, [Check and prepare a TEE server](../attestation-service/how-to/check-and-prepare-a-server.md)).
+Intel TDX on Nova is not supported.
+
+Nova starts its guests with `-cpu host` by default, so the measurement
+depends on the compute host's CPU signature, and the profile must carry it
+(`snp.vcpu_sig`). `occam-image nova-profile` writes such a profile from the
+flavor and the host's `/proc/cpuinfo`:
+
+```bash
+occam-image nova-profile --name snp-nova-2c-2g --vcpus 2 --memory 2G   --family 26 --model 2 --stepping 1 --out snp-nova-2c-2g.json
+```
+
+`--vcpus` is the flavor's, `--memory` the flavor's memory with its unit
+(not measured), `--family`, `--model` and `--stepping` the `cpu family`,
+`model` and `stepping` lines of the compute host's `/proc/cpuinfo`; the
+file named by `--out` must not exist. A profile naming a CPU model
+(`snp.vcpu_type`) instead is refused with `--target nova` unless you pass
+`--nova-custom-cpu`, which says the compute host runs Nova's `cpu_mode =
+custom` with that model.
+
+After `register`, `occam-image nova-commands out/ [--flavor F] [--network N]
+[--server NAME] [--credential FILE]` prints the shell script that uploads
+the build to Glance and launches the cVM: `--flavor` a flavor with the
+profile's vCPUs and an ephemeral disk, `--network` a Neutron network with
+DHCP and a router for the metadata service, `--server` the server's name,
+`--credential` the enrolment credential file passed as user data. It prints
+the commands and runs none of them.
 
 ## Intel TDX
 

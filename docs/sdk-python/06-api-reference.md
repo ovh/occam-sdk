@@ -1,7 +1,7 @@
 ---
 title: "SDK reference"
 excerpt: "Every public symbol and command of occam-sdk 1.1.0, its signature as the code declares it, and one example"
-updated: 2026-12-03
+updated: 2026-12-05
 status: built
 ---
 
@@ -48,6 +48,8 @@ and `occam-k8s-controller` (`occam.k8s_controller:main`),
 and `occam-release-log` (`occam.release_log:main`: `fetch` the release log
 from its published copy, `verify` a log directory), and
 `occam-host` (`occam.host:main`: `audit`, `configure`, `scripts`, `version`;
+`audit --openstack` and `configure --openstack` for an OpenStack Nova
+SEV-SNP compute host, AMD only;
 [Check and prepare a TEE server](../attestation-service/how-to/check-and-prepare-a-server.md)).
 Six other modules also
 run with `python -m`: `occam.k8s_node` and `occam.inference_node` (`apply`,
@@ -94,9 +96,10 @@ Importing `occam.verify` needs no credential, on purpose.
 | Class | Raised when | Attributes |
 |---|---|---|
 | `OccamError` | base of all below | none |
-| `ApiError(status, message, *, error_code=None, request_id=None, method=None, path=None)` | the service answered a non-2xx; `status == 0` for an unreachable plane or an answer the SDK refuses as malformed (a list without `data`, a certificate listing that is not an array, an audit export that is not `text/csv`, a `fail_code=` listing holding another code) | `.status`, `.message`, `.error_code` (`OCCAM_ERR_0xx`), `.request_id` (give it to the operator), `.method`, `.path` |
+| `ApiError(status, message, *, error_code=None, request_id=None, method=None, path=None)` | the service answered a non-2xx; `status == 0` for an unreachable plane or an answer the SDK refuses as malformed (a list without `data`, a certificate listing that is not an array, an audit export that is not `text/csv`, a `fail_code=` listing holding another code) | `.status`, `.message`, `.error_code` (`OCCAM_ERR_0xx`), `.request_id` (give it to the operator), `.method`, `.path`, `.explanation` and `.remedy` (what the code means and what to do, from `occam.error_codes`; `None` for no code or one a newer service sends that the table lacks). The message is the service's, unchanged |
 | `NotFound` | subclass of `ApiError`, for 404 | as `ApiError` |
-| `AuthError` | the token endpoint refused or was unreachable, or no secret was given | none |
+| `AuthError(message, *, cause=None, remedy=None, http_status=None, oauth_error=None, oauth_description=None)` | the token endpoint refused or was unreachable, or no secret was given | `.cause`, a stable code: `wrong_secret`, `service_account_disabled`, `unknown_or_disabled_client` (no such client or a disabled one: Keycloak's one answer for both), `grant_not_allowed`, `invalid_grant`, `invalid_scope`, `unsupported_grant_type`, `no_secret`, `unreachable`, `bad_answer`, `authorization_server_error`, `unclassified`; `.remedy`, what to do; `.http_status`, `.oauth_error`, `.oauth_description`, the answer as sent. The message keeps the raw answer ([Install, step 2](02-install-and-authenticate.md#2-authenticate-to-the-api)) |
+| `OccamConnectionError` | subclass of `ApiError` and `AuthError`: the control plane or its authorization server not reached | `.status == 0`, `.cause == "unreachable"`, `.remedy` |
 | `VerificationError` | a token, a signed-policy claim or a signer evidence did not verify, or a discovery document or a network helper's base URL was refused; the message names the rule | none |
 | `RevocationCheckFailed(message, *, status=None)` | subclass of `VerificationError`: a revocation lookup gave no answer - a 503, any other status, the service not reached, or a body that is not its answer about the object asked. Never to be read as not revoked | `.status` (the HTTP status, or `None`) |
 | `StreamEnded` | the server closed the revocation stream, which never ends on its own; reconnect with `Last-Event-ID` | none |
@@ -109,6 +112,22 @@ except occam.NotFound:
 except occam.ApiError as e:
     print(e.status, e.error_code, e.request_id)
 ```
+
+`occam.client.token_refusal(status, raw, *, grant="client_credentials", secret="") -> AuthError`
+classifies an authorization server's refusal the way the client does (`raw`
+its body as text; `secret` only to say whether it carries whitespace, never
+written into the error).
+
+### `OCCAM_ERR_*` codes, `occam.error_codes`
+
+| Symbol | Signature | Example |
+|---|---|---|
+| `ERROR_CODES` | `Mapping[str, ErrorCodeInfo]`, the service's 18 codes in order | `ERROR_CODES["OCCAM_ERR_016"].remedy` |
+| `ErrorCodeInfo` | frozen dataclass `(code, name, meaning, remedy)` | `info.name == "AuditUnavailable"` |
+| `explain` | `explain(code: str | None) -> ErrorCodeInfo | None`; `None` for an unknown code, never a guess | `explain(e.error_code)` |
+
+The table of [Troubleshooting](07-troubleshooting.md#error-codes-a-tenant-meets)
+is this one: the SDK's test holds its rows to `ERROR_CODES`.
 
 Every exception class the SDK defines derives from `OccamError`, each in its
 module's section (`ImageError`, `K8sError`, `FirmwareError`, `ReleaseLogError`,
@@ -289,6 +308,7 @@ Keys and identity:
 | `private_key_pem` | `private_key_pem(key, password: Optional[bytes] = None) -> bytes`, PKCS#8 | `private_key_pem(key, b"pw")` |
 | `load_key_pem` | `load_key_pem(pem: bytes, password=None)`; refuses non-P-256 | `load_key_pem(data, b"pw")` |
 | `load_key_file` | `load_key_file(path, password=None)` | `load_key_file("tenant.pem", b"pw")` |
+| `prove_possession` | `prove_possession(key) -> str`: signs a fresh random challenge (never sent) with `key`, verifies it with the derived public key, returns `public_sec1_hex(key)`; `ValueError` for a key that is not P-256 or does not verify | `pub = prove_possession(load_key_file("tenant.pem", b"pw"))` |
 | `public_sec1` | `public_sec1(key) -> bytes`, `0x04 ‖ X ‖ Y` (65 bytes) | `public_sec1(key)` |
 | `public_sec1_hex` | `public_sec1_hex(key) -> str`, the `public_key` of `PUT /whitelist/key` | `client.set_whitelist_key(public_sec1_hex(key), 1)` |
 | `signer_thumbprint` | `signer_thumbprint(public_key) -> str` (a private or public key object, or the SEC1 point as bytes or hex), RFC 7638, what a Relying Party pins | `SIGNER = signer_thumbprint(key)` |
@@ -371,11 +391,12 @@ included, so that a `PUT` leaves the row equal to the definition signed
 
 | Symbol | Signature | Example |
 |---|---|---|
-| `enable_signed_policies` | `enable_signed_policies(client, key, definitions, *, tenant_id=None, create_missing=True, log=lambda m: None) -> EnableResult` | `out = enable_signed_policies(client, key, defs, log=print)` |
+| `enable_signed_policies` | `enable_signed_policies(client, key, definitions, *, tenant_id=None, create_missing=True, log=lambda m: None, key_file=None, key_password=None) -> EnableResult`; with `key_file`, the file is loaded again and must hold `key` and sign, before anything is written | `out = enable_signed_policies(client, key, defs, key_file="tenant.pem", key_password=pw, log=print)` |
 | `EnableResult` | dataclass `(tenant_id: str, set_epoch: int, signer: str, digests: dict[str, str], created: list[str] = [])` | `out.signer, out.digests` |
 | `EnableRefused` | `OccamError`; raised **before** the key is registered unless the message says `AFTER the key was registered` | `except EnableRefused as e: ...` |
 
-Order: refuse a tenant with a key or with foreign policies → create the
+Order: prove the key signs (and, with `key_file`, that the file holds it) →
+refuse a tenant with a key or with foreign policies → create the
 missing ones → compare digests with the stored rows → `PUT /whitelist/key`
 → `POST /policies/signature` → read back and require
 `signature_matches_current_set` and your signer.
@@ -575,8 +596,8 @@ statements together, their measurements added).
 | `occam.hpke_mlkem1024p384` | HPKE base mode with MLKEM1024-P384 over `cryptography`: `MLKEM1024_P384` (an `MlKem1024P384Kem`), `key_schedule`, `setup_base_sender`, `setup_base_receiver`, `labeled_extract(..., *, kdf_id)`, `labeled_expand(..., *, kdf_id)`, `Context` (`seal`, `open`, `export`), `HpkeError`; `KEM_MLKEM1024_P384`, `KDF_HKDF_SHA256`, `KDF_HKDF_SHA384`, `AEAD_AES_128_GCM`, `AEAD_AES_256_GCM`, `AEAD_CHACHA20_POLY1305` |
 | `occam.ci_wire` | the gateway's three routes (`KEYS_PATH`, `ATTESTATION_PATH`, `OHTTP_PATH`): `GatewayClient(base_url, *, timeout=30.0, context=None, allow_http=False)` (`keys()`, `attestation(key_id, nonce)`, `ohttp(enc_request)`, `ohttp_exchange(enc_request) -> OhttpAnswer`), `GatewayKey`, `OhttpAnswer`, `GatewayError`, `KeyRefused`, `OHTTP_KEY_PROBLEM` |
 | `occam.ci_proxy` | `ProxyPolicy` (every value yours: issuer, audience, decision-plane and image measurements, TEE types, TCB statuses, GPUs, policy id, result age, release statements and keys, and since 1.1.0 `dp_snp_tcb_floor`; built with `ProxyPolicy.of(...)`, which checks every value, `.pins()` the measurements in force), `verify_gateway_key(gateway, policy, *, now=None, allow_http=False, context=None, log=None) -> VerifiedKey`, `Proxy` (`current_key`, `forget_key`, `forward`), `serve(proxy, host, port)` (loopback only), `ProxyRefused`, `Streamed`, `error_event`, `ROUTES`, `main` |
-| `occam.ci_api_keys` | `sign` 1.1.0: `fingerprint(key) -> str`, `new_key() -> str`, `parse_list(text: bytes) -> list[str]` (the gateway's rules), `render_list(fingerprints, *, comment=None) -> bytes`, `sign(key, image_id, text, *, last_epoch=None, now_ms=None) -> (bytes, int)` (the list signed by the tenant's policy key for one image, and its epoch); `ApiKeyListError`; `SECRET_NAME` (`"ci-api-keys"`), `MAX_KEY_BYTES`, `MAX_KEYS`, `MAX_LIST_BYTES`; `python -m occam.ci_api_keys new \| fingerprint \| check \| sign` |
-| `occam.inference_node` | the recipe: `python -m occam.inference_node apply --out OUT --gateway G --model M (--policy-signer THUMBPRINT \| --no-api-keys) ...` (CPU) or `apply --gpu --profile P --qcow2 F --qcow2-sha256 HEX --vllm-tree F --vllm-tree-sha256 HEX --model DIR ...`, and `pins`. **Since 1.1.0** `--policy-signer` is required when the image carries API keys, and an image without API keys needs `--no-api-keys`. Its functions (`recipe_files`, `recipe_files_gpu`, `render_gateway_env`, `render_policy_env`, `apply_gpu`, the checks and argv builders) are the recipe's, `InferenceNodeError` its refusal |
+| `occam.ci_api_keys` | `sign` 1.1.0: `fingerprint(key) -> str`, `new_key() -> str`, `parse_list(text: bytes) -> list[str]` (the gateway's rules), `render_list(fingerprints, *, comment=None) -> bytes`, `sign(key, image_id, text, *, last_epoch=None, now_ms=None) -> (bytes, int)` (the list signed by the tenant's policy key for one image, and its epoch); `ApiKeyListError`; `SECRET_NAME` (`"ci-api-keys"`), `MAX_KEY_BYTES`, `MAX_KEYS`, `MAX_LIST_BYTES`; `python -m occam.ci_api_keys new \| fingerprint \| check \| sign` (`sign --last-epoch N`: the last epoch signed for this image's list, the new one above it) |
+| `occam.inference_node` | the recipe: `python -m occam.inference_node apply --out OUT --gateway G --model M (--policy-signer THUMBPRINT \| --no-api-keys) ...` (CPU) or `apply --gpu --profile P --qcow2 F --qcow2-sha256 HEX --vllm-tree F --vllm-tree-sha256 HEX --model DIR ...`, and `pins`. **Since 1.1.0** `--policy-signer` is required when the image carries API keys, and an image without API keys needs `--no-api-keys`. Other options of `apply`: `--model-alias` (the name `GET /v1/models` answers, the file's name by default), `--ctx-size` (the CPU recipe's context size, 2048 by default), `--max-model-len` (vLLM's context length with `--gpu`, 32768 by default), `--trusted-proxy CIDR` (repeatable: an address whose `X-Forwarded-For` the gateway believes, your ingress's), `--llama-tarball` and `--libgomp-deb` (local copies of the pinned llama.cpp release and libgomp package, each held to its pin, instead of downloading them). Its functions (`recipe_files`, `recipe_files_gpu`, `render_gateway_env`, `render_policy_env`, `apply_gpu`, the checks and argv builders) are the recipe's, `InferenceNodeError` its refusal |
 
 ## GPU binding, `occam.gpu_binding`
 
@@ -693,7 +714,9 @@ as returning `dict` returns the handler's JSON body as is.
 | `compute_measurement(firmware, *, tee_type="SEV_SNP", vcpus=None, vcpu_type=None, kernel=None, initrd=None, cmdline=None, kernel_sha256=None, initrd_sha256=None, sev_features=None, tenant_id=None, root_hash=None, memory=None, acpi_dir=None, image=None, vcpu_sig=None, vmm=None)` (`vcpus` required for SEV-SNP, and exactly one of `vcpu_type` and `vcpu_sig`, the CPU signature of a guest started with `-cpu host`, such as OpenStack Nova's; `occam.image.vcpu_sig(family, model, stepping)` computes it) | `POST /api/v1/enclaves/mrenclaves/compute` | 201, `source = build`; **approves the value on the whitelist in the same call**; `mrenclave` (the whole launch digest, 96 hex: all 48 bytes are stored), `digest_full` (equal to `mrenclave`, kept by the service for one release), `covers`, `source_ref`, `root_hash`, `transcript`, `added` (whether the row is new). The firmware goes raw in the body (8 MiB at most); the kernel and initrd are hashed locally and never sent. `root_hash`: the service answers 400 unless `cmdline` carries exactly `roothash=<root_hash>`. `ValueError` for `kernel` with `kernel_sha256`, `initrd`/`cmdline`/`root_hash` without a kernel, or a `root_hash` that is not 64 hex. **`tee_type="TDX"`** (observed on the live service): `memory` (QEMU's `-m` with its unit), `kernel`, `initrd`, `cmdline` and `acpi_dir` required, the digests computed locally with `occam.tdx_image`; `vcpus`/`vcpu_type` and the SEV-SNP arguments refused for TDX, `vcpus`/`vcpu_type` required for SEV-SNP; the answer adds `tee_type`, `registers` and `events`. `vmm="cloud-hypervisor"` (SEV-SNP; deployed, observed for one image on one host, with its `root_hash` and `require_measured_root` in force): a Cloud Hypervisor launch of an IGVM stage0, `firmware` the raw stage0, `vcpus` and a kernel required, `vcpu_type`/`vcpu_sig` refused (no CPU signature enters that measurement), `sev_features` 1 or absent; `vmm` with TDX, or another value, is a `ValueError`; `"qemu"` (the default) is not sent. `image=` (a path or the dict of `occam.tdx_image.image_inputs`) carries those inputs instead; it is refused beside `memory`/`kernel`/`initrd`/`cmdline`/`acpi_dir`, and with a firmware other than the one the file recorded. `root_hash` with TDX: the same rule on the `-append` string, given directly or carried by the image file; a value beside the file that differs from it is a `ValueError` (observed on the live service: `occam-image register` of a TDX image, the value computed with its root hash) | [Enrol, step 2](03-enrol-your-enclave.md) |
 | `remove_measurement(mrenclave, *, tenant_id=None)` | `DELETE /api/v1/enclaves/mrenclaves/{m}` | 200 `{removed, mrenclave, audited}`, 404 if absent; 64 or 96 hex, as the whitelist lists it - 64 is how a pre-cutover SEV-SNP row is withdrawn; under a required gate 2, **every enrolment of the tenant is refused until you re-sign**. An administrator must pass `tenant_id` (400 otherwise). `audited` is always `true`: the entry is written first, and without it nothing is removed (`503` `OCCAM_ERR_016`) | `client.remove_measurement(m)` |
 | `get_whitelist_signature(tenant_id=None)` | `GET /api/v1/whitelist/signature` | `public_key, key_epoch, set_epoch, measurement_count, require_signed_whitelist, signature_matches_current_set` | `client.get_whitelist_signature()["set_epoch"]` |
-| `set_whitelist_key(public_key, key_epoch, *, rotation_signature=None, tenant_id=None)` | `PUT /api/v1/whitelist/key` | **switches signed policies on**; a rotation needs `rotation_signature`. `{tenant_id, key_epoch, first_registration, enrolment_credentials_to_resign}`: the last counts your live enrolment credentials the new key does not sign, each refused at its node's next enrolment until `resign_enrolment_credential` (`None` when the service could not count them) | `client.set_whitelist_key(pub, 2, rotation_signature=sig)` |
+| `set_whitelist_key(public_key, key_epoch, *, rotation_signature=None, tenant_id=None)` | `PUT /api/v1/whitelist/key` | prefer `register_whitelist_key_from_private`, which proves you hold the private key first. **Switches signed policies on**; a rotation needs `rotation_signature`. `{tenant_id, key_epoch, first_registration, enrolment_credentials_to_resign}`: the last counts your live enrolment credentials the new key does not sign, each refused at its node's next enrolment until `resign_enrolment_credential` (`None` when the service could not count them) | `client.set_whitelist_key(pub, 2, rotation_signature=sig)` |
+| `register_whitelist_key_from_private(key_file, *, password=None, key_epoch=None, rotation_signature=None, tenant_id=None)` | `GET /api/v1/whitelist/signature`, then `PUT /api/v1/whitelist/key` | the safe way to register the key: the file is loaded and made to sign (`prove_possession`) before any request; the same key already registered sends nothing and returns the state with `already_registered: true`; another key registered without `rotation_signature` is a `ValueError` before anything is sent; `key_epoch` defaults to the stored one plus one. Returns the registration's answer with `public_key` and `signer` added. **Switches signed policies on**, as `set_whitelist_key` does | `client.register_whitelist_key_from_private("tenant.pem", password=pw)` |
+| `check_setup(*, tenant_id=None, key_file=None, key_password=None, secret_source=None)` | `GET` only (and the token request) | `list[occam.doctor.SetupCheck]`, one per check of `occam.doctor.CHECKS` in order: `configuration`, `token`, `tenant`, `service`, `signing_key`, `local_key`, `whitelist`, `policy_set`, `enrolment`; each `.name`, `.status` (`PASS`, `FAIL`, `SKIP`), `.detail`, `.remedy` (on a FAIL), `.code` (an `AuthError.cause`, an `OCCAM_ERR_*` or the doctor's own); what `occam-doctor` prints | `[c for c in client.check_setup() if c.status == "FAIL"]` |
 | `submit_whitelist_signature(epoch, signature, *, tenant_id=None)` | `POST /api/v1/whitelist/signature` | `{tenant_id, epoch, measurement_count}` | `client.submit_whitelist_signature(e, sig)` |
 | `submit_whitelist_signature_confirmed(epoch, signature, *, tenant_id=None, retries=None, remedy=None, log=None)` | `POST /api/v1/whitelist/signature`, then `GET` after a failure | the submission's answer; or, found stored by reading back, the state with `set_epoch` and `confirmed_by_read: true`. Made sure it is stored through a lost answer or a 502, 503, 504 ([below](#a-signature-confirmed-through-a-transient-failure)) | `client.submit_whitelist_signature_confirmed(e, sig)` |
 | `require_signed_whitelist(required, *, tenant_id=None)` | `PUT /api/v1/whitelist/signature/required` | 409 until a signature covers the set; 409 on `False` once it is on and your key is registered | `client.require_signed_whitelist(True)` |
@@ -965,8 +988,22 @@ for testing.
 tenant.pem --password-file tenant.pass [--new-password]` creates the tenant
 signing key (P-256, encrypted PKCS#8, 0600, never over an existing file) and
 prints its public key and signer thumbprint; `--new-password` draws the
-password and writes it to `--password-file` first. `occam-keys show
-tenant.pem [--password-file F]` prints them for an existing key.
+password and writes it to `--password-file` first. It reads the file back
+with its password and makes it sign before it says the key is written, then
+prints `occam.keys_cli.BACKUP_REMINDER`: the file and its password are the
+only way to sign for your tenant, to back up before registering. `occam-keys
+show tenant.pem [--password-file F]` prints them for an existing key.
+
+## The `occam-doctor` command
+
+`occam.doctor`: `occam-doctor --cp https://<domain> --client-id ID
+--client-secret-file F [--key tenant.pem [--key-password-file F]] [--tenant
+UUID] [--ca-cert F | --insecure] [--timeout S] [--json]` prints
+`OccamClient.check_setup()`, one line per check with what to do under each
+FAIL, and exits 0 when no check failed, 1 otherwise. `--tenant` is for an
+administrator's client (its token names no tenant). `--json` prints the
+checks as a list of `{name, status, detail, remedy, code}`. Only `GET`
+requests, and the token request.
 
 ## The `occam-credential` command
 
@@ -1257,9 +1294,10 @@ calls it.
   `result_lifetime_from_discovery` have.)
 - **`start_audit_export` and `audit_export` against the live service.**
   Tested against a stub in the handlers' shape; never run live.
-- **`relying_party_verify.py`, `verify_decision_plane.py` and
-  `release_split_secret.py` against the live service.** Tested against
-  local stubs; the SDK calls they wrap have run live.
+- **`release_split_secret.py store` against the live service.**
+  `relying_party_verify.py`, `verify_decision_plane.py`, the `release` of
+  `release_split_secret.py` and `occam-doctor` have run against a live
+  control plane and passed; `store` writes a secret and has not.
 - **`occam-image register --kept-elsewhere` against the live
   service.** Tested against stubs only; `register` sends what it sends
   without the option, and only its checks of the local files differ.

@@ -636,12 +636,10 @@ All messages, with their exact source: [Troubleshooting](07-troubleshooting.md#v
   sources of each deployed version, `https://github.com/ovh/occam-transparency`
   (tag `dp-` and the measurement's first 12 hex, its README the commands).
   Tracked in [Limits and guarantees](08-limits-and-guarantees.md).
-- **`examples/relying_party_verify.py` and `examples/verify_decision_plane.py`
-  run against the live service.** `relying_party_verify.py` is tested
-  against a local issuer; `verify_decision_plane.py`
-  is tested there for its refusals only (a plain-`http` issuer, an `okms`
-  discovery document), and its accepting path has never run. The SDK calls
-  both wrap have run live. `verify_decision_plane.py` asks for the evidence without a
+- **`examples/verify_decision_plane.py` with several guests.** Both
+  `relying_party_verify.py` and `verify_decision_plane.py` have run against
+  a live control plane and accepted (the result's revocation checked; the
+  result signed inside the guest). `verify_decision_plane.py` asks for the evidence without a
   `kid`, so with several guests it checks only the one that answered, and
   when the discovery document's `audience` lists several entries it needs
   `--audience`: without it, it passes no audience and every token is refused

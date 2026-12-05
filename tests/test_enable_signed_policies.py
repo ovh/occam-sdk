@@ -247,3 +247,27 @@ def test_a_signature_that_cannot_be_confirmed_says_how_to_finish(plane, monkeypa
     with pytest.raises(EnableRefused, match="AFTER the key was registered") as e:
         enable_signed_policies(plane.client, ts.generate_key(), [definition()], tenant_id=TENANT)
     assert "CHANGED AND NOT SIGNED" in str(e.value) and "resign_policies.py" in str(e.value)
+
+
+def test_the_key_file_must_hold_the_key_before_anything_is_written(plane, tmp_path):
+    key = ts.generate_key()
+    other = tmp_path / "other.pem"
+    other.write_bytes(ts.private_key_pem(ts.generate_key(), b"pw"))
+    with pytest.raises(EnableRefused, match="does not hold the key"):
+        enable_signed_policies(plane.client, key, [definition()], tenant_id=TENANT, key_file=other,
+                               key_password="pw")
+    with pytest.raises(EnableRefused, match="cannot load and sign"):
+        enable_signed_policies(plane.client, key, [definition()], tenant_id=TENANT, key_file=other,
+                               key_password="wrong")
+    assert plane.calls == [] and plane.key is None
+
+
+def test_the_key_file_that_holds_the_key_is_registered(plane, tmp_path):
+    key = ts.generate_key()
+    path = tmp_path / "tenant.pem"
+    path.write_bytes(ts.private_key_pem(key, b"pw"))
+    lines = []
+    out = enable_signed_policies(plane.client, key, [definition()], tenant_id=TENANT, key_file=path,
+                                 key_password=b"pw", log=lines.append)
+    assert plane.key == ts.public_sec1_hex(key) and out.signer == ts.signer_thumbprint(key)
+    assert lines[0] == f"{path} holds the key and signs"

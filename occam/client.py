@@ -52,7 +52,7 @@ from .verify import RevocationStatus, _certificate_revocation_at
 
 __all__ = ["AUDIT_KEY_DESTROYED_MARKER", "AUDIT_LEGACY_DETAILS_MARKER", "CA_ROTATION_MODES", "FAIL_CODES",
            "IMAGE_KINDS", "OccamClient", "REVOCATION_REASONS", "SIGNATURE_RETRIES", "VMM_CLOUD_HYPERVISOR",
-           "VMM_QEMU"]
+           "VMM_QEMU", "token_refusal"]
 
 #: ``compute_measurement``'s ``vmm``: the QEMU launch (the default) and a
 #: Cloud Hypervisor launch of an IGVM stage0, spelled as the service's
@@ -253,6 +253,104 @@ def _error_text(exc: urllib.error.HTTPError) -> str:
     return _error_body(exc).decode(errors="replace").strip()
 
 
+#: Keycloak's ``error_description`` for a client id it does not know or a
+#: disabled client (under ``invalid_client``), and for a wrong secret on an
+#: existing, enabled client (under ``unauthorized_client``): one sentence for
+#: the three, so only the ``error`` field separates a wrong secret from an
+#: absent or disabled client.
+_KC_BAD_CLIENT = "invalid client or invalid client credentials"
+#: Keycloak's ``unauthorized_client`` description for a client that exists,
+#: was given its right secret, and whose service account is disabled.
+_KC_SERVICE_ACCOUNT = "not enabled to retrieve service account"
+
+#: The remedy of a token answer that is not a token (a proxy's page under a 200).
+_BAD_TOKEN_ANSWER = ("check token_url: something other than the deployment's token endpoint answered "
+                     "(a proxy's page, for instance)")
+
+
+def token_refusal(status: int, raw: str, *, grant: str = "client_credentials",
+                  secret: str = "") -> AuthError:
+    """The authorization server's refusal of a token request, classified.
+
+    ``status`` is its HTTP status, ``raw`` its body as text, ``grant`` the
+    grant asked for, ``secret`` the client secret sent (only to say whether it
+    carries whitespace around it: it is never written into the error). The
+    error's ``cause`` and ``remedy`` follow RFC 6749's ``error`` field and
+    Keycloak's ``error_description``; the message keeps the raw answer.
+
+    Keycloak (the authorization server of a standard deployment) answers
+    ``unauthorized_client`` "Invalid client or Invalid client credentials"
+    for a wrong secret on an existing, enabled client; ``unauthorized_client``
+    "Client not enabled to retrieve service account" for the right secret on
+    a client whose service account is disabled; and ``invalid_client`` with
+    the same "Invalid client ..." sentence for a client id it does not know
+    and for a disabled client alike, whatever the secret. That last answer
+    does not tell an absent client from a disabled one, so its remedy names
+    both. Any other ``unauthorized_client`` is ``grant_not_allowed``, and an
+    answer without an RFC 6749 ``error`` is ``unclassified`` (or
+    ``authorization_server_error`` for a 5xx): no diagnosis is guessed.
+    """
+    try:
+        body = json.loads(raw) if raw else None
+    except ValueError:
+        body = None
+    fields = body if isinstance(body, dict) else {}
+    error = fields.get("error") if isinstance(fields.get("error"), str) else None
+    desc = fields.get("error_description") if isinstance(fields.get("error_description"), str) else None
+    low = (desc or "").lower()
+    padding = (" The secret given has a space or a line break around it: give the secret alone."
+               if secret and secret != secret.strip() else "")
+    if error == "unauthorized_client" and _KC_BAD_CLIENT in low:
+        cause, summary = "wrong_secret", "the client exists and is enabled, but this secret was not accepted"
+        remedy = ("Check that the secret is this client's and the current one (a rotation replaces it at "
+                  "once), with no space or final line break; otherwise ask the operator for the current "
+                  "secret." + padding)
+    elif error == "unauthorized_client" and _KC_SERVICE_ACCOUNT in low:
+        cause = "service_account_disabled"
+        summary = "the client exists and the secret is right, but its service account is disabled"
+        remedy = ("Ask the operator to enable the service account (client_credentials) of this client; "
+                  "nothing on your side changes it.")
+    elif error == "unauthorized_client":
+        cause = "grant_not_allowed"
+        summary = f"the client may not use the {grant} grant"
+        remedy = ("This client is not configured for this grant: a customer's client uses client_credentials "
+                  "with its secret. Check the client id; otherwise ask the operator how this client is "
+                  "meant to sign in.")
+    elif error == "invalid_client":
+        cause = "unknown_or_disabled_client"
+        summary = "the authorization server knows no enabled client with this id"
+        remedy = ("Either no client with this id exists (a typing error in the client id, or onboarding not "
+                  "finished), or the client is disabled: the answer is the same for both. Check the client id "
+                  "your operator gave you; if it is right, ask the operator whether the client exists and is "
+                  "enabled.")
+    elif error == "invalid_grant":
+        cause = "invalid_grant"
+        summary = "the grant was refused (for a password grant: the user, the password or the account)"
+        remedy = ("For the password grant, check the user name and the password, and that the account is "
+                  "enabled and fully set up; a customer's tools use client_credentials instead.")
+    elif error == "invalid_scope":
+        cause, summary = "invalid_scope", "the scope asked for is not allowed for this client"
+        remedy = "Ask for no scope, or one the operator configured for this client."
+    elif error == "unsupported_grant_type":
+        cause = "unsupported_grant_type"
+        summary = f"the authorization server does not support the {grant} grant"
+        remedy = "Check token_url: it must be the token endpoint of the deployment's realm."
+    elif status >= 500:
+        cause, summary = "authorization_server_error", "the authorization server failed"
+        remedy = "Retry later; if it lasts, give the operator the time and this answer."
+    elif status == 404:
+        cause, summary = "unclassified", "no token endpoint at this address"
+        remedy = ("Check token_url (by default the endpoint followed by "
+                  "/auth/realms/occam/protocol/openid-connect/token) and the endpoint.")
+    else:
+        cause, summary = "unclassified", "an answer this SDK does not classify"
+        remedy = "Give the operator the time and this answer: no diagnosis is guessed from it."
+    return AuthError(
+        f"the authorization server answered {status}: {raw or '(empty)'} - {summary}. {remedy}",
+        cause=cause, remedy=remedy, http_status=status, oauth_error=error, oauth_description=desc,
+    )
+
+
 class OccamClient:
     """Drives an oCCAM control plane, from the tenant side.
 
@@ -390,10 +488,9 @@ class OccamClient:
                 form["client_secret"] = self.client_secret
         else:
             if not self.client_secret:
-                raise AuthError(
-                    "no client secret: pass client_secret (your OAuth client's secret, as "
-                    "your operator handed it to you) or set OCCAM_CLIENT_SECRET."
-                )
+                remedy = ("pass client_secret (your OAuth client's secret, as your operator handed it to you) "
+                          "or set OCCAM_CLIENT_SECRET.")
+                raise AuthError("no client secret: " + remedy, cause="no_secret", remedy=remedy)
             form = {
                 "grant_type": "client_credentials",
                 "client_id": self.client_id,
@@ -411,28 +508,27 @@ class OccamClient:
             with self._open(req, idempotent=True) as resp:
                 tok = json.loads(_https.read_bounded(resp, _https.MAX_PUBLIC_BYTES))
         except urllib.error.HTTPError as exc:
-            # The body is included: Keycloak 26.8 says `unauthorized_client`
-            # "Invalid client or Invalid client credentials" for a wrong
-            # secret, `unauthorized_client` "Client not enabled to retrieve
-            # service account" for a client that cannot use this grant, and
-            # `invalid_client` for an absent or disabled client.
-            raise AuthError(
-                f"the authorization server answered {exc.code}: {_error_text(exc)}"
-            ) from exc
+            # Classified (cause, remedy), the raw body kept in the message:
+            # token_refusal says what Keycloak answers in each case.
+            raise token_refusal(exc.code, _error_text(exc), grant=form["grant_type"],
+                                secret=self.client_secret) from exc
         except OSError as exc:
             raise OccamConnectionError(0, f"the authorization server is unreachable: {exc}",
                                        method="POST", path=self.token_url) from exc
         except ValueError as exc:
             # A proxy's page, or anything but JSON, under a 200: an AuthError,
             # never a bare JSONDecodeError.
-            raise AuthError(f"the authorization server's answer is not JSON: {exc}") from exc
+            raise AuthError(f"the authorization server's answer is not JSON: {exc}", cause="bad_answer",
+                            remedy=_BAD_TOKEN_ANSWER, http_status=200) from exc
         token = tok.get("access_token") if isinstance(tok, dict) else None
         if not isinstance(token, str) or not token:
-            raise AuthError("the authorization server answered without an access_token")
+            raise AuthError("the authorization server answered without an access_token", cause="bad_answer",
+                            remedy=_BAD_TOKEN_ANSWER, http_status=200)
         try:
             expires_in = float(tok.get("expires_in", 300))
         except (TypeError, ValueError) as exc:
-            raise AuthError(f"the authorization server's expires_in is not a number: {exc}") from exc
+            raise AuthError(f"the authorization server's expires_in is not a number: {exc}", cause="bad_answer",
+                            remedy=_BAD_TOKEN_ANSWER, http_status=200) from exc
         self._token = token
         self._expires = time.time() + expires_in
         return self._token
@@ -1339,6 +1435,14 @@ class OccamClient:
     ) -> dict[str, Any]:
         """Registers (or rotates) the tenant's public key - ``PUT /whitelist/key``.
 
+        **Prefer** :meth:`register_whitelist_key_from_private`, which starts
+        from your private key file and proves it signs before anything is
+        registered. This method takes a bare public key and cannot know
+        whether anyone still holds its private half: a key registered without
+        it locks the tenant out of new whitelists, policy sets and enrolment
+        credentials (a rotation needs the outgoing key's signature, and no
+        route resets the key).
+
         ``public_key``: uncompressed SEC1, 130 hex characters
         (:func:`occam.tenant_signing.public_sec1_hex`). ``key_epoch`` must
         exceed the stored epoch. For a rotation, ``rotation_signature`` comes
@@ -1365,6 +1469,97 @@ class OccamClient:
         if tenant_id:
             body["tenant_id"] = tenant_id
         return self._call("PUT", "/api/v1/whitelist/key", body)
+
+    def register_whitelist_key_from_private(
+        self,
+        key_file: str | os.PathLike[str],
+        *,
+        password: bytes | str | None = None,
+        key_epoch: int | None = None,
+        rotation_signature: str | None = None,
+        tenant_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Registers the tenant's key from its **private** key file, after
+        proving the file signs - the safe way to call :meth:`set_whitelist_key`.
+
+        Before any request: the file is loaded (with ``password`` for an
+        encrypted key, as ``occam-keys genkey`` writes it), a fresh random
+        challenge is signed with it and verified with the public key derived
+        from it (:func:`occam.tenant_signing.prove_possession`). Only that
+        public key is sent; the private key never leaves this machine.
+
+        Then the tenant's state is read (``GET /whitelist/signature``):
+
+        - the same key already registered: nothing is sent, the state is
+          returned with ``already_registered`` true;
+        - another key registered and no ``rotation_signature``: refused here
+          (``ValueError``), since the service would refuse it too - a
+          rotation is signed by the **outgoing** key
+          (:func:`occam.tenant_signing.sign_key_rotation`);
+        - otherwise ``PUT /whitelist/key`` at ``key_epoch`` (by default the
+          stored epoch plus one).
+
+        **This is also the switch for signed policies**, as
+        :meth:`set_whitelist_key` says: register the key through
+        :func:`occam.enable_signed_policies.enable_signed_policies` (its
+        ``key_file`` argument) when the tenant has policies, so that the
+        policy set is signed right after.
+
+        :returns: the service's answer to the registration, with
+            ``public_key`` and ``signer`` (the RFC 7638 thumbprint your
+            Relying Parties pin) added; or the state read, with
+            ``already_registered`` true.
+        :raises ValueError: the file cannot be loaded (wrong password, not a
+            P-256 key), the proof fails, or a rotation lacks its signature.
+        :raises ApiError: the service refused the registration.
+        """
+        from . import tenant_signing as ts
+
+        pw = password.encode() if isinstance(password, str) else password
+        try:
+            key = ts.load_key_file(key_file, pw)
+        except (TypeError, ValueError) as exc:
+            # TypeError: an encrypted key without a password, or the reverse.
+            raise ValueError(f"cannot load the tenant key {os.fspath(key_file)}: {exc}") from None
+        public = ts.prove_possession(key)
+        signer = ts.signer_thumbprint(key)
+        state = self.get_whitelist_signature(tenant_id)
+        held = str(state.get("public_key") or "").lower()
+        if held == public:
+            return {**state, "already_registered": True, "signer": signer}
+        if held and not rotation_signature:
+            raise ValueError(
+                f"the tenant already has another key (signer {ts.signer_thumbprint(held)}); yours is {signer}. "
+                "Replacing it is a rotation signed by the outgoing key: pass rotation_signature "
+                "(tenant_signing.sign_key_rotation). Nothing was sent.")
+        epoch = int(state.get("key_epoch") or 0) + 1 if key_epoch is None else int(key_epoch)
+        answer = self.set_whitelist_key(public, epoch, rotation_signature=rotation_signature, tenant_id=tenant_id)
+        out = dict(answer) if isinstance(answer, dict) else {}
+        out.update(public_key=public, signer=signer)
+        return out
+
+    def check_setup(
+        self,
+        *,
+        tenant_id: str | None = None,
+        key_file: str | os.PathLike[str] | None = None,
+        key_password: bytes | str | None = None,
+        secret_source: str | None = None,
+    ) -> list[Any]:
+        """A read-only diagnosis of this client's setup: :func:`occam.doctor.check_setup`.
+
+        Ordered checks (configuration, token, the token's tenant, the service,
+        the signing key, your key file when ``key_file`` is given, the signed
+        whitelist, the signed policy set, enrolment credentials), each a
+        :class:`occam.doctor.SetupCheck` with ``status`` ``PASS``, ``FAIL``
+        or ``SKIP``, a one-line ``detail`` and, on a FAIL, a ``remedy``. Only
+        ``GET`` requests (and the token request); nothing is written.
+        ``occam-doctor`` prints the same.
+        """
+        from . import doctor
+
+        return doctor.check_setup(self, tenant_id=tenant_id, key_file=key_file, key_password=key_password,
+                                  secret_source=secret_source)
 
     def submit_whitelist_signature(self, epoch: int, signature: str, *, tenant_id: str | None = None) -> dict[str, Any]:
         """Submits the signature of a measurement set - ``POST /whitelist/signature``.

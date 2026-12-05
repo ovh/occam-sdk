@@ -85,6 +85,7 @@ def test_the_console_scripts_are_the_ones_expected():
         "occam-image", "occam-credential", "occam-firmware", "occam-share-releaser",
         "occam-k8s-controller", "occam-k8s", "occam-ci-proxy", "occam-dp-bundle",
         "occam-release-log", "occam-host", "occam-agent", "occam-secret", "occam-keys",
+        "occam-doctor",
     }
 
 

@@ -92,6 +92,7 @@ __all__ = [
     "policy_digests",
     "policy_set_signing_input",
     "private_key_pem",
+    "prove_possession",
     "public_sec1",
     "public_sec1_hex",
     "read_k8s_allowlist",
@@ -117,6 +118,10 @@ DOMAIN_SET = b"occam/whitelist-set/ecdsa-p256/v2\0"
 DOMAIN_KEYROT = b"occam/whitelist-keyrot/ecdsa-p256/v1\0"
 DOMAIN_POLICY_SET = b"occam/policy-set/ecdsa-p256/v2\0"
 DOMAIN_POLICY = b"occam/policy/sha256/v2\0"
+#: The tag of :func:`prove_possession`'s challenge: a local check, never sent,
+#: under a domain of its own so that the signature it makes can never be read
+#: as one of the four above.
+DOMAIN_POSSESSION = b"occam/tenant-key-possession/local/v1\0"
 
 #: The two lengths a measurement has, in bytes: SHA-256 and SHA-384.
 DIGEST_LENGTHS = (32, 48)
@@ -241,6 +246,31 @@ def signer_thumbprint(public_key: bytes | str | ec.EllipticCurvePrivateKey | ec.
     else:
         raw = _sec1(public_key)
     return jwk_thumbprint({"crv": "P-256", "kty": "EC", "x": _b64u(raw[1:33]), "y": _b64u(raw[33:65])})
+
+
+def prove_possession(key: ec.EllipticCurvePrivateKey) -> str:
+    """Proves ``key`` signs: a fresh random challenge is signed with it and
+    verified with the public key derived from it. Returns that public key,
+    :func:`public_sec1_hex`, the value to register.
+
+    Use it on the key **as loaded from its file** (:func:`load_key_file`),
+    before registering its public half: a key held only in memory, or a file
+    whose password was lost, is a key nobody will be able to sign with again,
+    and a tenant whose registered key nobody holds can sign no new whitelist,
+    policy set or enrolment credential.
+
+    Nothing is sent: the challenge lives and dies here.
+
+    :raises ValueError: the signature does not verify (a broken key or
+        backend), or ``key`` is not a P-256 private key.
+    """
+    if not isinstance(key, ec.EllipticCurvePrivateKey) or key.curve.name != "secp256r1":
+        raise ValueError("not a P-256 private key: oCCAM verifies only P-256 (secp256r1)")
+    challenge = DOMAIN_POSSESSION + os.urandom(32)
+    public = public_sec1(key)
+    if not verify_signature(public, challenge, sign(key, challenge)):
+        raise ValueError("the key does not verify its own signature: it cannot sign for the tenant")
+    return public.hex()
 
 
 def sign(key: ec.EllipticCurvePrivateKey, message: bytes) -> bytes:

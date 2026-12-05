@@ -1,7 +1,7 @@
 ---
 title: "Test your code: occam.testing"
 excerpt: "The offline vectors the package ships and an in-process stub control plane, to test a Relying Party, a tenant tool or a cVM application without a control plane"
-updated: 2026-11-28
+updated: 2026-12-05
 status: built
 ---
 
@@ -73,7 +73,7 @@ loopback address; a public helper such as `occam.discover` needs
 
 | Route | Answers |
 |---|---|
-| `POST /auth/realms/occam/protocol/openid-connect/token` | a token for `cp.client_id` and `cp.client_secret` only, `invalid_client` otherwise |
+| `POST /auth/realms/occam/protocol/openid-connect/token` | a token for `cp.client_id` and `cp.client_secret` only; as Keycloak answers, `invalid_client` for another client id and `unauthorized_client` for a wrong secret |
 | `GET /api/.well-known/attestation-service`, `/jwks.json` | the discovery document (`result_signer` `okms`) and the stub's key set |
 | `GET /api/.well-known/revocations/{jti}` | `not_listed`, or `revoked` after `cp.revoke(enclave_id)` |
 | `GET /api/v1/enclaves[/{id}]` | the enclaves `cp.add_enclave` added, paginated |

@@ -12,6 +12,9 @@ signature.
 :func:`enable_signed_policies` closes it by doing **before** the key
 everything that can fail:
 
+0. prove the key signs; with ``key_file``, prove that the FILE holds it
+   (loaded with its password, the same public key), so that the key
+   registered is one you can sign with again tomorrow;
 1. refuse a tenant that already has a key (a rotation is a different
    procedure: :func:`occam.tenant_signing.sign_key_rotation`) or that has
    policies you did not define (the signed set covers all of them);
@@ -37,6 +40,7 @@ longer true.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -74,6 +78,8 @@ def enable_signed_policies(
     tenant_id: str | None = None,
     create_missing: bool = True,
     log: Callable[[str], None] = lambda _m: None,
+    key_file: str | os.PathLike[str] | None = None,
+    key_password: bytes | str | None = None,
 ) -> EnableResult:
     """Create the missing policies, compare, then register the key and sign.
 
@@ -86,8 +92,30 @@ def enable_signed_policies(
     :param create_missing: create the ones the service does not have yet. At
         ``False``, a missing policy is a refusal.
     :param log: receives one line per step.
+    :param key_file: the file ``key`` was loaded from (with ``key_password``
+        for an encrypted one). Given, the file is loaded again and must hold
+        ``key`` and sign, before anything is written: pass it. Without it,
+        nothing proves the key was kept, and a key registered that nobody
+        holds locks the tenant out of new whitelists, policy sets and
+        enrolment credentials.
     :raises EnableRefused: at the first precondition that does not hold.
     """
+    # ── 0. the key signs, and the file holds it ────────────────────────
+    try:
+        public = ts.prove_possession(key)
+    except ValueError as exc:
+        raise EnableRefused(f"the key cannot sign: {exc}") from None
+    if key_file is not None:
+        pw = key_password.encode() if isinstance(key_password, str) else key_password
+        try:
+            stored = ts.prove_possession(ts.load_key_file(key_file, pw))
+        except (OSError, TypeError, ValueError) as exc:
+            raise EnableRefused(f"cannot load and sign with {os.fspath(key_file)} ({exc}): no key registered, "
+                                "nothing written") from None
+        if stored != public:
+            raise EnableRefused(f"{os.fspath(key_file)} does not hold the key you passed: no key registered, "
+                                "nothing written")
+        log(f"{os.fspath(key_file)} holds the key and signs")
     defs = list(definitions)
     if not defs:
         raise EnableRefused("no definitions: an empty signed set would refuse every attestation")
@@ -145,7 +173,6 @@ def enable_signed_policies(
 
     # ── 4. key then signature, back to back ─────────────────────────────
     key_epoch = int(client.get_whitelist_signature(tenant_id).get("key_epoch", 0)) + 1
-    public = ts.public_sec1_hex(key)
     try:
         client.set_whitelist_key(public, key_epoch, tenant_id=tenant_id)
     except ApiError as exc:

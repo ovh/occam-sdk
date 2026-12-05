@@ -235,12 +235,11 @@ under `tee_types_refused`. See
   `occam-sdk-v1.1.0`. Install from the release's wheel or from a checkout
   ([Install](02-install-and-authenticate.md)).
 - **The `examples/` scripts other than `onboard_tenant.py`,
-  `withdraw_measurement.py`, `retire_policy.py`, `resign_policies.py` and
-  `occam_image.py` against the live service.**
-  `relying_party_verify.py` and `release_split_secret.py` are tested against
-  local stubs only; `verify_decision_plane.py`
-  is tested for its refusals only, and its accepting path has never
-  run. The same checks have run live through the SDK calls they wrap.
+  `withdraw_measurement.py`, `retire_policy.py`, `resign_policies.py`,
+  `occam_image.py`, `relying_party_verify.py`, `verify_decision_plane.py`
+  and `release_split_secret.py release` against the live service.** Those
+  have run live and passed; `release_split_secret.py store`, which writes a
+  secret, has not.
   Tracked in
   [SDK reference](06-api-reference.md#examples).
 - **Intel TDX for a disk-bound node.** Not built; see

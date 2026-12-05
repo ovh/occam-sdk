@@ -1,7 +1,7 @@
 ---
 title: "Attestation Service - API reference"
 excerpt: "Every path, who may call it, and what it refuses"
-updated: 2026-12-01
+updated: 2026-12-05
 status: built
 ---
 
@@ -50,8 +50,9 @@ handlers in `src/` and the generated contract.
 
    This is the token URL `OccamClient` uses by default
    (`OccamClient(endpoint, client_secret=…, client_id=…)`; it renews the token
-   a minute before expiry). A wrong secret is Keycloak's `invalid_client`, not an oCCAM
-   error.
+   a minute before expiry). A wrong secret is Keycloak's `unauthorized_client` ("Invalid
+   client or Invalid client credentials"), an unknown or disabled client its
+   `invalid_client`, not an oCCAM error; the SDK's `AuthError.cause` names each.
 
 3. **Call the tenant API**:
 

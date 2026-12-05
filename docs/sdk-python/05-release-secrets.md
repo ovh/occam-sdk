@@ -504,5 +504,6 @@ whole before the flag was set stay as they were. Store them again as shares.
 - **A release refused because the result was signed by a decision-plane key
   listed without verified evidence, verified against the live service.**
   Deployed and tested; the accepting path is verified.
-- **`examples/release_split_secret.py` against the live service.** Tested
-  against a local issuer; the SDK calls it wraps have run live.
+- **`examples/release_split_secret.py store` against the live service.**
+  Its `release` has run against a live control plane (the result verified,
+  the share written byte for byte); `store`, which writes a secret, has not.

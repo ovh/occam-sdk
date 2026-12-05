@@ -7,6 +7,10 @@ and writes it as encrypted PKCS#8 under the password in ``--password-file``
 (RFC 7638) your Relying Parties and your share releaser pin. ``show`` prints
 the two for an existing key.
 
+``genkey`` reads the file back with its password and makes it sign before it
+says the key is written, then reminds you that this file is the only way to
+sign for your tenant: back it up, and its password, before registering it.
+
 The key must never leave your machine: the property it buys, that oCCAM
 cannot widen what you approved, holds only if oCCAM never holds it. On
 Windows the 0600 mode is not applied (``os.open`` ignores POSIX modes):
@@ -25,7 +29,21 @@ from pathlib import Path
 from . import _cli
 from . import tenant_signing as ts
 
-__all__ = ["main"]
+__all__ = ["BACKUP_REMINDER", "main"]
+
+#: What ``genkey`` prints after the key is written.
+BACKUP_REMINDER = """
+IMPORTANT - back this key up now.
+  {key} and its password ({password}) are the ONLY way to sign for your tenant:
+  your whitelist, your policy sets and your enrolment credentials. oCCAM never
+  holds them and cannot recover them.
+  Keep a copy of each, apart from each other, somewhere that survives this
+  machine. Once the public key is registered, losing the file or its password
+  locks the tenant out of new whitelists, policy sets and enrolment credentials
+  (what runs keeps running): no route resets the key, only the operator can.
+  Register it from the file (enable_signed_policies(..., key_file=...) or
+  OccamClient.register_whitelist_key_from_private), which proves it signs first.
+  Write the signer thumbprint down: your Relying Parties pin it."""
 
 
 def _write_private(path: str, data: bytes) -> None:
@@ -78,9 +96,14 @@ def main(argv: list[str] | None = None) -> int:
                 _write_private(a.password_file, (pw + "\n").encode())
             key = ts.generate_key()
             _write_private(a.out, ts.private_key_pem(key, password=_password(a.password_file)))
-            print(f"key          {a.out} (encrypted PKCS#8, 0600)")
+            # Read back from the file, with its password, and made to sign: what
+            # is registered later is the key this file holds, not one in memory.
+            written = ts.load_key_file(a.out, password=_password(a.password_file))
+            if ts.prove_possession(written) != ts.public_sec1_hex(key):
+                raise ValueError(f"{a.out} does not hold the key just drawn: do not register it")
+            print(f"key          {a.out} (encrypted PKCS#8, 0600; read back and checked to sign)")
             _print_public(key)
-            print("Keep the key and its password on this machine; write the thumbprint down.")
+            print(BACKUP_REMINDER.format(key=a.out, password=a.password_file))
             return 0
         pw = _password(a.password_file) if a.password_file else None
         _print_public(ts.load_key_file(a.key, password=pw))

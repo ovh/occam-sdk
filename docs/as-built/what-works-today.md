@@ -420,8 +420,7 @@ built and deployed); the Measurements page asks for an explicit
 acknowledgement before a withdrawal and refuses one for a gate-2 tenant
 (above); Enclaves → Architecture draws interactive sequence diagrams of six
 workflows with the keys each uses. No screen for signed policies: the tools
-above drive them. A Transparency page (deployed, not recorded seen in a
-browser) shows an administrator the release in service (the decision
+above drive them. A Transparency page (deployed, seen in a browser) shows an administrator the release in service (the decision
 plane's launch bundle recorded for the measurement in service, its commit,
 links to the public transparency page opened on that measurement, to the
 bundle, to the occam-transparency tag of its sources and to the release log
@@ -441,7 +440,10 @@ attestations, certificates), Role and declared key mode filters on the
 Enclaves list, a search and type filters on the Policies page, and a
 Firmware tab saying whether each published firmware has a newer upstream
 release, which the browser asks of GitHub and Launchpad (the control plane
-makes no request of its own).  The Policies list shows, per row, the tenant's policy set
+makes no request of its own).  The home page's fourth tile is the fleet's
+TCB posture (the active enclaves in scope by the posture verdict of their
+newest passing record, each count a link to the filtered Enclaves list;
+"Not measured by this service version" when the service sends none). The Policies list shows, per row, the tenant's policy set
 signed or not (a state it could not read is never shown as unsigned), the
 firmware posture required ("not recorded" when the answer carries none), the
 GPU part and what a release requires, with a detail row opened under it

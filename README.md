@@ -209,7 +209,8 @@ machine.
 | `occam-host` | on your TEE server, as root: `audit` (read-only, ends `oCCAM READY` or `oCCAM NOT READY`), `configure` (prints its plan, applies it only with `--yes`; never reboots, never touches the BIOS), `scripts`, `version` |
 | `occam-agent` | `fetch`: download the agent package the control plane serves, verify its signature against the signing-key fingerprint your operator gave you, write the agent binary |
 | `occam-secret` | `split` a secret 2-of-2 on your machine (a share for oCCAM, a share you keep), `combine` two shares |
-| `occam-keys` | `genkey`: create your tenant signing key; `show`: print its public key and thumbprint |
+| `occam-keys` | `genkey`: create your tenant signing key (read back and checked to sign, with a reminder to back it up); `show`: print its public key and thumbprint |
+| `occam-doctor` | a read-only diagnosis of your setup: configuration, token (with the cause of a refusal), tenant, service, signing key and your key file, signed whitelist and policy set, enrolment credentials; exit 1 on any failure, `--json` |
 
 Each takes `--help`, which ends with examples, and `--version`. Every
 command that calls the API requires `--client-id`, your OAuth client.

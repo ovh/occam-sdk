@@ -4,14 +4,60 @@ All notable changes to `occam-sdk`. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
-
 ## 1.1.0
 
 The first public release.
 
 **Alpha.** occam-sdk is in alpha, as the oCCAM service is: interfaces can
 still change between releases.
+
+### Onboarding
+
+- **`occam-doctor`** (and `OccamClient.check_setup()`): a read-only
+  diagnosis of your setup, in order: configuration, token, the tenant your
+  token carries, the service and its version, your signing key registered,
+  your key file being that key (`--key`), the signed whitelist, the signed
+  policy set, and whether an enrolment credential is required and one is
+  active. Each check is `PASS`, `FAIL` or `SKIP` with a one-line detail and,
+  on a FAIL, what to do; a check that needs a failed one is `SKIP`. Only
+  `GET` requests and the token request. Exit 0 without a FAIL, 1 otherwise;
+  `--json`. The whitelist and policy-set checks read the service's
+  `signature_matches_current_set`: the signatures are not served, so they
+  are not verified here.
+- **`AuthError` says the cause and the remedy.** New attributes `cause` (a
+  stable code: `wrong_secret`, `service_account_disabled`,
+  `unknown_or_disabled_client`, `grant_not_allowed`, `invalid_grant`,
+  `invalid_scope`, `unsupported_grant_type`, `no_secret`, `unreachable`,
+  `bad_answer`, `authorization_server_error`, `unclassified`), `remedy`,
+  `http_status`, `oauth_error` and `oauth_description`, from the RFC 6749
+  `error` and Keycloak's `error_description`. A wrong secret is Keycloak's
+  `unauthorized_client`; `invalid_client` is an unknown client or a disabled
+  one, which Keycloak does not tell apart, and the remedy names both. The
+  message keeps the raw answer, after the same prefix as before.
+  `OccamConnectionError` carries `cause` `unreachable`. The class hierarchy
+  is unchanged. `occam.client.token_refusal` is the classifier.
+- **`OCCAM_ERR_*` explained**: `occam.error_codes` (`ERROR_CODES`,
+  `ErrorCodeInfo`, `explain`) gives each of the service's 18 codes its name,
+  its meaning and what to do; `ApiError` carries them as `explanation` and
+  `remedy` (`None` for a code the table does not know). The message is
+  unchanged.
+- **The tenant key is registered from its private file.**
+  `OccamClient.register_whitelist_key_from_private(key_file, ...)` loads the
+  file, makes it sign a fresh challenge and checks the signature with the
+  derived public key (`tenant_signing.prove_possession`) before anything is
+  sent; it sends nothing for a key already registered and refuses a
+  replacement without its rotation signature. `enable_signed_policies` takes
+  `key_file` and `key_password` and refuses, before anything is written, a
+  file that does not hold the key. `set_whitelist_key` is unchanged; its
+  documentation points to the safer method. A registered key whose private
+  half nobody holds locks the tenant out of new whitelists, policy sets and
+  enrolment credentials.
+- `occam-keys genkey` reads the key file back with its password and makes it
+  sign before saying it is written, then reminds you that the file and its
+  password are the only way to sign for your tenant, to back up before
+  registering it.
+- The test kit's token endpoint answers as Keycloak does: `invalid_client`
+  for another client id, `unauthorized_client` for a wrong secret.
 
 ### What you need from your operator
 

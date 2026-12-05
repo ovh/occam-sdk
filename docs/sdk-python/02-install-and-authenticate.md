@@ -1,7 +1,7 @@
 ---
 title: "Install and authenticate"
 excerpt: "Install occam-sdk 1.1.0, obtain a client_credentials token for your tenant, and create the tenant key that never leaves your machine"
-updated: 2026-11-16
+updated: 2026-12-05
 status: built
 ---
 
@@ -217,8 +217,56 @@ client credentials" for a **wrong secret**; `unauthorized_client` with
 "Client not enabled to retrieve service account" for the right secret on a
 client whose service account is disabled; `invalid_client` for a client id
 that does not exist or a client that is disabled, whatever the secret. Read
-`error_description` as well as `error`. The SDK puts that body into the
-`AuthError` message.
+`error_description` as well as `error`.
+
+The SDK reads them for you. `AuthError` keeps that body in its message and
+adds two attributes to branch on: `cause`, a stable short code, and `remedy`,
+what to do (also `http_status`, `oauth_error` and `oauth_description`, the
+answer as Keycloak sent it):
+
+| `cause` | Keycloak's answer | What it means |
+|---|---|---|
+| `wrong_secret` | `unauthorized_client`, "Invalid client or Invalid client credentials" | the client exists and is enabled, the secret was not accepted |
+| `service_account_disabled` | `unauthorized_client`, "Client not enabled to retrieve service account" | the secret is right, the client's service account is disabled: only the operator can enable it |
+| `unknown_or_disabled_client` | `invalid_client` | no client with this id, **or** a disabled client: Keycloak gives the same answer for both, so the remedy names both |
+| `grant_not_allowed` | any other `unauthorized_client` | the client may not use this grant |
+| `invalid_grant`, `invalid_scope`, `unsupported_grant_type` | the RFC 6749 error of that name | the password grant's credentials, a scope, a `token_url` that is not the realm's |
+| `no_secret` | (nothing sent) | no secret given |
+| `unreachable` | (no answer) | `OccamConnectionError`: the server was not reached |
+| `bad_answer`, `authorization_server_error`, `unclassified` | a 200 that is not a token, a 5xx, anything else | no diagnosis is guessed from an answer the SDK does not recognise |
+
+```python
+from occam import AuthError
+try:
+    client.authenticate()
+except AuthError as e:
+    print(e.cause, "-", e.remedy)
+```
+
+### Check your whole setup: `occam-doctor`
+
+`occam-doctor` (and `OccamClient.check_setup()`) runs the checks a new tenant
+needs, in order, and says for each `PASS`, `FAIL` or `SKIP`, with what to do
+on a `FAIL`: the configuration, the token (with the cause above), the tenant
+your token carries, the service and its version, your signing key registered,
+your key file being that key (with `--key`), your signed whitelist and policy
+set, and whether you need an enrolment credential and hold an active one. It
+sends only `GET` requests (and the token request): nothing is written.
+
+```bash
+# your machine
+occam-doctor --cp https://<domain> --client-id occam-acme --client-secret-file client_secret \
+  --key tenant.pem --key-password-file tenant.pass
+```
+
+**Expected output:** one line per check, `PASS` for each, and a last line
+such as `9 PASS, 0 FAIL, 0 SKIP`; exit status 0. `--json` prints the checks as
+a JSON list. A check that needs an earlier one that failed is `SKIP`, naming
+it. The whitelist and policy-set checks are the service's reading
+(`signature_matches_current_set`): the signatures themselves are not served.
+`occam-doctor` is tested against a local stub in the service's shapes and
+has run against a live control plane: every check `PASS` for a tenant's
+client, `local_key` `SKIP` without `--key`.
 
 ## 3. Create your tenant key
 
@@ -237,8 +285,14 @@ occam-keys genkey --out tenant.pem --password-file tenant.pass --new-password
 It draws a password into `tenant.pass`, writes `tenant.pem` (encrypted
 PKCS#8), both 0600 and never over an existing file, and prints the public
 key and the signer thumbprint. Without `--new-password` it takes the
-password you wrote in `tenant.pass`. `occam-keys show tenant.pem
---password-file tenant.pass` prints them again later. The same from Python:
+password you wrote in `tenant.pass`. Before it says the key is written, it
+reads `tenant.pem` back with its password and makes it sign; then it prints a
+reminder: this file and its password are the **only way to sign** for your
+tenant, back both up now, apart from each other, because once the public key
+is registered, losing either locks the tenant out of new whitelists, policy
+sets and enrolment credentials. `occam-keys show tenant.pem
+--password-file tenant.pass` prints the key's values again later. The same
+from Python:
 
 ```python
 # your machine, not the control plane
@@ -274,10 +328,19 @@ print("signer thumbprint (RFC 7638):", ts.signer_thumbprint(key))
   switches your tenant to signed policies at once, and every attestation is
   refused until a policy-set signature exists.
   [Enrol your enclave](03-enrol-your-enclave.md) does it in the order that
-  refuses nothing.
+  refuses nothing. **Register it from the file**:
+  `enable_signed_policies(client, key, policies, key_file="tenant.pem",
+  key_password=...)`, or `client.register_whitelist_key_from_private("tenant.pem",
+  password=...)` for the key alone. Both load the file, make it sign a fresh
+  challenge and check the signature with the public key derived from it
+  before anything is sent, so the key registered is one you hold.
+  `set_whitelist_key(public_key, ...)` still takes a bare public key, and
+  cannot know whether anyone holds its private half.
 - **Losing it** means you can no longer sign or rotate. A rotation must be
-  signed by the outgoing key. The only way out is to ask the operator to
-  clear the key, which is precisely the intervention gate 2 makes visible.
+  signed by the outgoing key, and no route resets the key. The only way out
+  is to ask the operator to clear the key, which is precisely the
+  intervention gate 2 makes visible. `occam-doctor --key tenant.pem` checks
+  that your file is still the registered key.
 - The same operations are functions of `occam.tenant_signing`
   (`generate_key`, `public_key`, the whitelist, policy-set and rotation
   signatures); [the SDK reference](06-api-reference.md) lists them.
@@ -297,11 +360,11 @@ thumbprint down: your Relying Parties and your share releaser pin it.
 | `pip install occam-sdk` finds no package | the name is not published on PyPI yet | install from the release's wheel or a checkout of the public repository, as in step 1 |
 | `python3 -m venv` fails on Debian or Ubuntu, naming `ensurepip` (the distribution's message) | the distribution's `venv` package is missing | `sudo apt install python3.<minor>-venv` |
 | `occam-image verify` says `SKIP expected measurement` on SEV-SNP | installed without the `image` extra | reinstall with `[image]` |
-| `AuthError: no client secret: pass client_secret (…) or set OCCAM_CLIENT_SECRET.` | no secret given | pass `client_secret=` read from your `0600` file |
-| `AuthError: the authorization server answered 401: {"error":"unauthorized_client","error_description":"Invalid client or Invalid client credentials"}` | wrong client secret, often with a final newline or a space copied with it | read it from the file the operator gave, without its final newline; otherwise ask the operator |
-| `AuthError: … unauthorized_client … "Client not enabled to retrieve service account"` | the client exists, the secret is right, its service account is disabled | the operator enables its service account |
-| `AuthError: … {"error":"invalid_client"…}` | no client with this id, or the client is disabled | check the client id; otherwise ask the operator |
-| `AuthError: the authorization server is unreachable: …` | wrong endpoint or `token_url` | the default is `{endpoint}/auth/realms/occam/protocol/openid-connect/token` |
+| `AuthError: no client secret: pass client_secret (…) or set OCCAM_CLIENT_SECRET.` (`cause` `no_secret`) | no secret given | pass `client_secret=` read from your `0600` file |
+| `AuthError: the authorization server answered 401: {"error":"unauthorized_client","error_description":"Invalid client or Invalid client credentials"} - the client exists and is enabled, but this secret was not accepted. …` (`cause` `wrong_secret`) | wrong client secret, often with a final newline or a space copied with it | read it from the file the operator gave, without its final newline; otherwise ask the operator |
+| `AuthError: … unauthorized_client … "Client not enabled to retrieve service account"` (`cause` `service_account_disabled`) | the client exists, the secret is right, its service account is disabled | the operator enables its service account |
+| `AuthError: … {"error":"invalid_client"…}` (`cause` `unknown_or_disabled_client`) | no client with this id, or the client is disabled (one answer for both) | check the client id; otherwise ask the operator whether the client exists and is enabled |
+| `AuthError: the authorization server is unreachable: …` (`cause` `unreachable`) | wrong endpoint or `token_url` | the default is `{endpoint}/auth/realms/occam/protocol/openid-connect/token` |
 | `ValueError: the password grant needs both username and password` | one of the two given | pass both, or neither |
 | `ApiError 401`, `OCCAM_ERR_002` | an `access_token=` that expired (it is never renewed), or a token from another realm | let the SDK obtain tokens itself |
 | `ApiError 403`, `OCCAM_ERR_004`, on `create_tenant` / `delete_tenant` | a tenant-scoped identity | tenants are created by the operator |
