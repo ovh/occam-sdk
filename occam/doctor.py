@@ -5,9 +5,9 @@
     occam-doctor --cp https://<domain> --client-id occam-<customer> --client-secret-file client_secret
                  [--key tenant.pem --key-password-file tenant.pass] [--tenant UUID] [--json]
 
-Ordered checks, each ``PASS``, ``FAIL`` or ``SKIP`` with a one-line detail
-and, on a FAIL, what to do. A check that needs an earlier one that failed is
-``SKIP``, naming it:
+Ordered checks, each ``PASS``, ``WARN``, ``FAIL`` or ``SKIP`` with a one-line
+detail and, on a WARN or a FAIL, what to do. A check that needs an earlier one
+that failed is ``SKIP``, naming it:
 
 1. ``configuration``: the endpoint, the client id, where the secret comes from;
 2. ``token``: a token is obtained (a refusal says its cause:
@@ -24,11 +24,13 @@ and, on a FAIL, what to do. A check that needs an earlier one that failed is
 8. ``policy_set``: the signed policy set is present, signed by the same key,
    and matches the policies as stored;
 9. ``enrolment``: whether the tenant requires an enrolment credential, and
-   whether it has an active one.
+   whether it has an active one; ``WARN`` when an active credential expires
+   within :data:`CREDENTIAL_WARN_DAYS` days (a node that boots or reboots
+   after its credential's expiry is refused, ``OCCAM_ERR_018``, exit 79).
 
 Only ``GET`` requests are sent, and the token request: nothing is written.
-Exit status 0 when no check FAILed, 1 otherwise; ``--json`` prints the checks
-as a JSON list.
+Exit status 0 when no check FAILed (a WARN does not fail), 1 otherwise;
+``--json`` prints the checks as a JSON list.
 
 What it does **not** prove: the whitelist's and the policy set's signature
 checks are the service's own reading (``signature_matches_current_set``): the
@@ -46,26 +48,32 @@ import os
 import sys
 import uuid
 from dataclasses import asdict, dataclass, replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from . import _cli
 from .errors import ApiError, AuthError, OccamError
 
-__all__ = ["CHECKS", "SetupCheck", "check_setup", "main"]
+__all__ = ["CHECKS", "CREDENTIAL_WARN_DAYS", "SetupCheck", "check_setup", "main"]
 
 #: The checks, in the order they run.
 CHECKS = ("configuration", "token", "tenant", "service", "signing_key", "local_key", "whitelist", "policy_set",
           "enrolment")
 
-PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
+PASS, WARN, FAIL, SKIP = "PASS", "WARN", "FAIL", "SKIP"
+
+#: An active enrolment credential expiring within this many days is a WARN:
+#: the service's hardening report counts the credentials expiring within
+#: fourteen days too.
+CREDENTIAL_WARN_DAYS = 14
 
 
 @dataclass(frozen=True)
 class SetupCheck:
     """One check: ``name`` (one of :data:`CHECKS`), ``status`` (``PASS``,
-    ``FAIL`` or ``SKIP``), ``detail`` (one line), ``remedy`` (what to do, on a
-    FAIL; empty otherwise) and ``code`` (the stable code of the failure when
+    ``WARN``, ``FAIL`` or ``SKIP``), ``detail`` (one line), ``remedy`` (what
+    to do, on a WARN or a FAIL; empty otherwise) and ``code`` (the stable code of the failure when
     there is one: an :class:`occam.AuthError` ``cause`` or an ``OCCAM_ERR_*``)."""
 
     name: str
@@ -106,6 +114,18 @@ def _claims(token: str) -> dict[str, Any] | None:
     except ValueError:
         return None
     return out if isinstance(out, dict) else None
+
+
+def _expiry(value: object) -> datetime | None:
+    """A credential's ``expires_at`` (RFC 3339, as the service writes it),
+    ``None`` when it is not one."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        when = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo is not None else when.replace(tzinfo=timezone.utc)
 
 
 def _is_uuid(value: object) -> bool:
@@ -326,13 +346,30 @@ def check_setup(
     except OccamError as exc:
         out.append(_api_failure("enrolment", "GET /api/v1/enrolment-credentials", exc))
         return out
-    active = sum(1 for r in rows if r.get("status") == "active")
+    live = [r for r in rows if r.get("status") == "active"]
+    active = len(live)
     detail = (f"a credential is {'required' if required else 'not required'} to enrol "
               f"(setting {pol.get('enrolment_credential_required')}, cutover {pol.get('cutover')}); "
               f"{active} active credential(s)")
+    now = datetime.now(timezone.utc)
+    horizon = now + timedelta(days=CREDENTIAL_WARN_DAYS)
+    soon = []
+    for r in live:
+        when = _expiry(r.get("expires_at"))
+        if when is not None and when <= horizon:
+            label = f" ({r.get('label')})" if r.get("label") else ""
+            soon.append(f"{r.get('id')}{label} expires {when.strftime('%Y-%m-%dT%H:%M:%SZ')}")
     if required and not active:
         add("enrolment", FAIL, detail + ": no node can enrol",
             "Issue one for your measurement (occam-credential issue) and give it to the node.", "no_credential")
+    elif soon:
+        add("enrolment", WARN, f"{detail}; {len(soon)} expire(s) within {CREDENTIAL_WARN_DAYS} days: "
+                               + "; ".join(soon),
+            "A node that boots or reboots after its credential's expiry is refused (OCCAM_ERR_018, exit 79) and "
+            "does not come up. Renew it before then: occam-credential renew --credential FILE --expires 30d "
+            "--keep-previous (same scope, no rebuild), replace the file the host attaches to the VM (the "
+            "credentials disk, or the instance's user data), then occam-credential revoke the previous one.",
+            "credential_expiring")
     else:
         add("enrolment", PASS, detail)
     return out
@@ -386,10 +423,11 @@ def _print(checks: list[SetupCheck]) -> None:
     width = max(len(n) for n in CHECKS)
     for c in checks:
         print(f"{c.status:4}  {c.name:<{width}}  {c.detail}")
-        if c.status == FAIL and c.remedy:
+        if c.status in (FAIL, WARN) and c.remedy:
             print(f"      {'':<{width}}  what to do: {c.remedy}")
     fails = sum(c.status == FAIL for c in checks)
-    print(f"{sum(c.status == PASS for c in checks)} PASS, {fails} FAIL, {sum(c.status == SKIP for c in checks)} SKIP")
+    print(f"{sum(c.status == PASS for c in checks)} PASS, {fails} FAIL, {sum(c.status == SKIP for c in checks)} SKIP, "
+          f"{sum(c.status == WARN for c in checks)} WARN")
 
 
 def main(argv: list[str] | None = None) -> int:

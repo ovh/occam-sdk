@@ -29,7 +29,9 @@ silently.
 
 from __future__ import annotations
 
+import email.utils
 import hashlib
+import io
 import json
 import os
 import ssl
@@ -43,7 +45,7 @@ from datetime import datetime
 from typing import Any, Callable
 
 from . import _https
-from .errors import ApiError, AuthError, NotFound, OccamConnectionError, SignatureNotConfirmed
+from .errors import ApiError, AuthError, NotFound, OccamConnectionError, OccamError, SignatureNotConfirmed
 from . import enrolment_credential as _credential
 from . import revocation_stream as _revocation_stream
 from .measurement import measurement_hex
@@ -67,6 +69,20 @@ _IDEMPOTENT = frozenset({"GET", "HEAD", "PUT", "DELETE", "OPTIONS"})
 _RETRIED_STATUSES = frozenset({502, 503, 504})
 #: The first wait between two attempts, seconds; each next one doubles.
 _RETRY_BASE_SECS = 0.5
+#: The error codes of a 503 the service answers before acting: the audit
+#: entry was not stored, so the action was not performed (``OCCAM_ERR_016``,
+#: api-gw's ``rest::audit_unavailable``: "Retrying is safe: nothing
+#: happened"), and the rate limiter could not decide, before any handler
+#: ran (``OCCAM_ERR_011``). A ``POST`` is retried on these and on no other.
+#: One handler answers ``OCCAM_ERR_016`` after a first step: the revocation
+#: of an enrolment credential with its enclaves, whose steps are each
+#: skipped when already done, so sending it again finishes it.
+_NOTHING_DONE_CODES = frozenset({"OCCAM_ERR_016", "OCCAM_ERR_011"})
+#: How long a 429's ``Retry-After`` may make a request wait, seconds: the
+#: service's window is 60 s, so a longer wait is somebody else's answer.
+_RETRY_AFTER_MAX = 120.0
+#: The wait when a 429 names none (a proxy's), or a value that is not one.
+_RETRY_AFTER_DEFAULT = 60.0
 #: The ``retries`` the SDK's commands and examples pass to the client by
 #: default, and the resubmissions of a confirmed signature: 7 waits from half a
 #: second, doubling, about a minute in all. Long enough for a database read
@@ -79,6 +95,49 @@ def _wait(secs: float) -> None:
     """The pause between two submissions of one signature (a function of its
     own, so that a test replaces it)."""
     time.sleep(secs)
+
+
+def _sleep(secs: float) -> None:
+    """The pause between two attempts of one request (a function of its
+    own, so that a test replaces it)."""
+    time.sleep(secs)
+
+
+def _retry_after(exc: urllib.error.HTTPError) -> float:
+    """A 429's ``Retry-After``, seconds (a number or an HTTP date), held to
+    0 .. :data:`_RETRY_AFTER_MAX`; :data:`_RETRY_AFTER_DEFAULT` when absent
+    or unreadable."""
+    raw = ((exc.headers.get("Retry-After") if exc.headers is not None else None) or "").strip()
+    secs: float | None = None
+    if raw.isdigit():
+        secs = float(raw)
+    elif raw:
+        try:
+            secs = email.utils.parsedate_to_datetime(raw).timestamp() - time.time()
+        except (TypeError, ValueError, IndexError, OverflowError):
+            secs = None
+    if secs is None:
+        secs = _RETRY_AFTER_DEFAULT
+    return min(max(secs, 0.0), _RETRY_AFTER_MAX)
+
+
+def _error_code_of(body: bytes) -> str | None:
+    """The ``error_code`` of an error body the service wrote, ``None`` for
+    anything else (a proxy's page)."""
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return None
+    code = parsed.get("error_code") if isinstance(parsed, dict) else None
+    return code if isinstance(code, str) else None
+
+
+class _GoneAfterLostAnswer(OccamError):
+    """A ``DELETE`` sent again answered 404 after an attempt whose answer was
+    lost (the request sent and no answer read, or a 504): that attempt may
+    have deleted it. Raised by :meth:`OccamClient._open` for
+    :meth:`OccamClient._delete` alone, which returns the method's "done"
+    answer for it: it never reaches a caller."""
 
 
 def _transient(exc: Exception) -> bool:
@@ -392,13 +451,45 @@ class OccamClient:
         is retried, and only when no answer came (a connection refused,
         reset or timed out) or the answer was 502, 503 or 504; the waits
         double from half a second. A ``POST`` (a release, a revocation, an
-        issuance) is never sent twice. The token request is retried the same
+        issuance) is never sent twice, but on the two answers below that say
+        nothing was done. The token request is retried the same
         way: it changes nothing on the server. The one exception is a
         signature submitted through :meth:`submit_policy_signature_confirmed`
         or :meth:`submit_whitelist_signature_confirmed`: sent again at the
         same epoch only after the state read back shows it was not stored.
         The SDK's commands pass :data:`SIGNATURE_RETRIES` (7) unless told
         otherwise.
+
+        Two answers say the service did nothing, and a ``POST`` is retried
+        on them too, within ``retries``: a 503 whose ``error_code`` is
+        ``OCCAM_ERR_016`` (the action's audit entry could not be stored, and
+        the service performs no action without it) or ``OCCAM_ERR_011`` (the
+        rate limiter could not decide, before any handler ran). Any other
+        answer to a ``POST`` is raised at once.
+
+        A ``DELETE`` sent again that answers 404, after an attempt whose
+        answer was lost, is reported as done, and marked: every deletion
+        method then returns a dict with ``answer_lost: True`` (each says
+        which). It is an inference, never the service's word: the object is
+        absent now, and the lost attempt may have deleted it or it may never
+        have existed (a wrong id reads the same). An answer is lost when the
+        request was sent whole and no answer was read (the connection
+        closed or reset, a read that timed out), or when the answer was a
+        504. An attempt that never left (a name not resolved, a connection
+        refused or timed out, a TLS failure, a failure while sending) and a
+        502 (a proxy that usually never reached the service) are not: a 404
+        after them stays :class:`NotFound`, and so does a 404 after a 503,
+        the service's own answer, even in the rare case where the deletion
+        had been committed before it.
+    :param rate_limited_waits: how many times a request refused 429 (rate
+        limited) waits and is sent again (2 by default, 0 to 10), whatever
+        its method: the limiter refuses before any handler runs, so nothing
+        was done. Each wait is the answer's ``Retry-After`` (the service
+        sends 60 s), at most 120 s, 60 s when it names none. Counted apart
+        from ``retries``, and so honoured with ``retries=0``. A paged
+        listing waits on the page refused and goes on from it: the rows
+        already read are kept. With the waits spent, the 429 is raised
+        (:class:`ApiError`, ``OCCAM_ERR_011``).
     :raises OccamConnectionError: (from the calls) when, retries spent, the
         server was not reached.
     """
@@ -417,13 +508,18 @@ class OccamClient:
         ca_cert: str | os.PathLike[str] | None = None,
         timeout: float = _TIMEOUT,
         retries: int = 0,
+        rate_limited_waits: int = 2,
     ) -> None:
         if not (isinstance(timeout, (int, float)) and timeout > 0):
             raise ValueError("timeout is a number of seconds above 0")
         if not (isinstance(retries, int) and 0 <= retries <= 10):
             raise ValueError("retries is an integer from 0 to 10")
+        if not (isinstance(rate_limited_waits, int) and not isinstance(rate_limited_waits, bool)
+                and 0 <= rate_limited_waits <= 10):
+            raise ValueError("rate_limited_waits is an integer from 0 to 10")
         self._timeout = float(timeout)
         self._retries = retries
+        self._rate_limited_waits = rate_limited_waits
         if (username is None) != (password is None):
             raise ValueError("the password grant needs both username and password")
         if not access_token and not client_id:
@@ -553,9 +649,24 @@ class OccamClient:
         *,
         query: Mapping[str, Any] | None = None,
         raw: bytes | None = None,
+        gone_ok: bool = False,
     ) -> Any:
-        body, _headers = self._send(method, path, payload, query=query, raw=raw)
+        body, _headers = self._send(method, path, payload, query=query, raw=raw, gone_ok=gone_ok)
         return _json_body(body, method, path)
+
+    def _delete(self, path: str, *, done: dict[str, Any], query: Mapping[str, Any] | None = None) -> Any:
+        """``DELETE path``, its answer parsed; ``done`` when a retry answered
+        404 after an attempt whose answer was lost (the request sent and no
+        answer read, or a 504): an inference, which ``done`` always marks
+        with ``answer_lost: True`` so that no caller takes it for the
+        service's answer. A 404 to the first attempt, after an attempt that
+        never left or after any other answer stays :class:`NotFound`."""
+        if not (isinstance(done, dict) and done.get("answer_lost") is True):
+            raise ValueError("a deletion's inferred answer is a dict marked answer_lost: True")
+        try:
+            return self._call("DELETE", path, query=query, gone_ok=True)
+        except _GoneAfterLostAnswer:
+            return dict(done)
 
     def _send(
         self,
@@ -566,6 +677,7 @@ class OccamClient:
         query: Mapping[str, Any] | None = None,
         raw: bytes | None = None,
         limit: int = _https.MAX_API_BYTES,
+        gone_ok: bool = False,
     ) -> tuple[bytes, Any]:
         """The request, and ``(body, headers)`` of a success, unparsed, at
         most ``limit`` bytes (:data:`occam._https.MAX_API_BYTES` by default).
@@ -591,7 +703,7 @@ class OccamClient:
         req = urllib.request.Request(self.endpoint + path, data=data, headers=headers, method=method)  # noqa: S310
         try:
             # Never redirected: the request carries the token.
-            with self._open(req, idempotent=method in _IDEMPOTENT) as resp:
+            with self._open(req, idempotent=method in _IDEMPOTENT, gone_ok=gone_ok) as resp:
                 return _https.read_bounded(resp, limit), resp.headers
         except urllib.error.HTTPError as exc:
             raise self._api_error(exc, method, path) from exc
@@ -601,30 +713,72 @@ class OccamClient:
             raise OccamConnectionError(0, f"the control plane is unreachable: {exc}", method=method,
                                        path=path) from exc
 
-    def _open(self, req: urllib.request.Request, *, idempotent: bool, follow_redirects: bool = False) -> Any:
-        """``req`` opened under :mod:`occam._https`'s rules, retried as the
-        constructor's ``retries`` says (idempotent requests only, on no answer
-        or a 502, 503 or 504). Raises what the last attempt raised."""
-        attempts = 1 + (self._retries if idempotent else 0)
-        for attempt in range(attempts):
-            last = attempt == attempts - 1
+    def _open(self, req: urllib.request.Request, *, idempotent: bool, follow_redirects: bool = False,
+              gone_ok: bool = False) -> Any:
+        """``req`` opened under :mod:`occam._https`'s rules. Raises what the
+        last attempt raised.
+
+        Sent again as the constructor's ``retries`` says: an idempotent
+        request on no answer or a 502, 503 or 504; any request on a 503 whose
+        ``error_code`` says nothing was done (:data:`_NOTHING_DONE_CODES`).
+        And, counted apart, as ``rate_limited_waits`` says: any request
+        refused 429, after the answer's ``Retry-After``. With ``gone_ok``
+        (:meth:`_delete`'s alone), a 404 after an attempt whose answer was
+        lost raises :class:`_GoneAfterLostAnswer`.
+
+        "Lost" is read from where the failure came. ``urllib`` wraps what
+        fails while connecting or sending (name resolution, the connection,
+        the TLS handshake, the write) in ``URLError`` and lets what fails
+        while reading the answer through as it is: only the second kind
+        says the request was sent whole. A 504 counts too (the gateway gave
+        up waiting); a 502 does not (it is what an ingress answers when it
+        reached no backend)."""
+        retries_left = self._retries
+        waits_left = self._rate_limited_waits
+        attempt = 0  # the retries spent, for the doubling wait
+        may_have_acted = False  # an earlier attempt was sent whole and got no answer, or a 504
+        while True:
             try:
                 return _https.open_request(req, timeout=self._timeout, context=self._ctx,
                                            follow_redirects=follow_redirects)
             except urllib.error.HTTPError as exc:
-                if last or exc.code not in _RETRIED_STATUSES:
+                if exc.code == 429 and waits_left > 0:
+                    waits_left -= 1
+                    wait = _retry_after(exc)
+                    exc.close()
+                    _sleep(wait)
+                    continue
+                if exc.code == 404 and gone_ok and may_have_acted:
+                    exc.close()
+                    raise _GoneAfterLostAnswer() from exc
+                if exc.code not in _RETRIED_STATUSES or retries_left == 0:
                     raise
+                if not idempotent:
+                    # A POST: sent again only when the answer says nothing
+                    # was done. The body is read here, then handed back
+                    # whole in the error raised.
+                    body = exc.read(_https.MAX_PUBLIC_BYTES)
+                    if exc.code != 503 or _error_code_of(body) not in _NOTHING_DONE_CODES:
+                        raise urllib.error.HTTPError(exc.url, exc.code, exc.msg, exc.headers,
+                                                     io.BytesIO(body)) from exc
+                elif exc.code == 504:
+                    may_have_acted = True
                 exc.close()
             except _https.TooLarge:
                 raise
             except OSError as exc:
                 # A redirect refused by the transport is a decision, not an outage.
-                if last or (isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, str)):
+                if not idempotent or retries_left == 0 or (
+                        isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, str)):
                     raise
+                # Not a URLError: raised while the answer was read, so the
+                # request was sent whole.
+                may_have_acted = may_have_acted or not isinstance(exc, urllib.error.URLError)
             except ValueError:
                 raise
-            time.sleep(_RETRY_BASE_SECS * (2 ** attempt))
-        raise AssertionError("unreachable")  # pragma: no cover
+            retries_left -= 1
+            _sleep(_RETRY_BASE_SECS * (2 ** attempt))
+            attempt += 1
 
     @staticmethod
     def _api_error(exc: urllib.error.HTTPError, method: str, path: str) -> ApiError:
@@ -665,8 +819,11 @@ class OccamClient:
     def _paged(self, path: str, query: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
         """Every page of a paginated list (``data``, ``total``, ``offset``, ``limit``).
 
-        The handlers cap ``limit`` at 100 and default it to 50: a single
-        request would silently return the first 50.
+        The handlers cap ``limit`` and default it below the whole list: a
+        single request would silently return the first page. An answer
+        without ``offset`` is a service that does not page this list (an
+        older one): its one answer is the whole of what it gives, and asking
+        again would repeat it.
         """
         out: list[dict[str, Any]] = []
         offset = 0
@@ -676,6 +833,8 @@ class OccamClient:
             resp = self._call("GET", path, query=q)
             page = self._data(resp, "GET", path)
             out.extend(page)
+            if "offset" not in resp:
+                return out
             total = resp.get("total")
             offset += len(page)
             if not page or len(page) < _PAGE or (isinstance(total, int) and offset >= total):
@@ -843,12 +1002,69 @@ class OccamClient:
 
         Check ``keys_complete``: ``False`` means the tenant exists and some of
         its OKMS keys (``keys_failed``) were not created, so nothing can be
-        sealed for it until ``POST /tenants/{id}/provision-keys`` succeeds.
+        sealed for it until :meth:`provision_tenant_keys` has created them.
         """
         body: dict[str, Any] = {"name": name}
         if region:
             body["region"] = region
         return self._call("POST", "/api/v1/tenants", body)
+
+    def provision_tenant_keys(self, tenant_id: str) -> dict[str, Any]:
+        """Creates the tenant's OKMS keys that are missing - ``POST
+        /tenants/{id}/provision-keys``. An administrator, or the tenant's own
+        client for its own tenant (403 for another); 404 for a tenant that
+        does not exist or is deleted.
+
+        The repair of a tenant whose ``keys_complete`` is ``False``: the four
+        keys (``PKI CA``, encryption, audit HMAC, whitelist MAC) are each
+        created if OKMS does not hold them. Audited first (503
+        ``OCCAM_ERR_016`` without the entry, nothing created; retried within
+        ``retries`` as nothing was done). Answers 200 ``{tenant_id, keys,
+        pki_ca, encryption, audit_hmac}``, ``keys`` one ``{key, status}`` per
+        key, ``status`` ``created``, ``already_exists`` or ``error``: **a 200
+        does not say every key exists**; check that none is ``error``
+        (:meth:`kms_keys_failed` reads it) and call again for those.
+        """
+        return self._call("POST", f"/api/v1/tenants/{urllib.parse.quote(str(tenant_id), safe='')}/provision-keys")
+
+    @staticmethod
+    def kms_keys_failed(provisioned: Mapping[str, Any]) -> list[str]:
+        """The keys :meth:`provision_tenant_keys`' answer reports not
+        created (``status`` ``error``), by name; ``[]`` when every key exists.
+        An answer without its ``keys`` list raises :class:`ApiError`."""
+        keys = provisioned.get("keys") if isinstance(provisioned, Mapping) else None
+        if not isinstance(keys, list):
+            raise ApiError(0, "the provisioning answer carries no `keys` list", method="POST",
+                           path="/api/v1/tenants/{id}/provision-keys")
+        return [str(k.get("key")) for k in keys if not isinstance(k, dict) or k.get("status") == "error"]
+
+    def list_kms_keys(self) -> list[dict[str, Any]]:
+        """The OKMS keys the service's registry names - ``GET /kms/keys``: a
+        tenant's client sees its tenant's keys and the region's shared ones,
+        an administrator every key. Each: ``id`` (the OKMS id, else the
+        registry's), ``name``, ``key_type`` (``signing``, ``encryption``,
+        ``wrapping`` or ``sealing``), ``algorithm``, ``scope`` (``region`` or
+        ``tenant``), ``tenant_id`` and ``tenant_name`` (tenant keys only),
+        ``region``, ``status``, ``created_at``, and ``usage_count``,
+        ``version`` that the service does not track (0 and 1). Read from the
+        registry, not asked of OKMS: a key the registry names may be missing
+        from OKMS (:meth:`provision_tenant_keys` creates a tenant's).
+
+        No method rotates or destroys a key: the service refuses every
+        in-place rotation (409, each key being pinned somewhere OKMS does not
+        see; a tenant's CA is rotated by ``POST /pki/rotate``), and the
+        destruction of a key is an administrator's, irreversible act this
+        SDK does not offer.
+        """
+        rows = self._call("GET", "/api/v1/kms/keys")
+        if not isinstance(rows, list):
+            raise ApiError(0, "the key list is not a list", method="GET", path="/api/v1/kms/keys")
+        return rows
+
+    def get_kms_info(self) -> dict[str, Any]:
+        """The service's OKMS region, and its endpoint when configured -
+        ``GET /kms/info``: ``{region, endpoint_url?}``."""
+        return self._call("GET", "/api/v1/kms/info")
 
     def get_tenant(self, tenant_id: str) -> dict[str, Any]:
         """One tenant. Raises :class:`NotFound` if it does not exist."""
@@ -860,8 +1076,19 @@ class OccamClient:
         Its OKMS keys **remain**: erasing its encryption key would make
         unreadable everything it ever sealed. They are deleted one by one,
         deliberately.
+
+        With ``retries``, a retry that meets 404 after an attempt whose answer
+        was lost (the request sent and no answer read, or a 504) is reported
+        as done: an inference (absent now; that attempt may have deleted it,
+        or it was never there), not the service's answer. It then returns
+        ``{"status": "deleted", "answer_lost": True}`` with the four counts
+        ``None`` (the answer that carried them was lost: list the tenant's
+        enclaves and credentials to see them revoked).
         """
-        return self._call("DELETE", f"/api/v1/tenants/{tenant_id}")
+        return self._delete(f"/api/v1/tenants/{tenant_id}", done={
+            "status": "deleted", "enclaves_revoked": None, "enclaves_not_revoked": None,
+            "enrolment_credentials_revoked": None, "enrolment_credentials_not_revoked": None,
+            "answer_lost": True})
 
     def hardening_report(self, tenant_id: str) -> dict[str, Any]:
         """Which anti-host properties are in force for a tenant - ``GET /api/v1/tenants/{id}/hardening``.
@@ -1410,10 +1637,17 @@ class OccamClient:
         **Under a required signed whitelist (gate 2), removing one changes the
         signed set: every enrolment of the tenant is refused until
         :meth:`submit_whitelist_signature` covers the new set.**
+
+        With ``retries``, a retry that meets 404 after an attempt whose answer
+        was lost (the request sent and no answer read, or a 504) is reported
+        as done: an inference (absent now; that attempt may have deleted it,
+        or it was never there), not the service's answer. It then returns
+        ``{"removed": True, "mrenclave": …, "audited": True, "answer_lost": True}``
+        (nothing is removed without its audit entry).
         """
-        return self._call(
-            "DELETE", f"/api/v1/enclaves/mrenclaves/{measurement_hex(mrenclave, 'mrenclave')}", query={"tenant_id": tenant_id}
-        )
+        value = measurement_hex(mrenclave, "mrenclave")
+        return self._delete(f"/api/v1/enclaves/mrenclaves/{value}", query={"tenant_id": tenant_id},
+                            done={"removed": True, "mrenclave": value, "audited": True, "answer_lost": True})
 
     # ── gate 2: the whitelist signed by the tenant ──────────────────────
 
@@ -1551,8 +1785,10 @@ class OccamClient:
         Ordered checks (configuration, token, the token's tenant, the service,
         the signing key, your key file when ``key_file`` is given, the signed
         whitelist, the signed policy set, enrolment credentials), each a
-        :class:`occam.doctor.SetupCheck` with ``status`` ``PASS``, ``FAIL``
-        or ``SKIP``, a one-line ``detail`` and, on a FAIL, a ``remedy``. Only
+        :class:`occam.doctor.SetupCheck` with ``status`` ``PASS``, ``WARN``,
+        ``FAIL`` or ``SKIP``, a one-line ``detail`` and, on a WARN or a FAIL,
+        a ``remedy`` (a WARN: an active enrolment credential expiring within
+        14 days). Only
         ``GET`` requests (and the token request); nothing is written.
         ``occam-doctor`` prints the same.
         """
@@ -1683,16 +1919,23 @@ class OccamClient:
         return self._call("PUT", f"/api/v1/policies/{policy_id}", dict(body),
                           query=self._signed_set_query(acknowledge_unsigned))
 
-    def delete_policy(self, policy_id: str, *, acknowledge_unsigned: bool = False) -> None:
+    def delete_policy(self, policy_id: str, *, acknowledge_unsigned: bool = False) -> dict[str, Any] | None:
         """Deletes a policy - 204; 409 if an enclave, a record or a secret
         references it. Retire such a policy instead (:meth:`retire_policy`).
 
         409 too for a tenant that signs its policies: the
         deletion would leave the stored set unsigned and every attestation of
         the tenant refused. ``acknowledge_unsigned`` says the caller signs the
-        set again at once - ``examples/resign_policies.py --delete`` does."""
-        self._call("DELETE", f"/api/v1/policies/{policy_id}",
-                   query=self._signed_set_query(acknowledge_unsigned))
+        set again at once - ``examples/resign_policies.py --delete`` does.
+
+        Returns ``None`` when the service answered the deletion. With
+        ``retries``, a retry that meets 404 after an attempt whose answer was
+        lost (the request sent and no answer read, or a 504) returns
+        ``{"deleted": True, "answer_lost": True}`` instead: an inference (it
+        is absent now; that attempt may have deleted it, or the name was
+        never there), not the service's answer."""
+        return self._delete(f"/api/v1/policies/{policy_id}", query=self._signed_set_query(acknowledge_unsigned),
+                            done={"deleted": True, "answer_lost": True})
 
     def retire_policy(self, policy_id: str, *, acknowledge_unsigned: bool = False) -> dict[str, Any]:
         """Retires a policy - ``POST /policies/{id}/retire``, 200 with the
@@ -1927,13 +2170,14 @@ class OccamClient:
         return issued
 
     def list_enrolment_credentials(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
-        """The credentials: ``id``, ``tenant_id``, ``label``,
+        """The credentials, every page: ``id``, ``tenant_id``, ``label``,
         ``public_key_sha256``, ``expires_at``, ``max_nodes``, ``measurements``,
         ``signed``, ``nodes_admitted``, ``last_used_at``, ``created_at``,
         ``created_by``, ``revoked_at``, ``revoked_by`` and ``status``
         (``active``, ``exhausted``, ``expired``, ``revoked``). No key, public
-        or private, is returned."""
-        return self._list("/api/v1/enrolment-credentials", {"tenant_id": tenant_id})
+        or private, is returned. An older service that does not page answers
+        its 500 newest."""
+        return self._paged("/api/v1/enrolment-credentials", {"tenant_id": tenant_id})
 
     def revoke_enrolment_credential(self, credential_id: str, *, revoke_enclaves: bool = False) -> dict[str, Any]:
         """Revokes a credential - ``DELETE /enrolment-credentials/{id}``, 200
@@ -2178,12 +2422,19 @@ class OccamClient:
         measurements are withdrawn, then the firmware is unpublished.
         Returns ``{sha256, name, unpublished}``. ``occam-firmware unpublish``
         (an operator command) calls this.
+
+        With ``retries``, a retry that meets 404 after an attempt whose answer
+        was lost (the request sent and no answer read, or a 504) is reported
+        as done: an inference (absent now; that attempt may have deleted it,
+        or it was never there), not the service's answer. It then returns
+        ``{"sha256": …, "name": None, "unpublished": True, "answer_lost": True}``.
         """
         from . import firmware as _firmware
 
         sha = _firmware.checked_sha256(sha256)
         query = {"acknowledge_not_recorded": "true"} if acknowledge_not_recorded else None
-        resp = self._call("DELETE", f"/api/v1/firmware/{sha}", query=query)
+        resp = self._delete(f"/api/v1/firmware/{sha}", query=query,
+                            done={"sha256": sha, "name": None, "unpublished": True, "answer_lost": True})
         return _firmware.check_unpublication(resp, sha)
 
     # ── enclaves ────────────────────────────────────────────────────────
@@ -2278,7 +2529,7 @@ class OccamClient:
         """
         return self._call("GET", f"/api/v1/enclaves/{enclave_id}/measurement")
 
-    def enclave_history(self, enclave_id: str) -> list[dict[str, Any]]:
+    def enclave_history(self, enclave_id: str, *, limit: int | None = None, offset: int = 0) -> list[dict[str, Any]]:
         """An enclave's attestations, newest first: ``passed``, ``status``,
         ``tcb_status``, timestamps, ``latency_ms``, ``fail_reason`` - why an
         attestation failed (the policy's refusal, or the verifier's message with
@@ -2287,8 +2538,36 @@ class OccamClient:
         passed. Branch on ``fail_code``; ``fail_reason`` is prose. Each also
         carries ``tcb_posture``, the record's firmware posture as stored
         (``None`` when the result carried none; absent from an older
-        service)."""
-        return self._call("GET", f"/api/v1/enclaves/{enclave_id}/history")
+        service).
+
+        Without ``limit``, every record from ``offset``, a page of 100 at a
+        time until a shorter one: the service answers 50 when asked for no
+        limit, at most 100, and no total, so one request would silently be
+        the newest 50. An enclave attesting every minute holds about 1440
+        records a day: to find one record, read a page at a time with
+        ``limit`` (1 to 100) and ``offset`` and stop when it is found, as
+        ``occam-k8s status`` does for the newest passing one.
+        """
+        if limit is not None and not (isinstance(limit, int) and 1 <= limit <= _PAGE):
+            raise ValueError(f"limit is an integer from 1 to {_PAGE} (the service's ceiling)")
+        if not (isinstance(offset, int) and offset >= 0):
+            raise ValueError("offset is an integer from 0")
+        path = f"/api/v1/enclaves/{enclave_id}/history"
+
+        def page(at: int, size: int) -> list[dict[str, Any]]:
+            rows = self._call("GET", path, query={"limit": size, "offset": at})
+            if not isinstance(rows, list):
+                raise ApiError(0, "the history is not a list", method="GET", path=path)
+            return rows
+
+        if limit is not None:
+            return page(offset, limit)
+        out: list[dict[str, Any]] = []
+        while True:
+            rows = page(offset + len(out), _PAGE)
+            out.extend(rows)
+            if len(rows) < _PAGE:
+                return out
 
     def set_enclave_policy(self, enclave_id: str, policy_id: str | None) -> dict[str, Any]:
         """Attaches a policy to the enclave, or detaches it with ``None``.
@@ -2339,8 +2618,16 @@ class OccamClient:
         A live enclave is refused with 409. The revocation, for its part,
         survives the deletion: without that, deleting would amount to
         un-revoking, and the public lookup would answer "never revoked".
+
+        With ``retries``, a retry that meets 404 after an attempt whose answer
+        was lost (the request sent and no answer read, or a 504) is reported
+        as done: an inference (absent now; that attempt may have deleted it,
+        or it was never there), not the service's answer. It then returns
+        ``{"id": …, "deleted": True, "revocation_retained": True, "answer_lost": True}``
+        (the service keeps every deleted enclave's revocation).
         """
-        return self._call("DELETE", f"/api/v1/enclaves/{enclave_id}")
+        return self._delete(f"/api/v1/enclaves/{enclave_id}", done={
+            "id": enclave_id, "deleted": True, "revocation_retained": True, "answer_lost": True})
 
     # ── revocations ─────────────────────────────────────────────────────
 
@@ -2348,15 +2635,15 @@ class OccamClient:
         """The revocation list, newest first - ``GET /api/v1/revocations``.
 
         Rows ``{jti, enclave_id, tenant_id, enclave_name, reason,
-        revoked_at}``, **at most the 100 newest** (api-gw's
-        ``list_revocations``, ``LIMIT 100``), one per revoked result and one
-        per enclave revoked: ``jti`` is ``None`` on the enclave's own row.
+        revoked_at}``, every page (an older service that does not page
+        answers its 100 newest), one per revoked result and one per enclave
+        revoked: ``jti`` is ``None`` on the enclave's own row.
         ``enclave_name`` is the enclave's ``node_id``, ``None`` once the
         enclave's row is deleted. The tenant's own (a tenant token), or any
         tenant's for an administrator naming ``tenant_id``. The durable
         answer the revocation stream replays only an hour of.
         """
-        return self._list("/api/v1/revocations", {"tenant_id": tenant_id})
+        return self._paged("/api/v1/revocations", {"tenant_id": tenant_id})
 
     def open_revocation_stream(
         self,
@@ -2405,7 +2692,7 @@ class OccamClient:
     # ── agent certificates ──────────────────────────────────────────────
 
     def list_certificates(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
-        """The issued agent certificates, newest first, at most 100.
+        """The issued agent certificates, newest first, every page.
 
         One per enrolment and per renewal, revoked and superseded ones
         included. Each carries ``serial_number`` - canonical hex, what
@@ -2418,13 +2705,31 @@ class OccamClient:
         ``serial_number`` an enclave id.
 
         The service answers a bare array here, not ``{"data": [...]}``; any
-        other shape is an :class:`ApiError`, never ``[]``.
+        other shape is an :class:`ApiError`, never ``[]``. Read ``limit``
+        rows at a time from ``offset`` until a page is shorter. A
+        certificate issued between two requests moves every row down by
+        one, so the next page starts with rows already read: they are
+        dropped and the reading goes on. An older service that does not
+        page answers its 100 newest whatever the offset, which is
+        recognised by a page with no row that was not already read, and
+        ends the reading.
         """
         path = "/api/v1/pki/certs"
-        resp = self._call("GET", path, query={"tenant_id": tenant_id})
-        if not isinstance(resp, list):
-            raise ApiError(0, "certificate list response is not an array", method="GET", path=path)
-        return resp
+        out: list[dict[str, Any]] = []
+        seen: set[Any] = set()
+        offset = 0
+        while True:
+            resp = self._call("GET", path, query={"tenant_id": tenant_id, "offset": offset, "limit": _PAGE})
+            if not isinstance(resp, list):
+                raise ApiError(0, "certificate list response is not an array", method="GET", path=path)
+            fresh = [r for r in resp if not (isinstance(r, dict) and r.get("id") in seen)]
+            if resp and not fresh:
+                return out
+            out.extend(fresh)
+            seen.update(r.get("id") for r in fresh if isinstance(r, dict))
+            offset += len(resp)
+            if len(resp) < _PAGE:
+                return out
 
     def revoke_certificate(self, serial: str, reason: str = "admin_revoked") -> dict[str, Any]:
         """Revokes ONE certificate by its serial - 200 ``{"revoked": true, "serial", "enclave_id"}``.
@@ -3055,8 +3360,11 @@ class OccamClient:
         tenant it names with ``tenant_id``, or any job when it names none. An
         unknown id is :class:`NotFound`, like another tenant's job (an older
         service answers 404 to an administrator's job for a named tenant, and
-        500 to an unknown id). Jobs live in one audit-svc replica's memory and
-        are lost when it restarts. See :meth:`start_audit_export` about the
+        500 to an unknown id). The service keeps job states in its database,
+        read by every replica (an older service held them in one replica's
+        memory: a poll could then reach the other replica and be answered
+        :class:`NotFound`). It keeps a tenant's newest 200 jobs: an older
+        finished one is :class:`NotFound`. See :meth:`start_audit_export` about the
         ``job_id`` an older service returns.
         """
         path = f"/api/v1/audit/export/{urllib.parse.quote(job_id, safe='')}"
@@ -3158,6 +3466,14 @@ class OccamClient:
             "POST", f"/api/v1/secrets/{urllib.parse.quote(name, safe='')}/release", {"attestation_jwt": attestation_jwt}
         )
 
-    def delete_secret(self, name: str, *, tenant_id: str | None = None) -> None:
-        """Deletes a secret - 204. An administrator names the tenant (409 if ambiguous)."""
-        self._call("DELETE", f"/api/v1/secrets/{urllib.parse.quote(name, safe='')}", query={"tenant_id": tenant_id})
+    def delete_secret(self, name: str, *, tenant_id: str | None = None) -> dict[str, Any] | None:
+        """Deletes a secret - 204. An administrator names the tenant (409 if ambiguous).
+
+        Returns ``None`` when the service answered the deletion. With
+        ``retries``, a retry that meets 404 after an attempt whose answer was
+        lost (the request sent and no answer read, or a 504) returns
+        ``{"deleted": True, "answer_lost": True}`` instead: an inference (it
+        is absent now; that attempt may have deleted it, or the name was
+        never there), not the service's answer."""
+        return self._delete(f"/api/v1/secrets/{urllib.parse.quote(name, safe='')}", query={"tenant_id": tenant_id},
+                            done={"deleted": True, "answer_lost": True})

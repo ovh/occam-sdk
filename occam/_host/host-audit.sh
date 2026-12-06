@@ -2685,6 +2685,39 @@ print_amd_host_summary() {
 # Main
 #################################################################
 
+# >>> cert-expiry
+# A certificate's end date and what it means: one rule, which the deploy and
+# the decision-plane guests' launch read out of this file, so that the
+# certificate the audit calls expiring is the one the deploy warns of.
+# cert_not_after_epoch FILE: the end date (notAfter) of the first certificate
+# in FILE, in seconds since the epoch; exit 1 when it cannot be read.
+cert_not_after_epoch() {
+    local line
+    line=$(openssl x509 -in "$1" -noout -enddate 2>/dev/null) || return 1
+    line=${line#notAfter=}
+    [ -n "$line" ] || return 1
+    date -u -d "$line" +%s 2>/dev/null
+}
+# cert_expiry_verdict NOT_AFTER NOW: one line, "WORD DAYS": `expired` at or
+# after NOT_AFTER, `warn` under CERT_WARN_DAYS whole days left, else `ok`;
+# DAYS the whole days left, negative once expired. "unread -" when either
+# argument is not a number of seconds.
+CERT_WARN_DAYS=30
+cert_expiry_verdict() {
+    local na="$1" now="$2" left
+    if ! [[ "$na" =~ ^[0-9]+$ && "$now" =~ ^[0-9]+$ ]]; then
+        echo "unread -"
+        return 0
+    fi
+    if [ "$na" -le "$now" ]; then
+        echo "expired -$(( (now - na) / 86400 ))"
+        return 0
+    fi
+    left=$(( (na - now) / 86400 ))
+    if [ "$left" -lt "$CERT_WARN_DAYS" ]; then echo "warn ${left}"; else echo "ok ${left}"; fi
+}
+# <<< cert-expiry
+
 # audit_usage - the options main accepts.
 # >>> host-unit-list
 # The systemd timers oCCAM's scripts install on a host, and what each puts
@@ -2695,9 +2728,10 @@ print_amd_host_summary() {
 # ${OCCAM_HOST_ROOT}/etc/systemd/system (OCCAM_HOST_ROOT empty on a host).
 OCCAM_HOST_UNITS=(
     "occam-availability-probe|deployment/control-plane/06-deploy.sh --deploy|/usr/local/lib/occam/availability-probe.py /etc/occam/availability-probe.env /etc/occam/availability-probe.secret"
-    "occam-bulletin-watch|deployment/control-plane/06-deploy.sh --deploy|/usr/local/lib/occam/bulletin-watch.py /usr/local/lib/occam/tcb-baseline.json /etc/occam/bulletin-watch.conf /etc/occam/bulletin-watch-cp.secret /etc/occam/bulletin-watch-smtp.secret"
+    "occam-bulletin-watch|deployment/control-plane/06-deploy.sh --deploy|/usr/local/lib/occam/bulletin-watch.py /usr/local/bin/occam-bulletin-watch /usr/local/lib/occam/tcb-baseline.json /etc/occam/bulletin-watch.conf /etc/occam/bulletin-watch-cp.secret /etc/occam/bulletin-watch-smtp.secret"
     "occam-credentials-renew|deployment/snp/occam-snp.sh after-deploy|"
     "occam-db-backup|deployment/control-plane/07-database.sh install-timer|"
+    "occam-dp-guard|deployment/snp/occam-snp.sh after-deploy|"
     "occam-dp-repro|/opt/snp-measure/bin/python tools/check-dp-reproducible.py install|"
     "occam-k8s-repro|/opt/snp-measure/bin/python tools/k8s-repro-gate.py install|"
     "occam-qgs-watchdog|deployment/host/host-tdx.sh qgs-watchdog install|/usr/local/lib/occam/host-tdx.sh /usr/local/lib/occam/6_HOST_TEE_TDX.sh"
@@ -2748,7 +2782,7 @@ audit_host_units() {
             # Exit 1 is a success for its unit (SuccessExitStatus=1):
             # proposals wait for a person, which the cockpit and the mail
             # say; not a failure of the timer.
-            check_info "${name}: ${state}; proposals wait for review (exit 1): sudo python3 /usr/local/lib/occam/bulletin-watch.py status"
+            check_info "${name}: ${state}; proposals wait for review (exit 1): sudo occam-bulletin-watch status"
         else
             check_info "${name}: ${state}"
         fi
@@ -2758,6 +2792,96 @@ audit_host_units() {
         check_info "Log retention: ${OCCAM_LOG_RETENTION_RULE} ($(grep -m1 '^e ' "${OCCAM_HOST_ROOT:-}${OCCAM_LOG_RETENTION_RULE}" 2>/dev/null || echo 'no e line'))"
     else
         check_info "Log retention: ${OCCAM_LOG_RETENTION_RULE} absent (written on the control-plane host by deployment/control-plane/03-setup.sh and deployment/control-plane/06-deploy.sh)"
+    fi
+}
+
+# audit_control_plane_health: section 9d, the control-plane host's own
+# checks (operator mode only, read-only), printed when the host runs the
+# control plane (kubectl) or decision-plane guests:
+#   - the OKMS client certificate, the Secret occam-okms-mtls's tls.crt: its
+#     end date, a WARN under CERT_WARN_DAYS days left, a FAIL once expired
+#     (every OKMS call then fails: no enrolment, no renewal, no audit entry,
+#     so nothing audited happens);
+#   - each running decision-plane guest's copy, the digest its launch
+#     recorded (DP_KMS_CERT_SHA256 in its .instance file), against the
+#     Secret's: another certificate is a WARN, the guests keep theirs until
+#     relaunched; an expired copy a FAIL;
+#   - the decision-plane guard's state (/var/lib/occam-dp-guard/state):
+#     `fallback` (no guest answered, the pods serve) and `degraded` (guests
+#     dropped from the route) are a WARN naming the relaunch.
+# OCCAM_HOST_ROOT prefixes the files read; OCCAM_NAMESPACE (occam-system)
+# and OCCAM_AMDSEV_DIR (/opt/AMDSEV) name where they are.
+audit_control_plane_health() {
+    [[ "$AUDIT_MODE" == operator ]] || return 0
+    local root="${OCCAM_HOST_ROOT:-}" ns="${OCCAM_NAMESPACE:-occam-system}"
+    local amdsev="${OCCAM_HOST_ROOT:-}${OCCAM_AMDSEV_DIR:-/opt/AMDSEV}"
+    local guard="${root}/var/lib/occam-dp-guard/state" st instances=()
+    for st in "${amdsev}"/decision-plane.instance "${amdsev}"/decision-plane-[0-9].instance; do
+        [[ -f "$st" ]] && instances+=("$st")
+    done
+    if ! command -v kubectl >/dev/null 2>&1 && [[ ! -f "$guard" && ${#instances[@]} -eq 0 ]]; then
+        return 0
+    fi
+    print_section "Control-plane credentials and decision-plane route" "9d"
+
+    local tmp b64 secret_sha="" na verdict word days end
+    tmp=$(mktemp)
+    if command -v kubectl >/dev/null 2>&1 \
+            && b64=$(kubectl get secret -n "$ns" occam-okms-mtls -o 'jsonpath={.data.tls\.crt}' 2>/dev/null) \
+            && [[ -n "$b64" ]] && printf '%s' "$b64" | base64 -d > "$tmp" 2>/dev/null; then
+        secret_sha=$(sha256sum "$tmp" | cut -d' ' -f1)
+        na=$(cert_not_after_epoch "$tmp" || true)
+        read -r word days <<< "$(cert_expiry_verdict "$na" "$(date +%s)")"
+        end=$(date -u -d "@${na:-0}" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
+        case "$word" in
+            ok)      check_pass "OKMS client certificate (Secret ${ns}/occam-okms-mtls): ends ${end}, ${days} days left" ;;
+            warn)    check_warn "OKMS client certificate (Secret ${ns}/occam-okms-mtls): ends ${end}, ${days} days left - replace it before then (the incident runbooks, Runbook 18)" ;;
+            expired) check_fail "OKMS client certificate (Secret ${ns}/occam-okms-mtls): EXPIRED on ${end} - every OKMS call fails; replace it (the incident runbooks, Runbook 18)" ;;
+            *)       check_warn "OKMS client certificate (Secret ${ns}/occam-okms-mtls): its end date could not be read" ;;
+        esac
+    else
+        check_info "OKMS client certificate: not read (no kubectl, no cluster, or no Secret ${ns}/occam-okms-mtls)"
+    fi
+    rm -f "$tmp"
+
+    local name pidfile pid gsha gna
+    for st in ${instances[@]+"${instances[@]}"}; do
+        name=$(basename "$st" .instance)
+        pidfile=$(sed -n 's/^DP_PIDFILE=//p' "$st" | head -n 1)
+        pid=$(head -n 1 "${root}${pidfile}" 2>/dev/null | tr -d '[:space:]')
+        if ! [[ "$pid" =~ ^[0-9]+$ ]] || ! kill -0 "$pid" 2>/dev/null; then
+            check_info "${name}: not running (its OKMS certificate not compared)"
+            continue
+        fi
+        gsha=$(sed -n 's/^DP_KMS_CERT_SHA256=//p' "$st" | head -n 1)
+        gna=$(sed -n 's/^DP_KMS_CERT_NOT_AFTER=//p' "$st" | head -n 1)
+        read -r word days <<< "$(cert_expiry_verdict "$gna" "$(date +%s)")"
+        if [[ -z "$gsha" ]]; then
+            check_info "${name}: launched before its OKMS certificate was recorded (relaunch to compare it)"
+        elif [[ "$word" == expired ]]; then
+            check_fail "${name}: its OKMS client certificate EXPIRED - relaunch the guests on the replaced one (occam-snp.sh after-deploy; Runbook 18)"
+        elif [[ -n "$secret_sha" && "$gsha" != "$secret_sha" ]]; then
+            check_warn "${name}: carries another OKMS client certificate than the Secret (${days} days left on its own) - relaunch the guests (occam-snp.sh after-deploy; Runbook 18)"
+        elif [[ -n "$secret_sha" ]]; then
+            check_pass "${name}: carries the Secret's OKMS client certificate"
+        else
+            check_info "${name}: OKMS client certificate ${word}, ${days} days left (the Secret not read)"
+        fi
+    done
+
+    local gstate gsince gdetail
+    if [[ -f "$guard" ]]; then
+        gstate=$(sed -n 's/^GUARD_STATE=//p' "$guard" | head -n 1)
+        gsince=$(sed -n 's/^GUARD_SINCE=//p' "$guard" | head -n 1)
+        gdetail=$(sed -n 's/^GUARD_DETAIL=//p' "$guard" | head -n 1)
+        case "$gstate" in
+            fallback) check_warn "Decision-plane route: FALLBACK to the api-gw pods since ${gsince}: ${gdetail}" ;;
+            degraded) check_warn "Decision-plane route: degraded since ${gsince}: ${gdetail}" ;;
+            routed|pods) check_info "Decision-plane route: ${gstate} since ${gsince} (${gdetail})" ;;
+            *) check_warn "Decision-plane route: unreadable guard state in ${guard}" ;;
+        esac
+    else
+        check_info "Decision-plane route: no guard state (occam-dp-guard has not acted on this host)"
     fi
 }
 
@@ -2805,6 +2929,7 @@ main() {
     audit_network
     audit_versions
     audit_host_units
+    audit_control_plane_health
     print_summary
 }
 

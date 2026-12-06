@@ -191,8 +191,9 @@ only the serial tells them apart.
 ```bash
 # The serial, from the certificate itself...
 SERIAL=$(openssl x509 -in /etc/occam/agent.crt -noout -serial | cut -d= -f2)
-# ...or from the listing of issued certificates (newest first, at most 100)
-curl -s "$OCCAM/api/v1/pki/certs" -H "Authorization: Bearer $TOKEN" \
+# ...or from the listing of issued certificates (newest first, one page of at
+# most 500; add &offset=500 for the next)
+curl -s "$OCCAM/api/v1/pki/certs?limit=500" -H "Authorization: Bearer $TOKEN" \
   | jq '.[] | select(.enclave_id=="'"$ENCLAVE"'") | {serial_number, status, not_after, revoke_reason}'
 
 curl -X POST "$OCCAM/api/v1/pki/certificates/$SERIAL/revoke" \

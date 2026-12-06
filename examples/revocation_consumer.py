@@ -4,7 +4,7 @@
     python examples/revocation_consumer.py --cp https://<domain> \
         --client-id occam-<customer> --client-secret-file client_secret [--once]
 
-At start it reads the durable list (``list_revocations``, the 100 newest),
+At start it reads the durable list (``list_revocations``, every page),
 then follows the live stream (``open_revocation_stream``): each revoked
 enclave is printed once, whichever of the two reported it. When the server
 closes the stream (``StreamEnded``) or the connection drops, it connects

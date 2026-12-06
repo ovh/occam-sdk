@@ -333,9 +333,18 @@ was stored`.
 
 `--credential-out` also issues the image's enrolment credential, scoped to
 its measurement and signed with your key: `image.credential` (0600) and
-`image.credential.meta`, 30 days unless `--credential-lifetime`. Your tenant
-may already refuse a cVM's enrolment without one (every tenant does from
-2026-12-01); the launcher attaches it ([5](#5-launch-then-watch-it-attest)).
+`image.credential.meta`, 30 days unless `--credential-lifetime` (365 days at
+most). Your tenant may already refuse a cVM's enrolment without one (every
+tenant does from 2026-12-01); the launcher attaches it
+([5](#5-launch-then-watch-it-attest)). `register` prints its expiry:
+
+```
+[occam-image] the credential expires 2027-01-04T10:00:00Z: a boot or reboot of this image after that date is refused (OCCAM_ERR_018, exit 79) and the VM does not come up. Renew it before then: ...
+```
+
+Each boot of an image enrols as a new node, so a cVM that runs past that date
+keeps running, and its next boot fails: renew the credential before then
+([5b](#5b-keep-the-credential-alive)).
 
 It need not run where you built. It reads `manifest.json`, `cmdline`,
 `vmlinuz`, `initrd.img` and the key files it uploads - `keys/*.key` (whole)
@@ -788,7 +797,7 @@ Then, with your client:
 for e in client.list_enclaves(status="verified"):
     if e["node_id"].startswith("N_occam-image-"):        # N_occam-image-<id>-<8 hex>_<32 hex>, one per cVM
         print(e["id"], e["node_id"], e["tcb_status"], e["evaluated_policy_name"])   # image-<id>
-        print(client.enclave_history(e["id"])[:3])
+        print(client.enclave_history(e["id"], limit=3))
 ```
 
 or the dashboard's **Enclaves** page. Verify the results as in
@@ -798,6 +807,52 @@ console (`occam-init: FATAL: …`): the table is in
 The console also shows the running
 system's agent after `switch_root`: its attestations, each application
 secret written (`secret written`), its refusals.
+
+`enclave_history(id)` reads every record (about 1440 a day for a cVM that
+attests every minute); `enclave_history(id, limit=3)` reads the newest three.
+
+## 5b. Keep the credential alive
+
+The enrolment credential expires (30 days by default). Each boot of the image
+is a new node and enrols with it, so after its expiry **any boot or reboot**
+(a host maintenance, a crash, a kernel update on the host) is refused with
+`403 OCCAM_ERR_018`, the agent exits 79 in the initramfs, the root and `/data`
+keys are never released, and the cVM does not come up. A cVM already running
+keeps running and renews its certificate over mTLS: only its next boot fails.
+
+Renew the credential before its expiry, on the machine that holds your tenant
+key, then replace the file the launcher attaches:
+
+```bash
+# the machine that holds your tenant key, with image.credential and image.credential.meta
+occam-credential renew --cp https://<domain> --client-id occam-acme --client-secret-file client_secret \
+  --credential image.credential --key tenant.pem --key-password-file tenant.pass \
+  --expires 30d --keep-previous
+```
+
+It issues the successor for the same tenant, bound and measurement (read from
+`image.credential.meta`, no rebuild, no new measurement), signed with your
+key, and writes it over `image.credential`. Then:
+
+1. hand the new `image.credential` to whoever launches the cVM, by the same
+   trusted channel: they rebuild the credential's drive
+   (`image-guest.sh OUT --enrolment-credential image.credential`) or, on
+   OpenStack Nova, where a server reads the user data it was created (or
+   rebuilt) with, launch or rebuild it with the new file
+   (`occam-image nova-commands out/ --credential image.credential`,
+   [OpenStack Nova](#openstack-nova-amd-sev-snp));
+2. once the launcher holds the new file, revoke the previous credential
+   (`occam-credential revoke <previous id>`, the id `renew` printed): until
+   then a reboot still enrols with it.
+
+Without `--keep-previous`, `renew` revokes the previous credential at once,
+and a boot before the launcher holds the new file is refused. Run it on a
+schedule well inside the lifetime (every 20 days for a 30-day credential, for
+example), or issue a longer one (`--credential-lifetime 180d`, 365 days at
+most) and accept that a stolen credential admits nodes that long.
+`occam-doctor` warns (`WARN enrolment`) when an active credential expires
+within 14 days ([chapter 2](02-install-and-authenticate.md#check-your-whole-setup-occam-doctor)),
+and `occam-credential list` shows each one's `expires_at`.
 
 ## OpenStack Nova (AMD SEV-SNP)
 
@@ -940,6 +995,10 @@ difference.
   with new keys, which cannot open the previous version's `data.img`.
 - Every boot needs the control plane, and in split or customer mode your
   releaser.
+- Every boot needs an enrolment credential that has not expired: past its
+  expiry (30 days by default) a running cVM keeps running and its next boot
+  is refused (exit 79). Renew it before then
+  ([5b](#5b-keep-the-credential-alive)).
 
 The full list is in
 [the how-to's security section](../attestation-service/how-to/build-a-confidential-vm-image.md#security-notes)

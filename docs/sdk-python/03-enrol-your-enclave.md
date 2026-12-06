@@ -447,7 +447,12 @@ node id is derived from the TEE type, the measurement, the signer and the
 node name the agent sends: the installer's `--node-id`, by default
 `occam-vm-` (`occam-openstack-` on an OpenStack Nova guest), the hostname
 and the start of `/etc/machine-id`); a rebuilt image needs
-a new credential. Renewal, a key rotation and the other ways to hand it over:
+a new credential. Keep it valid on a running node too, renewed before it
+expires: a node enrols again, with this credential, after any outage of the
+service longer than its agent's certificate has left to live (four hours by
+default), and a credential that expired meanwhile stops the node for good
+(exit 79) until it gets a valid one and its agent is restarted. Renewal, a
+key rotation and the other ways to hand it over:
 [Enroll a TEE node, 3b](../attestation-service/how-to/enroll-a-tee-node.md#3b-issue-the-nodes-enrolment-credential).
 
 Inside the guest, for the boot that `build-measured-initrd.sh` copies the
@@ -534,7 +539,7 @@ for e in client.list_enclaves(status="verified"):
     print(e["id"], e["node_id"], e["status"], e["tcb_status"], e["evaluated_policy_name"])
 
 eid = next(e["id"] for e in client.list_enclaves())
-print(client.enclave_history(eid)[:3])          # passed, tcb_status, created_at, newest first
+print(client.enclave_history(eid, limit=3))   # passed, tcb_status, created_at, newest first
 rec = client.list_attestations(status="pass", latest=1)[0]   # one request, newest first
 token = client.get_attestation_jwt(rec["id"])   # verify it: page 4
 ```
@@ -588,7 +593,7 @@ operator with the `request_id` from the error body.
 | 5 | agent log: `heartbeat refused (401)`, then `the control plane keeps refusing this agent's certificate - revoked or unknown; clearing the identity and stopping` | at least three `401`s over at least 300 s: the enclave was revoked or its certificate is unknown (a control plane that cannot decide answers `503`, not `401`) | read the enclave's status; a revoked node needs reinstating, an unknown one re-enrols when systemd restarts the agent |
 | any | `503`, `OCCAM_ERR_016`, `The action was not performed: its audit entry could not be stored` | audit-svc could not store the entry of an audited action (an enrolment is one), so nothing was done | retry once audit-svc is back |
 | any | `503` with `Retry-After` | the control plane could not decide (database or key cache unavailable); not a refusal | nothing: the agent retries |
-| 6 | enrolled, every attestation `passed: false` | signed mode: no signed policy lists the measurement, two do, or a row changed since you signed; unsigned mode: no policy attached | add the measurement to your file and re-sign; read `fail_reason` from `client.enclave_history(id)` |
+| 6 | enrolled, every attestation `passed: false` | signed mode: no signed policy lists the measurement, two do, or a row changed since you signed; unsigned mode: no policy attached | add the measurement to your file and re-sign; read `fail_reason` from `client.enclave_history(id, limit=1)[0]` |
 | 6 | `verified`, `tcb_status: NotPublished` | normal on SEV-SNP | nothing. `Unknown` would be a fault |
 
 ## Changing things later

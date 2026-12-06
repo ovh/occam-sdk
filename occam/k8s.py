@@ -1512,11 +1512,56 @@ def _pool_enclaves(api: Any, tenant_id: str | None, image_id: str) -> list[dict[
     return out
 
 
+#: The history read a page at a time by ``status`` (the service's ceiling).
+_HISTORY_PAGE = 100
+
+
+#: How many pages ``status`` reads per node before it stops looking: the
+#: newest 1000 records, about 16 hours of a node attesting once a minute.
+#: Each page is a request, and the service's budget is per OAuth client: a
+#: node that never passed, with a month of records, would otherwise cost
+#: hundreds of requests on every ``status``.
+_HISTORY_PAGES = 10
+
+
+def _newest_passed_within(api: Any, enclave_id: str) -> tuple[dict[str, Any] | None, int, bool]:
+    """``(record, read, whole)``: the enclave's newest passing attestation
+    among its newest ``_HISTORY_PAGES`` pages (``None`` when none passed
+    there), how many records were read, and whether that was its whole
+    history. Read a page at a time, newest first, until one passed: never
+    the first page only, since a node whose last records failed passed
+    before them, and never past the bound."""
+    offset = 0
+    for _page in range(_HISTORY_PAGES):
+        page = api.enclave_history(enclave_id, limit=_HISTORY_PAGE, offset=offset)
+        offset += len(page)
+        passed = [h for h in page if h.get("passed") is True]
+        if passed:
+            return max(passed, key=lambda h: str(h.get("created_at") or h.get("timestamp") or "")), offset, False
+        if len(page) < _HISTORY_PAGE:
+            return None, offset, True
+    return None, offset, False
+
+
+def _newest_passed(api: Any, enclave_id: str) -> dict[str, Any] | None:
+    """:func:`_newest_passed_within`'s record alone."""
+    return _newest_passed_within(api, enclave_id)[0]
+
+
+def _no_pass_detail(read: int, whole: bool) -> str:
+    """What ``status`` says of a node with no passing attestation found:
+    none at all, or none among the newest records it read."""
+    if whole:
+        return "no passed attestation"
+    return (f"no passed attestation in the newest {read} records (older ones not read: "
+            f"OccamClient.enclave_history reads them all)")
+
+
 def _measurement(api: Any, enclave_id: str, registered: str | None) -> dict[str, Any]:
-    hist = [h for h in api.enclave_history(enclave_id) if h.get("passed") is True]
-    if not hist:
-        return {"value": None, "source": MEASUREMENT_SOURCE, "compared": "none", "detail": "no passed attestation"}
-    newest = max(hist, key=lambda h: str(h.get("created_at") or h.get("timestamp") or ""))
+    newest, read, whole = _newest_passed_within(api, enclave_id)
+    if newest is None:
+        return {"value": None, "source": MEASUREMENT_SOURCE, "compared": "none",
+                "detail": _no_pass_detail(read, whole)}
     try:
         claims = k8s_controller.token_claims(api.get_attestation_jwt(str(newest["id"])))
     except (NotFound, ValueError) as e:

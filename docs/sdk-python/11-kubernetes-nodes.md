@@ -624,6 +624,14 @@ not attested`, and the nodes the server declares with the oCCAM label that no
 live enclave of the pool is (another image's nodes in the same cluster are
 listed apart, `other_images`, never flagged). `--json` for a machine.
 
+`status` looks for that newest passed result in a node's history a page of
+100 records at a time, one request a page, and stops at ten pages: a node
+with none among its newest 1000 records (about 16 hours of one attestation a
+minute) is shown `no passed attestation in the newest 1000 records`, and
+`no passed attestation` only when its whole history was read. The requests
+count against your OAuth client's 600 a minute; `OccamClient.enclave_history`
+reads further back.
+
 ## 6. Remove a node
 
 ```

@@ -23,7 +23,7 @@ in the shapes the service writes them:
 - ``GET /api/v1/enclaves`` (paginated), ``/api/v1/enclaves/{id}``;
 - ``GET /api/v1/attestations`` (paginated, or ``sort_order=desc`` with a
   ``limit``), ``/api/v1/attestations/{id}/jwt``;
-- ``GET /api/v1/revocations`` and ``/api/v1/revocations/stream`` (an event
+- ``GET /api/v1/revocations`` (paginated) and ``/api/v1/revocations/stream`` (an event
   stream: the hello, then each revocation made with :meth:`revoke`, then
   closed);
 - ``GET /api/v1/secrets``, ``PUT`` and ``DELETE /api/v1/secrets/{name}``, and
@@ -357,7 +357,11 @@ class StubControlPlane:
             a = next(a for a in self.attestations if a["id"] == seg[1])
             return self._send(h, 200, {"jwt": a["_jwt"], "expires_at": a["_claims"]["exp"]})
         if method == "GET" and rest == "revocations":
-            return self._send(h, 200, {"data": self.revocation_rows[:100]})
+            # One page, as the service answers it: 100 rows by default, 500 at most.
+            offset, limit = max(int(query.get("offset", 0)), 0), min(max(int(query.get("limit", 100)), 1), 500)
+            rows = self.revocation_rows
+            return self._send(h, 200, {"data": rows[offset:offset + limit], "total": len(rows), "offset": offset,
+                                       "limit": limit})
         if method == "GET" and rest == "revocations/stream":
             frames = [": connected\nretry:5000\n\n"]
             for i, row in enumerate(reversed([r for r in self.revocation_rows if r["jti"] is None])):

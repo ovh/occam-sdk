@@ -477,7 +477,10 @@ What it costs:
 - **A guest silent for ten minutes drops out**, and results it signed can no
   longer be matched to evidence. That fails closed.
 - **A dead guest stays routed** until `decision-plane-route.sh --to-guest`
-  runs again.
+  runs again. A guard that removes it from the route, puts back a guest it
+  removed that answers again, and routes to the pods when no guest is left
+  (results then signed by the OKMS key, `result_signer` `okms`) is written
+  and not deployed: it has never run on a host. Nothing relaunches a guest.
 - **Two guests at most by default** (`DP_MAX_GUESTS`, default 2), which
   an operator raises on a host with enough SNP ASIDs and memory.
 

@@ -191,7 +191,7 @@ routing held across a redeploy.
 
 | Behaviour | Consequence | What to do |
 |---|---|---|
-| A dead guest stays in the EndpointSlice until `--to-guest` runs again | Requests routed to it fail | Run `decision-plane-route.sh --status`, then `--to-guest` |
+| A dead guest stays in the EndpointSlice until `--to-guest` runs again. A guard that removes it, puts back a guest it removed that answers again, and routes to the pods when none is left is written and not deployed (never run on a host) | Requests routed to it fail. With the guard, and no guest left, results are signed by the OKMS key (`result_signer` `okms`) until the operator relaunches the guests | Run `decision-plane-route.sh --status`, then `--to-guest` |
 | A guest silent for 600 s drops out of the JWKS | Results it signed no longer match any evidence and fail closed, even before they expire | Size result lifetimes knowing a guest can disappear |
 | A restart gives that guest a new key | A Relying Party that pinned the key must fetch the evidence again | Pin the **measurement**, and fetch evidence by `?kid=` |
 | A rebuild of the archive is a new measurement | Every Relying Party re-pins | Re-publish the measurement after each `dp rebuild` |

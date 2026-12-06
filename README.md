@@ -177,7 +177,7 @@ machine.
 |---|---|
 | `occam.verify` | verify a result; `require_signed_policy`, `require_gpu`, `require_snp_tcb`, release receipts, revocation lookups, discovery |
 | `occam.signer_evidence` | verify the SEV-SNP evidence that binds the result-signing key to a decision-plane guest |
-| `occam.client` (`OccamClient`) | the control plane's REST API: tenants, policies, whitelist, enclaves, secrets, audit, certificates |
+| `occam.client` (`OccamClient`) | the control plane's REST API: tenants (and their OKMS keys), policies, whitelist, enclaves, secrets, audit, certificates; a request refused 429 waits for its `Retry-After` and is sent again |
 | `occam.tenant_signing` | the tenant's key and everything it signs (policy set, whitelist) |
 | `occam.enrolment_credential` | the credentials that admit a node into your tenant |
 | `occam.image` | build, verify and register a confidential VM image |
@@ -210,7 +210,7 @@ machine.
 | `occam-agent` | `fetch`: download the agent package the control plane serves, verify its signature against the signing-key fingerprint your operator gave you, write the agent binary |
 | `occam-secret` | `split` a secret 2-of-2 on your machine (a share for oCCAM, a share you keep), `combine` two shares |
 | `occam-keys` | `genkey`: create your tenant signing key (read back and checked to sign, with a reminder to back it up); `show`: print its public key and thumbprint |
-| `occam-doctor` | a read-only diagnosis of your setup: configuration, token (with the cause of a refusal), tenant, service, signing key and your key file, signed whitelist and policy set, enrolment credentials; exit 1 on any failure, `--json` |
+| `occam-doctor` | a read-only diagnosis of your setup: configuration, token (with the cause of a refusal), tenant, service, signing key and your key file, signed whitelist and policy set, enrolment credentials (a warning when one expires within 14 days); exit 1 on any failure, `--json` |
 
 Each takes `--help`, which ends with examples, and `--version`. Every
 command that calls the API requires `--client-id`, your OAuth client.

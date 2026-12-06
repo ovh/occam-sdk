@@ -18,10 +18,13 @@ still change between releases.
   token carries, the service and its version, your signing key registered,
   your key file being that key (`--key`), the signed whitelist, the signed
   policy set, and whether an enrolment credential is required and one is
-  active. Each check is `PASS`, `FAIL` or `SKIP` with a one-line detail and,
-  on a FAIL, what to do; a check that needs a failed one is `SKIP`. Only
-  `GET` requests and the token request. Exit 0 without a FAIL, 1 otherwise;
-  `--json`. The whitelist and policy-set checks read the service's
+  active. Each check is `PASS`, `WARN`, `FAIL` or `SKIP` with a one-line
+  detail and, on a WARN or a FAIL, what to do; a check that needs a failed
+  one is `SKIP`. `enrolment` is a `WARN` (code `credential_expiring`) when an
+  active credential expires within 14 days (`CREDENTIAL_WARN_DAYS`): a node
+  that boots after its credential's expiry is refused. Only `GET` requests
+  and the token request. Exit 0 without a FAIL (a WARN does not fail), 1
+  otherwise; `--json`; the summary line counts the WARNs too. The whitelist and policy-set checks read the service's
   `signature_matches_current_set`: the signatures are not served, so they
   are not verified here.
 - **`AuthError` says the cause and the remedy.** New attributes `cause` (a
@@ -207,11 +210,33 @@ What this release does not hand you:
   `allow_http=True` and refuse every `http` URL without it; `OccamClient`
   and the commands admit `http` to a loopback address (`127.0.0.0/8`, `::1`,
   `localhost`) and to nothing else.
-- `OccamClient(..., timeout=30, retries=0)`: `retries` sends an idempotent
-  request again on no answer or a 502, 503 or 504, the waits doubling from
-  half a second; a `POST` is never sent twice. A server that cannot be
-  reached raises `occam.OccamConnectionError` (status 0), a subclass of
-  `ApiError` and `AuthError`.
+- `OccamClient(..., timeout=30, retries=0, rate_limited_waits=2)`: `retries`
+  sends an idempotent request again on no answer or a 502, 503 or 504, the
+  waits doubling from half a second; a `POST` is sent again, within
+  `retries`, only on a 503 whose `error_code` says the service did nothing
+  (`OCCAM_ERR_016`, the audit entry not stored, or `OCCAM_ERR_011`, the rate
+  limiter unable to decide), any other answer to a `POST` raised at once. A
+  server that cannot be reached raises `occam.OccamConnectionError` (status
+  0), a subclass of `ApiError` and `AuthError`.
+- A request refused 429 (rate limited) waits for the answer's `Retry-After`
+  (the service's 60 s, at most 120 s, 60 s when it names none) and is sent
+  again, whatever its method, up to `rate_limited_waits` times (2 by
+  default, 0 to 10, counted apart from `retries`): the limiter refuses
+  before any handler runs. A paged listing waits on the page refused and
+  goes on from it, keeping the rows already read, where it used to raise and
+  lose them.
+- A `DELETE` sent again that answers 404 after an attempt whose answer was
+  lost is reported as done, and always marked `answer_lost: True`:
+  `delete_secret` and `delete_policy` return `{"deleted": True,
+  "answer_lost": True}` (they return `None` when the service answered the
+  deletion), `delete_enclave`, `delete_tenant`, `remove_measurement` and
+  `unpublish_firmware` their usual keys with it. It is an inference, not the
+  service's answer: the object is absent now, and that attempt may have
+  deleted it or it may never have existed. An answer is lost when the
+  request was sent whole and no answer was read, or when the answer was a
+  504. A 404 to the first attempt, after an attempt that never left (a name
+  not resolved, a connection refused or timed out, a TLS failure), after a
+  502 or after a 503 stays `NotFound`.
 
 ### Tenant side
 
@@ -221,6 +246,27 @@ What this release does not hand you:
   enclaves, secrets, audit, certificates, firmware). It requires
   `client_id`, the OAuth client your operator gave you (unless you pass
   `access_token`).
+- `OccamClient.enclave_history(enclave_id, *, limit=None, offset=0)`: every
+  record, a page of 100 at a time, where it returned the newest 50 without
+  saying so; `limit` (1 to 100) and `offset` read one page. `occam-k8s
+  status` reads a page at a time until the newest passing attestation, where
+  it reported `no passed attestation` for a node whose last 50 failed. It
+  reads at most a node's newest 1000 records (ten requests a node, on a
+  budget of 600 requests a minute per OAuth client) and then says `no passed
+  attestation in the newest 1000 records`.
+- `OccamClient.provision_tenant_keys(tenant_id)` (`POST
+  /tenants/{id}/provision-keys`, the tenant itself or an administrator)
+  creates a tenant's missing OKMS keys, `OccamClient.kms_keys_failed(answer)`
+  names those still not created; `list_kms_keys()` (`GET /kms/keys`, your
+  tenant's keys and the region's) and `get_kms_info()` (`GET /kms/info`).
+  No method rotates or destroys a key: the service refuses every in-place
+  rotation, and a destruction is an administrator's irreversible act.
+- `list_certificates`, `list_revocations` and `list_enrolment_credentials`
+  read every page (`offset`, 100 rows a request), where they returned the
+  service's newest 100, 100 and 500 rows and nothing older. A service that
+  does not page these lists still answers its one window, read once. A
+  certificate issued while `list_certificates` reads moves the rows down by
+  one: the rows read twice are dropped and no older certificate is lost.
 - `OccamClient.get_enclave_measurement(enclave_id)`: an enclave's
   measurement, the tenant's whitelist row of it and the published firmware
   it was computed with; `list_enclaves(key_mode=)`: the key mode declared
@@ -343,6 +389,11 @@ What this release does not hand you:
   verify it, recompute its launch measurement, register it, and serve its
   keys; key modes `whole`, `split`, `customer` and `okms` (experimental).
   `occam-image build --help` groups its options.
+- `occam-image register --credential-out` prints the credential's expiry:
+  each boot of an image enrols as a new node, so a boot or reboot after it
+  is refused (`OCCAM_ERR_018`, exit 79), and the line says how to renew it
+  (`occam-credential renew ... --keep-previous`, then the file the host
+  attaches replaced, then the previous credential revoked).
 - `occam-image build --target nova`: a confidential VM image for an
   OpenStack Nova direct kernel boot (SEV-SNP, DHCP): the manifest's `nova`
   names the Glance kernel, ramdisk and root images and their properties,

@@ -191,9 +191,9 @@ def _sec1(value: bytes | str) -> bytes:
 def generate_key() -> ec.EllipticCurvePrivateKey:
     """A fresh P-256 key. Keep it: losing it means you can no longer sign.
 
-    Without it, the only way out is a rotation you can no longer authorise -
-    the service would have to be asked to clear the key, which is precisely
-    the intervention gate 2 makes visible.
+    A rotation needs a signature by the key you lost, and nothing resets a
+    tenant's key: no route of the service and no tool of its operator. The
+    only recovery is a new tenant. Keep a copy of the key somewhere else.
     """
     return ec.generate_private_key(ec.SECP256R1())
 

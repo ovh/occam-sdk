@@ -130,7 +130,10 @@ Both are observed on hardware. What they do **not** do:
   and re-fetches after a restart. The JWKS lists a guest
   seen in the last ten minutes, so a guest silent for longer drops out before
   its results expire. A dead guest stays in the `occam-api-gw-guests`
-  EndpointSlice until `decision-plane-route.sh --to-guest` is run again. A key
+  EndpointSlice until `decision-plane-route.sh --to-guest` is run again; a
+  guard that removes it, puts back one that answers again and routes to the
+  pods when no guest is left (results then signed by the OKMS key) is
+  written and not deployed, never run on a host. A key
   managed in OKMS and released only to an attested guest (improvement **I3**)
   depends on whether OKMS offers attestation-gated release, which is not
   known.
@@ -385,6 +388,19 @@ needs no credential. What still holds:
 share their first eight hex characters share every tenant key, the four and
 those of their CA rotations.
 
+**What one tenant stores is bounded.** At most 2000 policies (retired ones
+included), 10 000 secrets, 20 000 whitelisted measurements, 1000 live
+enrolment credentials (unrevoked and unexpired), 20 000 enrolment
+credentials in all and 64 MiB of Kubernetes allowlists over all its
+policies. A revoked or expired enrolment credential is never deleted and
+still counts toward the 20 000: revoking frees room among the live ones
+only. A write past a ceiling is refused
+`409 OCCAM_ERR_014`, the message naming what the tenant holds and the
+ceiling, and nothing is written. Storing a secret again under its name,
+registering a measurement again or rewriting a policy's allowlist counts
+only what it adds. The ceilings are the same for every tenant: one that
+needs more asks the operator, who cannot raise them for one tenant alone.
+
 **Deleting a tenant does not erase it.** `DELETE /api/v1/tenants/{id}`
 (administrator only) marks the tenant deleted and nothing else: the rows
 that name it stay in the database, and its OKMS keys stay in OKMS -
@@ -439,8 +455,8 @@ and [5ter](keys-and-trust.md#5ter-rotating-a-tenant-ca).
 **Certificate revocation is JSON, not X.509.** Per-enclave and per-certificate
 revocation work and are published at `/.well-known/revocations/{jti}` and
 `/.well-known/revocations/certificates/{serial}`. There is no CRL and no OCSP.
-`GET /api/v1/pki/certs` lists the issued certificates, at most 100, newest
-first. A renewal's previous certificate is revoked with the reason
+`GET /api/v1/pki/certs` lists the issued certificates, newest first, one
+page at a time (`limit`, 100 by default and 500 at most, and `offset`). A renewal's previous certificate is revoked with the reason
 `superseded` once the new one has been presented on the mTLS path
 (observed): until then it stays valid, never beyond its own expiry, so a
 renewal answer lost on the way back no longer leaves the agent with a

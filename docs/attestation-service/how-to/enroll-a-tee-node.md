@@ -352,8 +352,18 @@ root by whoever operates the SNP or TDX host:
 
 A renewal needs no credential: the agent renews over mTLS
 (`POST /v1/enroll/renew`), authenticated by the certificate it renews. A
-reboot enrols again, with the credential. Two moments refuse that reboot
-until you act:
+reboot enrols again, with the credential. **So does an outage of the
+service longer than the agent's certificate has left to live** (a
+certificate lasts four hours by default, and the agent renews it in its
+last thirty minutes): a certificate that expired while the service could
+not renew it is refused once the service is back, and the agent restarts
+into a full enrolment, with the credential in the guest. A node whose
+credential has expired meanwhile, the usual state of a long-running node
+that has renewed over mTLS since its first enrolment, is then refused and
+stops for good (exit 79, not restarted) until you give it a valid
+credential and restart its agent. Keep a valid credential on every running
+node, not only on the ones you plan to reboot: renew it ahead of its
+expiry, as below. Two more moments refuse that enrolment until you act:
 
 - **Before the credential expires**, `occam-credential renew --credential
   node-17.credential --expires 30d [--key tenant.pem …]` issues its successor

@@ -42,8 +42,8 @@ to get it, and how far it has been tested. Start with the
 | Deliverable | For | Language | What it is | How you get it | Maturity |
 |---|---|---|---|---|---|
 | [Python SDK, `occam-sdk`](#the-python-sdk-occam-sdk) | tenant operator, Relying Party, image author | Python 3.10+ | the main client: verify results, sign what you approve, drive the API, build cVM images, serve your shares | the wheel from the operator, or `pip` from the signed tag `occam-sdk-v1.1.0` | **1.1.0**; its installed wheel observed against the live service |
-| [`occam-verify`](#occam-verify-rust-relying-party) | Relying Party written in Rust | Rust | a library: verify an Attestation Result, unwrap a released secret, no networking | a `git` dependency on the tag `occam-v1.2.0` | built and unit-tested; not packaged; **no `tee` signer check at that tag** |
-| [Terraform provider](#the-terraform-provider) | DevOps, infrastructure as code | Go | tenants, whitelist entries and enrolment credentials as Terraform resources | built from the repository, used through `dev_overrides` | tested; one resource and one data source observed against the live service |
+| [`occam-verify`](#occam-verify-rust-relying-party) | Relying Party written in Rust | Rust | a library: verify an Attestation Result, unwrap a released secret, no networking | a `git` dependency on the public repository `occam-transparency`, tag `dp-<measurement>` | built and unit-tested; not packaged; **no `tee` signer check at the tag `occam-v1.2.0`** |
+| [Terraform provider](#the-terraform-provider) | DevOps, infrastructure as code | Go | tenants, whitelist entries and enrolment credentials as Terraform resources | a versioned binary and its checksum from the operator, installed in Terraform's local mirror | tested; one resource and one data source observed against the live service |
 | [Customer tools](#the-customer-tools) | tenant operator | Python, shell | single-purpose scripts: sign, split, release a share, provision a disk-bound node | the `files/` of the customer documentation, or the repository | each tested by its own suite; most are front ends over the SDK |
 | [The agent](#the-agent-and-the-dashboard) | nobody installs it by hand on a measured image | Rust | runs inside your guest: enrols, attests, fetches secrets | served by the control plane; built into the image | observed on SEV-SNP and TDX |
 | [The dashboard](#the-agent-and-the-dashboard) | operator, tenant users | TypeScript (React) | web UI over the same API | `https://<domain>`, sign-in given by the operator | tested, deployed |
@@ -220,11 +220,20 @@ with a key oCCAM must never hold, by the SDK or `sign-whitelist.py`.
 
 **Language.** Go (`go 1.27.0`, toolchain `go1.27.4`).
 
-**How you get it.** Not on the Terraform Registry. Build it from the
-repository (`go build`) and point Terraform at it with a `dev_overrides`
-block (its README,
-*Building and testing*). An unversioned build reports
-its version as `dev`.
+**How you get it.** Not on the Terraform Registry, and its source is in
+no public repository: the operator hands it to you, a binary per platform
+you run Terraform on, named with its version
+(`terraform-provider-occam_v<version>`), with a `SHA256SUMS` file sent by
+the channel you trust for your other credentials. Check the binary against
+it (`sha256sum -c SHA256SUMS --ignore-missing`), put it in Terraform's
+implicit local mirror,
+`~/.terraform.d/plugins/registry.terraform.io/ovh/occam/<version>/<os>_<arch>/`
+(on Windows under `%APPDATA%/terraform.d/plugins/`), and pin that
+version in `required_providers` (`source = "ovh/occam"`, `version = "=
+<version>"`); `terraform init` records its hash in `.terraform.lock.hcl`,
+which you commit. A binary that reports its version as `dev` was not built
+for a hand-over: ask for a versioned one. The resources, the configuration
+and the examples: its README.
 
 **Maturity.**
 

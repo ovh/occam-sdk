@@ -435,7 +435,10 @@ fails, with these messages:
 - **Availability.** Nothing restarts a dead service inside a guest or a dead
   guest; a guest that stops keeps its share of the traffic until
   `decision-plane-route.sh --to-guest` is run again. With every routed guest
-  down, the API is down until `--to-pods`.
+  down, the API is down until `--to-pods`. A guard that takes a dead guest
+  out of the route, and routes to the pods when none is left, is written and
+  not deployed: with it, results are then signed by the OKMS key, which the
+  check above refuses, as it must.
 - **Anything about what the service said to someone else.** That needs an
   append-only log, not built.
 - **That the operator cannot reach the guests' inputs.** A guest believes
@@ -483,7 +486,8 @@ fails, with these messages:
   [known gaps](../../as-built/known-gaps.md).
 - **Automatic failover.** A stopped guest stays in the routing until the
   operator runs `decision-plane-route.sh --to-guest` again; nothing restarts
-  a guest. Tracked in [High availability](../reference/high-availability.md).
+  a guest. A guard that removes it from the routing is written, not
+  deployed. Tracked in [High availability](../reference/high-availability.md).
 - **The checks in Rust.** `occam-verify` does none of them; the
   Python SDK is the only implementation.
 - **An append-only log of what the service said to others** - not

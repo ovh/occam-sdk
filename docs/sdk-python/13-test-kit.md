@@ -98,11 +98,30 @@ own code's error paths, never with the stub.
 
 ## Timeouts, retries and an unreachable server
 
-`OccamClient(endpoint, ..., timeout=30, retries=0)`: `timeout` bounds each
-request; `retries` sends an idempotent request (`GET`, `HEAD`, `PUT`,
-`DELETE`) again when no answer came or the answer was 502, 503 or 504, the
-waits doubling from half a second. A `POST` (a release, a revocation, an
-issuance) is never sent twice. A server that cannot be reached raises
+`OccamClient(endpoint, ..., timeout=30, retries=0, rate_limited_waits=2)`:
+`timeout` bounds each request; `retries` sends an idempotent request (`GET`,
+`HEAD`, `PUT`, `DELETE`) again when no answer came or the answer was 502,
+503 or 504, the waits doubling from half a second. A `POST` (a release, a
+revocation, an issuance) is sent again, within `retries`, only on a 503
+whose `error_code` is `OCCAM_ERR_016` or `OCCAM_ERR_011`, the two answers
+that say the service did nothing; any other answer to a `POST` is raised at
+once.
+
+`rate_limited_waits` is counted apart and applies with `retries=0`: a
+request refused **429** waits for the answer's `Retry-After` (at most 120 s,
+60 s when it names none) and is sent again, whatever its method, a `POST`
+included, since the limiter refuses before any handler runs. By default a
+call can therefore wait two minutes twice before the 429 is raised: pass
+`rate_limited_waits=0` in a test that must not wait, or where your own code
+handles the 429.
+
+A `DELETE` sent again that answers 404 after an attempt whose answer was
+lost (the request sent and no answer read, or a 504) is reported as done
+and marked `answer_lost: True`, an inference and not the service's answer;
+a 404 in any other case stays `NotFound`
+([API reference](06-api-reference.md#timeouts-retries-occamconnectionerror)).
+
+A server that cannot be reached raises
 `occam.OccamConnectionError` (status 0), a subclass of both `ApiError` and
 `AuthError`, the classes code written before it already catches:
 

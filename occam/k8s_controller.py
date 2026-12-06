@@ -25,7 +25,7 @@ API, through ``kubectl`` (the cluster's own client: drain's handling of pod
 disruption budgets, DaemonSets and mirror pods is kubectl's, and none of it
 is written here), to cordon the node, then to drain it. It reconnects with
 ``Last-Event-ID``, and reads the durable list (``GET /api/v1/revocations``,
-the 100 newest rows) at start, after every reconnection and every
+every page) at start, after every reconnection and every
 ``--resync-secs``, so that an hour beyond the stream's replay is not lost.
 It is idempotent: a node drained once is not drained again, a drain left
 incomplete is asked again at a later reconciliation, no sooner than its

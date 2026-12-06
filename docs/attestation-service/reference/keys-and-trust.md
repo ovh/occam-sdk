@@ -401,9 +401,14 @@ nothing. A tenant key kept on a machine oCCAM also runs on is the opposite
 of what the key is for. Keeping it in the tenant's **own** KMS account,
 under its own credentials, is a recorded improvement, not scheduled.
 
-Losing it can be recovered only by the tenant. A rotation needs the
-outgoing key, so a lost key means a new tenant registration or a manual
-reset by the operator, which is exactly the act gate 2 makes visible.
+Losing it cannot be recovered. A rotation needs the outgoing key, and
+nothing resets the key: no route does, and the operator has no tool to.
+The only recovery today is a new tenant: the operator purges the old one
+(its enclaves, credentials and secrets revoked or deleted, its audit trail
+kept) and onboards the customer again, which then registers a new key,
+enrols its nodes again, stores its secrets and shares again and gives its
+Relying Parties the new tenant. Keep a copy of the key and of its password
+with the rest of your recovery material.
 
 **The operator may narrow what this key signed, never widen it.** An
 administrator can remove a measurement no enclave uses from a signing

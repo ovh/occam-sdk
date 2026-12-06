@@ -814,6 +814,32 @@ and none in earlier ones
 ([When the cVM stops](#when-the-cvm-stops)); the service's records are the
 evidence.
 
+### Keep the credential alive
+
+The enrolment credential expires (30 days by default, `--credential-lifetime`,
+365 days at most), and `register --credential-out` prints the date. Each boot
+of an image is a new node and enrols with it, so after that date any boot or
+reboot of the cVM is refused (`403 OCCAM_ERR_018`, the agent exits 79 in the
+initramfs), its keys are not released and it does not come up; a cVM already
+running keeps running. Before the expiry, on the machine that holds your
+tenant key:
+
+```bash
+# the machine that holds your tenant key, with FILE and FILE.meta from --credential-out
+occam-credential renew --cp https://<domain> --client-id <your client id> --client-secret-file client_secret \
+  --credential FILE --key tenant.pem --key-password-file tenant.pass --expires 30d --keep-previous
+```
+
+It issues the successor for the same tenant, bound and measurement (from
+`FILE.meta`; no rebuild), signed with your key, written over `FILE`. Hand the
+new `FILE` to the launcher by the same trusted channel (a new credential's
+drive, `image-guest.sh OUT --enrolment-credential FILE`, or on OpenStack Nova
+the user data of a server created or rebuilt with it), then revoke the
+previous one (`occam-credential revoke <previous id>`). Without
+`--keep-previous`, `renew` revokes it at once and a boot before the launcher
+holds the new file is refused. `occam-doctor` warns when an active credential
+expires within 14 days.
+
 ## Intel TDX
 
 > **Verified for a whole-key image** on Intel Xeon (Ubuntu 25.10, QEMU
@@ -1116,6 +1142,9 @@ What holds, by construction and, where marked ●, verified:
   secret built without `--secret-value` is not covered (said by the build).
 - **Every boot needs the control plane** (and in split mode your releaser).
   There is no offline start.
+- **Every boot needs an unexpired enrolment credential.** Past its expiry a
+  running cVM keeps running and its next boot is refused: renew it before
+  then ([Keep the credential alive](#keep-the-credential-alive)).
 - **Whole mode trusts the operator** with your keys: whoever controls the
   control plane and its key store can release them. Split mode does not.
 - **The tool does not vouch for your QCOW2** (its vulnerabilities are yours),

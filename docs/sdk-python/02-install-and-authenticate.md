@@ -246,12 +246,15 @@ except AuthError as e:
 ### Check your whole setup: `occam-doctor`
 
 `occam-doctor` (and `OccamClient.check_setup()`) runs the checks a new tenant
-needs, in order, and says for each `PASS`, `FAIL` or `SKIP`, with what to do
-on a `FAIL`: the configuration, the token (with the cause above), the tenant
+needs, in order, and says for each `PASS`, `WARN`, `FAIL` or `SKIP`, with what
+to do on a `WARN` or a `FAIL`: the configuration, the token (with the cause above), the tenant
 your token carries, the service and its version, your signing key registered,
 your key file being that key (with `--key`), your signed whitelist and policy
-set, and whether you need an enrolment credential and hold an active one. It
-sends only `GET` requests (and the token request): nothing is written.
+set, and whether you need an enrolment credential and hold an active one
+(`WARN` when an active credential expires within 14 days: a node that boots
+or reboots after its credential's expiry is refused, and the remedy says how
+to renew it). It sends only `GET` requests (and the token request): nothing
+is written.
 
 ```bash
 # your machine
@@ -260,7 +263,8 @@ occam-doctor --cp https://<domain> --client-id occam-acme --client-secret-file c
 ```
 
 **Expected output:** one line per check, `PASS` for each, and a last line
-such as `9 PASS, 0 FAIL, 0 SKIP`; exit status 0. `--json` prints the checks as
+such as `9 PASS, 0 FAIL, 0 SKIP, 0 WARN`; exit status 0 (a `WARN` does not
+fail). `--json` prints the checks as
 a JSON list. A check that needs an earlier one that failed is `SKIP`, naming
 it. The whitelist and policy-set checks are the service's reading
 (`signature_matches_current_set`): the signatures themselves are not served.
@@ -336,11 +340,16 @@ print("signer thumbprint (RFC 7638):", ts.signer_thumbprint(key))
   before anything is sent, so the key registered is one you hold.
   `set_whitelist_key(public_key, ...)` still takes a bare public key, and
   cannot know whether anyone holds its private half.
-- **Losing it** means you can no longer sign or rotate. A rotation must be
-  signed by the outgoing key, and no route resets the key. The only way out
-  is to ask the operator to clear the key, which is precisely the
-  intervention gate 2 makes visible. `occam-doctor --key tenant.pem` checks
-  that your file is still the registered key.
+- **Losing it** (the file or its password) means you can no longer sign or
+  rotate: no new whitelist, no policy change, no credential signed by it. A
+  rotation must be signed by the outgoing key, and nothing resets the key,
+  neither a route nor the operator. **The only recovery today is a new
+  tenant**: the operator purges this one and onboards you again, and you
+  start over as on a first day, a new key registered, every node enrolled
+  again, every secret and share stored again, every Relying Party given
+  the new tenant. Keep a copy of the key and of its password where you keep
+  your other recovery material. `occam-doctor --key tenant.pem` checks that
+  your file is still the registered key.
 - The same operations are functions of `occam.tenant_signing`
   (`generate_key`, `public_key`, the whitelist, policy-set and rotation
   signatures); [the SDK reference](06-api-reference.md) lists them.

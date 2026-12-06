@@ -3265,7 +3265,9 @@ def _parser() -> argparse.ArgumentParser:
                                          "image's keys; one key per image")
     g_okms.add_argument("--okms-client-cert", help="--key-mode okms: your OKMS client certificate (mounted read only)")
     g_okms.add_argument("--okms-client-key", help="--key-mode okms: its private key (mounted read only)")
-    g_okms.add_argument("--okms-ca-cert", help="--key-mode okms: the CA of your OKMS, if not publicly trusted")
+    g_okms.add_argument("--okms-ca-cert",
+                   help="--key-mode okms, required for an https OKMS: the CA (PEM) that issues your OKMS's "
+                        "server certificate, the only one the build and the cVM trust for it")
     g_okms.add_argument("--okms-insecure-http", action="store_true",
                    help="--key-mode okms: admit an http --okms-url, for testing only")
     g_cp.add_argument("--cp", required=True, help="the control plane's https:// URL")
@@ -3551,6 +3553,20 @@ def issue_image_credential(api: Any, key: Any, a: Any, measurement: str, manifes
     enrolment_credential.write_credential_file(a.credential_out, issued)
     print(f"[occam-image] enrolment credential {issued.credential_id} for {measurement[:16]}…, "
           f"written to {a.credential_out}: image-guest.sh OUT --enrolment-credential {a.credential_out}", flush=True)
+    print(credential_expiry_notice(issued.expires_at, a.credential_out), flush=True)
+
+
+def credential_expiry_notice(expires_at: int, credential_file: str) -> str:
+    """What ``register --credential-out`` says of the credential's expiry:
+    each boot of the image enrols as a new node, so a boot after it is
+    refused, and how to renew it before then."""
+    when = datetime.datetime.fromtimestamp(int(expires_at), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (f"[occam-image] the credential expires {when}: a boot or reboot of this image after that date is "
+            f"refused (OCCAM_ERR_018, exit 79) and the VM does not come up. Renew it before then: "
+            f"occam-credential renew --credential {credential_file} --key <tenant.pem> --expires 30d "
+            f"--keep-previous (same scope, no rebuild), replace the file the host attaches (the credentials disk, "
+            f"or the instance's user data), then occam-credential revoke the previous one; "
+            "occam-doctor warns 14 days ahead.")
 
 
 def _log_flushed(line: str) -> None:

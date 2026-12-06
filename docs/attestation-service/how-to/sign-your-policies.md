@@ -136,7 +136,8 @@ For Intel TDX, add `--tee-type TDX` and the TDX inputs - see
 [Put the agent inside the measurement](measure-the-agent.md#on-intel-tdx).
 `--create-key` writes a new key, mode `0600`, if `tenant.pem` does not
 exist: **keep it**. Losing it means you cannot re-sign, and rotating needs
-the outgoing key. With `--key-password-file`, the new key is encrypted under
+the outgoing key: the only recovery is a new tenant
+([keys and trust](../reference/keys-and-trust.md)). With `--key-password-file`, the new key is encrypted under
 that password, and every later run passes the same file; without it the key
 is written unencrypted. The client secret and the key's
 password are read from files (first line), never from the environment. `--policies` is read as a list or as `{"policies": [...]}`

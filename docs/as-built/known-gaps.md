@@ -1,7 +1,7 @@
 ---
 title: "As-built - known gaps"
 excerpt: "What is still open, in dependency order, with the current state first"
-updated: 2026-12-03
+updated: 2026-12-05
 status: built
 ---
 
@@ -30,10 +30,10 @@ customer before it puts a workload on the service.
 | Open | Step |
 |---|---|
 | The Terraform provider's `auto_revoke_stale_after_secs` and `force_stale_revocation`, never run against the service | 06 |
-| Written or deployed, not yet observed: a TDX enrolment refused `400 OCCAM_ERR_008` or `503` (deployed), a malformed CSR refused `400 OCCAM_ERR_001` `CSR refused:` (deployed); a customer-key releaser reading the release log again on a measurement it does not yet accept (written and tested, the running releasers not restarted on it); no releaser yet observed requiring the release log, and the public demonstration page still reading its `#measurement=` link | 03, 08 |
+| Written or deployed, not yet observed: a TDX enrolment refused `400 OCCAM_ERR_008` or `503` (deployed); a customer-key releaser reading the release log again on a measurement it does not yet accept (written and tested, the running releasers not restarted on it); the release log required by a releaser on a customer's own machine, by the disk-bound node's releaser, or with a minimum statement age (observed so far: the demonstration's customer-key releasers accept the decision plane the log names, and refused one the published log did not name yet); the public demonstration page still reading its `#measurement=` link | 03, 08 |
 | Fixes of an internal logic security review, deployed and not yet read back in service: the monitoring credentials, the v1 secret wrap, the audit key rotation, the image digest, and one database role and one internal token per service (observed: the shared token refused; the former shared role is still the database's owner, with its privileges); four code-quality fixes deployed, their effect not provoked (a database fault while the attestation nonce is spent answered `503`, not `403`; the KMS key registry; a graceful stop, so that a deploy does not cut attestations in flight; retry jitter); a pod's refused secret audited `admitted` by the agent (fixed and deployed, a refused entry not yet read) | 06 |
 | The Intel TDX test host runs Ubuntu 25.10, out of support since July 2026; powering off a TD that held GPUs leaves its VM in the kernel, the GPUs freed only by a host reboot | 05 |
-| Hybrid post-quantum key agreement: `secret_wrap` v2 and the confidential inference channel in HPKE X-Wing (ML-KEM-768 + X25519) deployed (the inference channel moved to MLKEM1024-P384, HKDF-SHA384, AES-256-GCM, deployed in the SDK and the demo page, its gateway in no image yet, the inference images to rebuild), the reference VMs' agents registering an X-Wing key; no v2 release read back yet, no inference gateway deployed, so no X-Wing inference exchange observed; hybrid TLS `X25519MLKEM768` offered first at the service's ingress and by the services' own TLS (both observed; a classical client is served in X25519; the agent's handshake through the ingress not observed); ML-KEM-1024 (MLKEM1024-P384: `secret_wrap` v3 to a fourth agent key, `SecP384r1MLKEM1024` at the ingress) deployed, no v3 release and no ML-KEM-1024 handshake observed yet; the services' and the agent's own TLS stay at ML-KEM-768 until their TLS library offers the 1024 hybrid; cK8S node to node traffic (WireGuard) is X25519 alone, a post-quantum preshared key decided, not built; signatures and AES-256 at rest classical by design | 14 |
+| Hybrid post-quantum key agreement: `secret_wrap` v2 and the confidential inference channel in HPKE X-Wing (ML-KEM-768 + X25519) deployed (the inference channel moved to MLKEM1024-P384, HKDF-SHA384, AES-256-GCM, deployed in the SDK and the demo page, its gateway in no image yet, the inference images to rebuild), the reference VMs' agents registering an X-Wing key; no v2 release read back yet, no inference gateway deployed, so no X-Wing inference exchange observed; hybrid TLS `X25519MLKEM768` offered first at the service's ingress and by the services' own TLS (both observed; a classical client is served in X25519; the agent's handshake through the ingress not observed); ML-KEM-1024 (MLKEM1024-P384: `secret_wrap` v3 to a fourth agent key, `SecP384r1MLKEM1024` at the ingress) deployed, no v3 release and no ML-KEM-1024 handshake observed yet; the services' and the agent's own TLS stay at ML-KEM-768 until their TLS library offers the 1024 hybrid; cK8S node to node traffic (WireGuard) is X25519 with a post-quantum preshared key between each pair of nodes, built into the demonstration cluster's rebuilt node pools, the preshared key itself not yet observed on a node; signatures and AES-256 at rest classical by design | 14 |
 | A cVM's `/data` rolled back, swapped between two cVMs of one image, or a whole cVM cloned: none detected (every cVM of an image shares `<id>-data`, dm-integrity authenticates sectors and not their age); a rollback also puts back a cK8S node's epoch floor (an accepted residual). Not designed: a monotonic counter kept off the host | 08 |
 | No CI, by design: every Rust change waits for a Linux build and test pass | 01 |
 | The internal token names no service and no tenant; a bootstrap token is not bound to a `node_id` | 02 |
@@ -233,8 +233,12 @@ result signer. Open:
 - **Every deploy moves the decision plane's measurement**, and every customer
   share releaser pins it: a releaser pinned to the old value refuses the
   guests' evidence until its customer re-pins it. The release log and
-  `--release-key`/`--release-log` are written; no releaser is yet observed
-  requiring the log, and the public demonstration page still reads its
+  `--release-key`/`--release-log` are in use: the demonstration's
+  customer-key releasers, pinned to no measurement, accept the decision
+  plane the log names, and refused one the published log did not name yet
+  (both observed). Not yet observed: a releaser on a customer's own
+  machine, the disk-bound node's releaser (it does not pass the options),
+  and `--min-statement-age`; the public demonstration page still reads its
   `#measurement=` link. A customer-key releaser reading the log again on a
   measurement it does not yet accept is written and tested, the running
   releasers not restarted on it.

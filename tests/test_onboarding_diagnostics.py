@@ -382,3 +382,33 @@ def test_the_command_says_what_is_missing(capsys, monkeypatch):
     assert doctor.main(["--cp", "http://127.0.0.1:1", "--client-id", "occam-acme"]) == 1
     out = capsys.readouterr().out
     assert "FAIL  configuration" in out and "OCCAM_CLIENT_SECRET" in out
+
+
+def _in_days(days: float) -> str:
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_an_active_credential_expiring_within_fourteen_days_warns_and_does_not_fail(plane, capsys, tmp_path):
+    plane.creds = [
+        {"id": "c-soon", "tenant_id": TENANT, "label": "image img-1", "status": "active", "expires_at": _in_days(3)},
+        {"id": "c-far", "tenant_id": TENANT, "label": "", "status": "active", "expires_at": _in_days(200)},
+        {"id": "c-gone", "tenant_id": TENANT, "status": "expired", "expires_at": _in_days(-1)},
+    ]
+    got = by_name(plane.client.check_setup())
+    enrol = got["enrolment"]
+    assert enrol.status == "WARN" and enrol.code == "credential_expiring", enrol
+    assert "c-soon (image img-1) expires" in enrol.detail and "c-far" not in enrol.detail
+    assert "c-gone" not in enrol.detail and "2 active credential(s)" in enrol.detail
+    assert "occam-credential renew" in enrol.remedy and "OCCAM_ERR_018" in enrol.remedy
+    secret = tmp_path / "client_secret"
+    secret.write_text("s3cret\n", encoding="utf-8")
+    assert doctor.main(["--cp", plane.url, "--client-id", "occam-acme", "--client-secret-file", str(secret)]) == 0
+    out = capsys.readouterr().out
+    assert "WARN  enrolment" in out and "what to do: A node that boots" in out and "1 WARN" in out, out
+
+
+def test_credentials_expiring_later_pass(plane):
+    plane.creds = [{"id": "c1", "tenant_id": TENANT, "status": "active",
+                    "expires_at": _in_days(doctor.CREDENTIAL_WARN_DAYS + 1)}]
+    assert by_name(plane.client.check_setup())["enrolment"].status == "PASS"

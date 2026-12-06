@@ -42,7 +42,7 @@ their reason, give the operator the `request_id`, the time and the route
 An attestation that fails still leaves a record, and the record says why:
 
 ```python
-h = client.enclave_history(enclave_id)[0]          # newest first
+h = client.enclave_history(enclave_id, limit=1)[0] # newest first
 print(h["passed"], h["fail_reason"])
 rec = client.list_attestations(status="fail", latest=1)[0]
 print(rec["fail_reason"])
@@ -76,7 +76,7 @@ import occam
 for rec in client.list_attestations(fail_code="measurement_not_whitelisted"):
     print(rec["enclave_name"], rec["created_at"])   # an upgrade to register
 
-code = client.enclave_history(enclave_id)[0]["fail_code"]
+code = client.enclave_history(enclave_id, limit=1)[0]["fail_code"]
 if code in ("verifier_error", "policy_set_unreadable", "signed_policy_changed"):
     ...                                             # transient: retry later
 elif code not in occam.FAIL_CODES:
@@ -172,7 +172,7 @@ needs, and prints the remedy of each failure.
 | `403`, `OCCAM_ERR_004`, `Forbidden` on `create_tenant` / `delete_tenant` | a tenant-scoped identity, such as `occam-automation` | the operator creates tenants |
 | Your temporary password, at the **dashboard's** first sign-in | the dashboard's *Sign in* button sends you to Keycloak's own login page (the authorization code flow with PKCE): type your e-mail and the temporary password there, and Keycloak asks for a new one (12 characters at least, not your e-mail, none of your last three) and possibly your name, then brings you back to the dashboard, signed in | nothing to do first. A temporary password lost: the operator sets a new one in Keycloak's admin console |
 | `The sign-in could not be completed: Keycloak refused the code it had issued (expired, already used, or not this tab's). Sign in again`, `The answer Keycloak sent back does not match the sign-in this tab started: sign in again`, or `The sign-in was cancelled or refused by Keycloak` on the dashboard's sign-in screen | the one-time code Keycloak sends back was refused at its exchange (a reload of the returned address, a code older than Keycloak's minute, another tab's), the `state` did not match the one this tab drew, or Keycloak sent an `error` back | press *Sign in* again, in the same tab; a sign-in started in one tab ends in that tab |
-| `The dashboard's client may not use the authorization code flow: run ... again, which configures occam-dashboard` (it names the operator's deployment script) | Keycloak answered `unauthorized_client`: the deployment's `occam-dashboard` client is configured for an older sign-in | the operator deploys again |
+| `The dashboard's client may not use the authorization code flow: ask your operator to run ... again, which configures occam-dashboard` (it names the operator's deployment script) | Keycloak answered `unauthorized_client`: the deployment's `occam-dashboard` client is configured for an older sign-in | the operator deploys again |
 | `Account is temporarily disabled`, or `Invalid user credentials` with the right password, after several attempts | the realm locks a user after 10 failed sign-ins within 12 hours (Keycloak's brute-force protection, for the dashboard and for the SDK's password grant alike), 60 s more for each further failure, at most 15 minutes, never permanently | wait, or ask the operator to unlock you |
 | `Invalid password: minimum length 12` (or `must not be equal to the username` / `email`, `must not be equal to any of last 3 passwords`) when you set a password | the realm's password policy: 12 characters at least, not your user name or e-mail address, none of your last three | choose another |
 
@@ -220,6 +220,7 @@ needs, and prints the remedy of each failure.
 | `This policy requires a split secret. Split it on your own machine with ...` (400, `OCCAM_ERR_014`) | a whole secret under `require_split_secret` | [Release secrets](05-release-secrets.md) |
 | `A secret stored whole (is_share false) is sealed under your tenant's OKMS key, which this control plane's operator can open without any attestation…` (400, `OCCAM_ERR_014`) | `put_secret` of a whole secret without `acknowledge_operator_access=True` (an SDK before 1.1.0 cannot send it) | store a 2-of-2 share instead ([Release secrets](05-release-secrets.md)), or pass `acknowledge_operator_access=True` to accept that the operator can read it |
 | `acknowledge_operator_access is for a secret stored whole only…` (400, `OCCAM_ERR_014`) | the flag on a share (`is_share=True`) | leave it out |
+| `This tenant holds N policies, and this write would bring it to M: the most one tenant may hold is …` (409, `OCCAM_ERR_014`; the same for secrets, whitelisted measurements, live enrolment credentials, enrolment credentials in all and bytes of Kubernetes allowlists) | the tenant is at its ceiling of stored objects; nothing was written | delete, withdraw or revoke what the tenant no longer uses, as the message says, then send the request again; a tenant that needs more asks the operator, as does one at its ceiling of enrolment credentials in all (a revoked or expired credential keeps its row, so revoking frees no room there) |
 | `ValueError: a secret's name is at most 192 characters…`, `… starts with a letter or a digit`, `… is of A-Z a-z 0-9 . _ - only…` | `put_secret` refuses the name before sending (occam-sdk 1.1.0; the service refuses the same with `400`) | rename it; every name the SDK writes for an image or a pool already is one |
 | `ApiError` status 0, ``list response without a `data` array`` | a proxy or a wrong URL answered | check `endpoint`; the API always answers `{"data": [...]}` |
 

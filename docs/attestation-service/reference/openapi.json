@@ -5126,15 +5126,40 @@
       "EnrolmentCredentialList": {
         "type": "object",
         "required": [
-          "data"
+          "data",
+          "total",
+          "offset",
+          "limit"
         ],
-        "description": "The tenant's credentials, newest first, 500 at most. Not paged.",
+        "description": "One page of the tenant's credentials, newest first: `total` counts them all, `offset` and `limit` say which page this is (500 rows by default, 500 at most).",
         "properties": {
           "data": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EnrolmentCredential"
             }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "examples": [
+              1
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "examples": [
+              0
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "default": 500,
+            "examples": [
+              500
+            ]
           }
         },
         "examples": [
@@ -5159,7 +5184,10 @@
                 "revoked_by": null,
                 "status": "exhausted"
               }
-            ]
+            ],
+            "total": 1,
+            "offset": 0,
+            "limit": 500
           }
         ]
       },
@@ -5618,7 +5646,10 @@
       "RevocationList": {
         "type": "object",
         "required": [
-          "data"
+          "data",
+          "total",
+          "offset",
+          "limit"
         ],
         "properties": {
           "data": {
@@ -5626,6 +5657,28 @@
             "items": {
               "$ref": "#/components/schemas/RevocationListEntry"
             }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "examples": [
+              1
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "examples": [
+              0
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "default": 100,
+            "examples": [
+              100
+            ]
           }
         },
         "examples": [
@@ -5639,7 +5692,10 @@
                 "reason": "admin_revoked",
                 "revoked_at": "2026-09-07T09:14:02Z"
               }
-            ]
+            ],
+            "total": 1,
+            "offset": 0,
+            "limit": 100
           }
         ]
       },
@@ -6509,7 +6565,7 @@
         "items": {
           "$ref": "#/components/schemas/Certificate"
         },
-        "description": "A bare JSON array, newest first, at most 100 rows.",
+        "description": "A bare JSON array, newest first: one page of `limit` rows (100 by default, 500 at most) after `offset`.",
         "examples": [
           [
             {
@@ -10051,7 +10107,7 @@
           "smtp_host": {
             "type": "string",
             "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$",
-            "description": "A host name: no scheme, no port."
+            "description": "A fully qualified DNS name: no scheme, no port. Refused (400): an IP address in any spelling, a single-label name, `localhost`, and a name ending in `.svc` or `.cluster.local`."
           },
           "smtp_port": {
             "type": "integer",
@@ -10166,14 +10222,14 @@
               "string",
               "null"
             ],
-            "description": "What the server or the client said, clipped; never a credential."
+            "description": "The fixed sentence of `error_kind`, never what the SMTP server or the client said: that text is in the service log only."
           }
         },
         "examples": [
           {
             "sent": false,
             "error_kind": "auth",
-            "message": "permanent error (535): 5.7.8 bad credentials"
+            "message": "The SMTP server refused the login"
           }
         ]
       },
@@ -12663,6 +12719,7 @@
           "status_by",
           "in_baseline",
           "baseline_differs",
+          "approval_lapsed",
           "record_sha256",
           "record_received_at",
           "records_stored"
@@ -12781,6 +12838,10 @@
           "baseline_differs": {
             "type": "boolean"
           },
+          "approval_lapsed": {
+            "type": "boolean",
+            "description": "The newest click approved the bulletin on another record than the newest one, or before clicks named their record: the approval no longer holds and `status` reads `new`."
+          },
           "record_sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
@@ -12849,6 +12910,8 @@
           "baseline",
           "summary",
           "include_archived",
+          "truncated",
+          "records_unreadable",
           "bulletins"
         ],
         "properties": {
@@ -12867,6 +12930,15 @@
           },
           "include_archived": {
             "type": "boolean"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The read stopped at one of its limits (2,000 bulletins, 5,000 live enclaves): `bulletins` and `summary` are those of what was read, not of everything stored."
+          },
+          "records_unreadable": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Bulletins left out of `bulletins` and of `summary` because their newest stored record no longer hashes to its key or no longer reads as a record. Each is logged with its key."
           },
           "bulletins": {
             "type": "array",
@@ -12890,6 +12962,8 @@
               "fix_not_published": 1
             },
             "include_archived": false,
+            "truncated": false,
+            "records_unreadable": 0,
             "bulletins": [
               {
                 "id": "AMD-SB-3059",
@@ -12962,6 +13036,7 @@
                 "status_by": null,
                 "in_baseline": true,
                 "baseline_differs": false,
+                "approval_lapsed": false,
                 "record_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "record_received_at": "2026-09-07T09:14:02Z",
                 "records_stored": 1
@@ -13128,7 +13203,8 @@
           "status",
           "note",
           "actor",
-          "at"
+          "at",
+          "record_sha256"
         ],
         "properties": {
           "status": {
@@ -13152,6 +13228,18 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          },
+          "record_sha256": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bulletin's newest record when the click was made; `null` on a click stored before clicks named it."
           }
         }
       },
@@ -13282,6 +13370,18 @@
             "minLength": 1,
             "maxLength": 500,
             "description": "Required to put on hold or to archive."
+          },
+          "record_sha256": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row's `record_sha256` as the caller read it. Required to approve; when given, the click is refused (409) unless it is still the bulletin's newest record."
           }
         },
         "examples": [
@@ -13296,7 +13396,8 @@
         "required": [
           "id",
           "status",
-          "at"
+          "at",
+          "record_sha256"
         ],
         "properties": {
           "id": {
@@ -13309,13 +13410,19 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          },
+          "record_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The record the click was made on: the bulletin's newest then."
           }
         },
         "examples": [
           {
             "id": "AMD-SB-3059",
             "status": "archived",
-            "at": "2026-09-07T09:14:02Z"
+            "at": "2026-09-07T09:14:02Z",
+            "record_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
           }
         ]
       },
@@ -13762,6 +13869,44 @@
           }
         }
       },
+      "TcbLoweredFloor": {
+        "type": "object",
+        "required": [
+          "id",
+          "generation",
+          "component",
+          "from",
+          "to"
+        ],
+        "description": "A component of an entry in service that an approved record states lower (`rest::tcb_baseline_next::LoweredFloor`).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(AMD-S[BN]-[0-9]{4,5}|INTEL-SA-[0-9]{5})$"
+          },
+          "generation": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string",
+            "enum": [
+              "fmc",
+              "bl",
+              "tee",
+              "snp",
+              "ucode"
+            ]
+          },
+          "from": {
+            "type": "integer",
+            "description": "The value in service."
+          },
+          "to": {
+            "type": "integer",
+            "description": "The value the record states."
+          }
+        }
+      },
       "TcbNextRevision": {
         "type": "object",
         "required": [
@@ -13773,6 +13918,7 @@
           "diff",
           "changelog_line",
           "entries",
+          "lowered",
           "impact"
         ],
         "properties": {
@@ -13809,6 +13955,13 @@
             "items": {
               "$ref": "#/components/schemas/TcbEntryChange"
             }
+          },
+          "lowered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TcbLoweredFloor"
+            },
+            "description": "Every component the revision would lower against the baseline in service; empty for a revision that only adds or raises. The tools that write the file refuse such a revision unless told `--acknowledge-lowered`."
           },
           "impact": {
             "$ref": "#/components/schemas/TcbImpact"
@@ -16714,7 +16867,7 @@
       "get": {
         "operationId": "listEnrolmentCredentials",
         "summary": "List the tenant's enrolment credentials",
-        "description": "Newest first, 500 at most, not paged. Your tenant's, or with `is_admin` every tenant's (narrowed by `tenant_id`).",
+        "description": "Newest first, one page: `limit` rows (500 when absent, 500 at most) after `offset`, with `total`. Your tenant's, or with `is_admin` every tenant's (narrowed by `tenant_id`).",
         "tags": [
           "Tenants"
         ],
@@ -16747,7 +16900,10 @@
                       "revoked_by": null,
                       "status": "exhausted"
                     }
-                  ]
+                  ],
+                  "total": 1,
+                  "offset": 0,
+                  "limit": 500
                 }
               }
             }
@@ -16823,6 +16979,31 @@
               "format": "uuid"
             },
             "description": "Narrow an administrator's fleet-wide view to one tenant. Ignored for a token that is not an administrator."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Rows to skip.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows to return. Defaults to 500; a larger value is cut to 500 by the server.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 500,
+              "minimum": 1,
+              "maximum": 500
+            }
           }
         ]
       },
@@ -16894,7 +17075,7 @@
             }
           },
           "409": {
-            "description": "This id or this public key is already registered -- OCCAM_ERR_014.",
+            "description": "This id or this public key is already registered -- OCCAM_ERR_014. Or the tenant already holds 1000 live (unrevoked, unexpired) credentials, or 20000 credentials in all (a revoked or expired one keeps its row and still counts), the most one tenant may hold -- OCCAM_ERR_014, the message naming the count and the ceiling; nothing is written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18972,7 +19153,7 @@
       "get": {
         "operationId": "listRevocations",
         "summary": "The revocation list",
-        "description": "Newest first, capped at 100. Read from the durable table, not the SSE channel: that one is per-process, so with more than one replica a subscriber only ever saw what its own replica published. The dashboard reads this because EventSource cannot send an Authorization header and the stream route answered 401 to every browser connection. A list that cannot be read answers 503, never an empty list, which would say that nothing is revoked.",
+        "description": "Newest first, one page: `limit` rows (100 when absent, 500 at most) after `offset`, with `total`, so that every revocation is reachable. Read from the durable table, not the SSE channel: that one is per-process, so with more than one replica a subscriber only ever saw what its own replica published. The dashboard reads this because EventSource cannot send an Authorization header and the stream route answered 401 to every browser connection. A list that cannot be read answers 503, never an empty list, which would say that nothing is revoked.",
         "tags": [
           "Enclaves"
         ],
@@ -18994,7 +19175,10 @@
                       "reason": "admin_revoked",
                       "revoked_at": "2026-09-07T09:14:02Z"
                     }
-                  ]
+                  ],
+                  "total": 1,
+                  "offset": 0,
+                  "limit": 100
                 }
               }
             }
@@ -19070,6 +19254,31 @@
               "format": "uuid"
             },
             "description": "Narrow an administrator's fleet-wide view to one tenant. Ignored for a token that is not an administrator."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Rows to skip.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows to return. Defaults to 100; a larger value is cut to 500 by the server.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 500
+            }
           }
         ]
       }
@@ -19699,7 +19908,22 @@
             }
           },
           "400": {
-            "description": "Not 96 (SEV-SNP, TDX) or 64 (32 bytes) hex characters, `source: build` without a `source_ref`, or an administrator that named no `tenant_id` - OCCAM_ERR_014.",
+            "description": "Not 96 (SEV-SNP, TDX) or 64 (32 bytes) hex characters, `source: build` without a `source_ref`, a `source_ref` that contains `OVMF sha256 ` or starts with `computed by api-gw:` (the service writes both itself, for a measurement it computed, and reads them back to link a row to its firmware and its launch), or an administrator that named no `tenant_id` - OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The value is new and Or the tenant already holds 20000 whitelisted measurements, the most one tenant may hold -- OCCAM_ERR_014, the message naming the count and the ceiling; nothing is written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19852,6 +20076,21 @@
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge",
             "description": "The body exceeds 8 MiB, this route's own limit (the ingress admits it): plain text from the framework (\"Failed to buffer the request body: length limit exceeded\"), no `error_code`."
+          },
+          "409": {
+            "description": "The value is new and Or the tenant already holds 20000 whitelisted measurements, the most one tenant may hold -- OCCAM_ERR_014, the message naming the count and the ceiling; nothing is written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
           },
           "503": {
             "description": "The `enrollment.mrenclave_added` entry could not be stored (OCCAM_ERR_016), or the tenant's whitelist MAC key could not be opened in OKMS (OCCAM_ERR_012): nothing was stored.",
@@ -21285,7 +21524,7 @@
             }
           },
           "409": {
-            "description": "A policy of that name exists - OCCAM_ERR_009. Or the tenant signs its policies and `acknowledge_unsigned` is absent -- OCCAM_ERR_009, the message naming what writes and signs at once (`examples/resign_policies.py --apply` or `--delete`, `examples/retire_policy.py`).",
+            "description": "A policy of that name exists - OCCAM_ERR_009. Or the tenant signs its policies and `acknowledge_unsigned` is absent -- OCCAM_ERR_009, the message naming what writes and signs at once (`examples/resign_policies.py --apply` or `--delete`, `examples/retire_policy.py`). Or the tenant already holds 2000 policies (retired ones included), or 64 MiB of Kubernetes allowlists over all its policies, the most one tenant may hold -- OCCAM_ERR_014, the message naming the count and the ceiling; nothing is written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -21611,7 +21850,7 @@
             }
           },
           "409": {
-            "description": "The policy is retired: a retired policy cannot be changed - OCCAM_ERR_017. Or the tenant signs its policies and `acknowledge_unsigned` is absent -- OCCAM_ERR_009, the message naming what writes and signs at once (`examples/resign_policies.py --apply` or `--delete`, `examples/retire_policy.py`).",
+            "description": "The policy is retired: a retired policy cannot be changed - OCCAM_ERR_017. Or the tenant signs its policies and `acknowledge_unsigned` is absent -- OCCAM_ERR_009, the message naming what writes and signs at once (`examples/resign_policies.py --apply` or `--delete`, `examples/retire_policy.py`). Or the tenant already holds 64 MiB of Kubernetes allowlists over all its policies with this one's new allowlist, the most one tenant may hold -- OCCAM_ERR_014, the message naming the count and the ceiling; nothing is written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -22855,7 +23094,7 @@
             }
           },
           "409": {
-            "description": "The policy is retired: a secret under it would never be released - OCCAM_ERR_017. Or the secret requires GPU evidence and the request says `require_gpu_evidence: false`: a store never lowers it - OCCAM_ERR_014. Or the policy's image was declared in the `customer` key mode (`PUT /policies/{id}/key-mode`): oCCAM stores no value of its keys - OCCAM_ERR_014; read again under the declaration's lock in the transaction that writes the row.",
+            "description": "The policy is retired: a secret under it would never be released - OCCAM_ERR_017. Or the secret requires GPU evidence and the request says `require_gpu_evidence: false`: a store never lowers it - OCCAM_ERR_014. Or the policy's image was declared in the `customer` key mode (`PUT /policies/{id}/key-mode`): oCCAM stores no value of its keys - OCCAM_ERR_014; read again under the declaration's lock in the transaction that writes the row. Or the tenant already holds 10000 secrets, and the name is new (storing again under a name adds nothing), the most one tenant may hold -- OCCAM_ERR_014, the message naming the count and the ceiling; nothing is written.",
             "content": {
               "application/json": {
                 "schema": {
@@ -23700,7 +23939,7 @@
       "post": {
         "operationId": "startAuditExport",
         "summary": "Start an archival export job",
-        "description": "One tenant's trail to your S3 bucket or syslog host, asynchronously; nothing is downloaded (GET /audit/export.csv is the file). A tenant exports its own; an administrator names the tenant with `tenant_id`. Audited (`audit.export_requested`) before audit-svc is asked. `job_id` is audit-svc's id for the job. Jobs live in one audit-svc replica's memory and are lost on its restart.",
+        "description": "One tenant's trail to your S3 bucket or syslog host, asynchronously; nothing is downloaded (GET /audit/export.csv is the file). A tenant exports its own; an administrator names the tenant with `tenant_id`. Audited (`audit.export_requested`) before audit-svc is asked. `job_id` is audit-svc's id for the job. Job states are kept in the database, read by every audit-svc replica; the export itself runs on the replica that was asked, and a job whose replica stopped before finishing it is answered `failed` an hour after it started. The newest 200 jobs of a tenant are kept: a start first deletes the tenant's older jobs that are over, never one being run.",
         "tags": [
           "Audit"
         ],
@@ -23877,7 +24116,7 @@
       "get": {
         "operationId": "getAuditExport",
         "summary": "Job state",
-        "description": "audit-svc's answer, passed through: `data` is its `JobStatus` (`job_id`, `tenant_id`, `status` pending/running/completed/failed, `entries_exported`, `total_entries`, `destination`, `created_at`, `completed_at`, `error`). A tenant reads its own jobs; an administrator the jobs of the tenant it names with `tenant_id`, or any job when it names none. Another tenant's job, an unknown one and one held by another audit-svc replica all answer 404.",
+        "description": "audit-svc's answer, passed through: `data` is its `JobStatus` (`job_id`, `tenant_id`, `status` pending/running/completed/failed, `entries_exported`, `total_entries`, `destination`, `created_at`, `completed_at`, `error`). A tenant reads its own jobs; an administrator the jobs of the tenant it names with `tenant_id`, or any job when it names none. Another tenant's job and an unknown one answer 404; a job is answered by every audit-svc replica, its state kept in the database.",
         "tags": [
           "Audit"
         ],
@@ -23913,7 +24152,7 @@
             }
           },
           "404": {
-            "description": "No such job, or not yours.",
+            "description": "No such job, or not yours, or one no longer kept (the tenant's newest 200 are).",
             "content": {
               "application/json": {
                 "schema": {
@@ -23928,7 +24167,7 @@
             }
           },
           "503": {
-            "description": "audit-svc unreachable.",
+            "description": "audit-svc unreachable, or its job store could not be read -- OCCAM_ERR_012. Retry: never a missing job.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24162,7 +24401,7 @@
       "get": {
         "operationId": "listCertificates",
         "summary": "Issued certificates",
-        "description": "The certificates this tenant's CA issued, from `agent_certificates`: a **bare JSON array**, newest first, at most 100 rows, superseded and revoked ones included. Never a private key.\n\nEach item: `id` (the certificate row, not an enclave), `serial_number` (uppercase hex, the form `POST /pki/certificates/{serial}/revoke` takes), `enclave_id`, `tenant_id`, `subject`, `issuer`, `not_before`, `not_after`, `issued_at`, `fingerprint` (null), `type` (`attestation`), `status` (`active`, `expired`, `revoked`), `revoked_at`, `revoke_reason` (`superseded` for a certificate a renewal replaced).\n\n`issuer` is the subject of the tenant CA that issued it and `ca_epoch` that CA's epoch (an older service wrote `issuer` `occam-pki`): the CA recorded with the certificate, or epoch 1 for one an older service recorded - `unknown` and `null` when the recorded CA cannot be found. After a planned rotation, the certificates still under the previous epoch are those their agents have not renewed yet. An administrator lists every tenant's, or one with `tenant_id`.",
+        "description": "The certificates this tenant's CA issued, from `agent_certificates`: a **bare JSON array**, newest first, superseded and revoked ones included. Never a private key. One page: `limit` rows (100 when absent, 500 at most) after `offset`; page until a page is shorter than its `limit`.\n\nEach item: `id` (the certificate row, not an enclave), `serial_number` (uppercase hex, the form `POST /pki/certificates/{serial}/revoke` takes), `enclave_id`, `tenant_id`, `subject`, `issuer`, `not_before`, `not_after`, `issued_at`, `fingerprint` (null), `type` (`attestation`), `status` (`active`, `expired`, `revoked`), `revoked_at`, `revoke_reason` (`superseded` for a certificate a renewal replaced).\n\n`issuer` is the subject of the tenant CA that issued it and `ca_epoch` that CA's epoch (an older service wrote `issuer` `occam-pki`): the CA recorded with the certificate, or epoch 1 for one an older service recorded - `unknown` and `null` when the recorded CA cannot be found. After a planned rotation, the certificates still under the previous epoch are those their agents have not renewed yet. An administrator lists every tenant's, or one with `tenant_id`.",
         "tags": [
           "PKI and keys"
         ],
@@ -24252,6 +24491,31 @@
               "format": "uuid"
             },
             "description": "Narrow an administrator's fleet-wide view to one tenant. Ignored for a token that is not an administrator."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Rows to skip.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows to return. Defaults to 100; a larger value is cut to 500 by the server.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 500
+            }
           }
         ]
       }
@@ -24260,7 +24524,7 @@
       "get": {
         "operationId": "listCertificatesLegacy",
         "summary": "Issued certificates, older path",
-        "description": "The same handler as /pki/certs, kept so existing callers do not break: the same bare array, at most 100 rows.",
+        "description": "The same handler as /pki/certs, kept so existing callers do not break: the same bare array, paged the same way.",
         "tags": [
           "PKI and keys"
         ],
@@ -24350,6 +24614,31 @@
               "format": "uuid"
             },
             "description": "Narrow an administrator's fleet-wide view to one tenant. Ignored for a token that is not an administrator."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Rows to skip.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows to return. Defaults to 100; a larger value is cut to 500 by the server.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 500
+            }
           }
         ]
       }
@@ -30472,6 +30761,8 @@
                     "fix_not_published": 1
                   },
                   "include_archived": false,
+                  "truncated": false,
+                  "records_unreadable": 0,
                   "bulletins": [
                     {
                       "id": "AMD-SB-3059",
@@ -30544,6 +30835,7 @@
                       "status_by": null,
                       "in_baseline": true,
                       "baseline_differs": false,
+                      "approval_lapsed": false,
                       "record_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                       "record_received_at": "2026-09-07T09:14:02Z",
                       "records_stored": 1
@@ -30715,6 +31007,7 @@
                     "status_by": null,
                     "in_baseline": true,
                     "baseline_differs": false,
+                    "approval_lapsed": false,
                     "record_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                     "record_received_at": "2026-09-07T09:14:02Z",
                     "records_stored": 1
@@ -30900,7 +31193,7 @@
       "post": {
         "operationId": "setTcbBulletinStatus",
         "summary": "Archive, put on hold, approve for the baseline, or reopen",
-        "description": "**Administrators only** (403 otherwise): a platform id across tenants says which cVMs share a host. `new`, `on_hold`, `archived` or `approved_for_baseline`; a note of 1 to 500 characters is required to put on hold or to archive. `in_baseline` is computed, never set. **Audited first**: `tcb_bulletin.status_changed`, under the system tenant; without it 503 `OCCAM_ERR_016`. Stored append-only (`tcb_bulletin_status`).",
+        "description": "**Administrators only** (403 otherwise): a platform id across tenants says which cVMs share a host. `new`, `on_hold`, `archived` or `approved_for_baseline`; a note of 1 to 500 characters is required to put on hold or to archive. `in_baseline` is computed, never set. An approval names the record it was made on (`record_sha256`, the row's): it holds for that record only, and lapses when the watch stores another (`approval_lapsed`). **Audited first**: `tcb_bulletin.status_changed`, under the system tenant; without it 503 `OCCAM_ERR_016`. Stored append-only (`tcb_bulletin_status`).",
         "tags": [
           "Operations"
         ],
@@ -30915,7 +31208,8 @@
                 "example": {
                   "id": "AMD-SB-3059",
                   "status": "archived",
-                  "at": "2026-09-07T09:14:02Z"
+                  "at": "2026-09-07T09:14:02Z",
+                  "record_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
                 }
               }
             }
@@ -30952,6 +31246,21 @@
           },
           "404": {
             "description": "No record names this bulletin -- OCCAM_ERR_015.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`record_sha256` is not the bulletin's newest record any more: read it again -- OCCAM_ERR_014.",
             "content": {
               "application/json": {
                 "schema": {
@@ -33569,7 +33878,7 @@
                 "example": {
                   "sent": false,
                   "error_kind": "auth",
-                  "message": "permanent error (535): 5.7.8 bad credentials"
+                  "message": "The SMTP server refused the login"
                 }
               }
             }
