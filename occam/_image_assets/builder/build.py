@@ -2698,7 +2698,32 @@ def load_profile(path: Path) -> tuple[bytes, dict]:
         problem = tdx_launch.image_launch_problem(prof)
         if problem:
             raise BuildError(f"--profile {path}: {problem}")
+        problem = acpi_blob_problem(path, prof)
+        if problem:
+            raise BuildError(f"--profile {path}: {problem}")
     return raw, prof
+
+
+# The ACPI blobs a TDX profile is published with (XCHECK-1), by tdx.acpi key:
+# <the profile's directory>/acpi/<name>/, the names of tdx-acpi-tables.sh.
+ACPI_BLOB_FILES = {"table_loader": "table-loader.bin", "rsdp": "rsdp.bin", "tables": "acpi-tables.bin"}
+
+
+def acpi_blob_problem(path: Path, prof: dict) -> str | None:
+    """A TDX profile may be published with its ACPI blobs beside it; when it
+    is, all three are there and each hashes to its ``tdx.acpi`` digest, the
+    digests being the authority. None when there are none, as before."""
+    d = path.parent / "acpi" / str(prof.get("name", ""))
+    if not d.is_dir():
+        return None
+    missing = [n for n in ACPI_BLOB_FILES.values() if not (d / n).is_file()]
+    if missing:
+        return f"{d} holds the ACPI blobs but not {', '.join(missing)}"
+    acpi = (prof.get("tdx") or {}).get("acpi") or {}
+    bad = [n for k, n in ACPI_BLOB_FILES.items() if hashlib.sha384((d / n).read_bytes()).hexdigest() != acpi.get(k)]
+    if bad:
+        return f"{d}: {', '.join(bad)} not the blob(s) the profile's tdx.acpi digests name"
+    return None
 
 
 def tdx_expected(prof: dict, fw: bytes, kernel: bytes, initrd_sha384_hex: str, cmdline: str) -> dict:

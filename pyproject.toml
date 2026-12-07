@@ -103,7 +103,7 @@ include = ["occam*"]
 # posture is judged with; the test kit's offline vectors.
 [tool.setuptools.package-data]
 occam = ["py.typed", "_image_assets/*.txt", "_image_assets/*.sh", "_image_assets/builder/*",
-         "_image_assets/profiles/*.json", "_k8s_node/*",
+         "_image_assets/profiles/*.json", "_image_assets/profiles/acpi/*/*.bin","_k8s_node/*",
          "_k8s_schema/*.json", "_inference_node/*", "_host/*", "_tcb/*",
          "testing/vectors/*"]
 

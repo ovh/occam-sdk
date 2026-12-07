@@ -46,11 +46,16 @@ def parser_of(target: str, monkeypatch: pytest.MonkeyPatch) -> argparse.Argument
     def capture(self, args=None, namespace=None):
         raise _Captured(self)
 
-    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", capture)
-    try:
-        getattr(importlib.import_module(module), func)([])
-    except _Captured as c:
-        return c.parser
+    # parse_known_args too, for a command that reads its unrecognized words
+    # itself (occam-firmware verify); both put back at once, since parse_args
+    # calls parse_known_args and a caller parses again with the parser.
+    with monkeypatch.context() as m:
+        m.setattr(argparse.ArgumentParser, "parse_args", capture)
+        m.setattr(argparse.ArgumentParser, "parse_known_args", capture)
+        try:
+            getattr(importlib.import_module(module), func)([])
+        except _Captured as c:
+            return c.parser
     raise AssertionError(f"{target} parsed no command line")
 
 

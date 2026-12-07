@@ -189,6 +189,7 @@ machine.
 | `occam.k8s`, `occam.k8s_node`, `occam.k8s_pod`, `occam.k8s_controller` | confidential Kubernetes nodes: images, pools, pod identity, revocation |
 | `occam.ci_proxy`, `occam.ohttp`, `occam.hpke_mlkem1024p384`, `occam.inference_node` | confidential inference: an OpenAI-compatible local proxy over HPKE (MLKEM1024-P384: ML-KEM-1024 + P-384, HKDF-SHA384, AES-256-GCM) |
 | `occam.tdx_measurement`, `occam.tdx_image` | Intel TDX: the TD measurement oCCAM approves (one SHA-384 over MRTD and RTMR0 to RTMR2) and the image digests it is computed from (kernel, initrd, ACPI tables). SEV-SNP needs no module of its own: its measurement is computed by `sev-snp-measure`, the `[image]` extra |
+| `occam.tdx_xcheck` | Intel TDX: the launch registers recomputed by virtee's `tdx-measure`, a tool oCCAM did not write (`occam-image verify --independent`; not shipped: `occam.tdx_xcheck.install_command()` prints the `cargo install` of the pinned revision) |
 | `occam.firmware` | fetch and verify, by SHA-256, the published firmware (OVMF) a SEV-SNP or TDX launch measurement starts from |
 | `occam.testing` | offline vectors (a genuine AMD SEV-SNP report, results signed by a published sample key) and an in-process stub control plane, for your own tests |
 | `occam.host` | check a TEE server (AMD SEV-SNP or Intel TDX) and, on request, prepare its operating system |

@@ -80,7 +80,7 @@ import sys
 import tempfile
 import urllib.parse
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -853,9 +853,31 @@ def read_profile(ref: str, sources: ImageSources | None = None) -> dict[str, Any
     or, with no checkout, the SDK's packaged copy of it."""
     path = profile_path(ref, sources)
     try:
-        return validate_profile(json.loads(path.read_text(encoding="utf-8")))
+        p = validate_profile(json.loads(path.read_text(encoding="utf-8")))
     except json.JSONDecodeError as e:
         raise ImageError(f"{path} is not JSON: {e}") from None
+    problem = acpi_blob_problem(path, p)
+    _require(problem is None, f"profile {path}: {problem}")
+    return p
+
+
+def acpi_blob_problem(path: pathlib.Path, p: dict[str, Any]) -> str | None:
+    """A TDX profile may be published with its ACPI blobs, in
+    ``<its directory>/acpi/<name>/``; when it is, all three are there and
+    each hashes to its ``tdx.acpi`` digest (the digests are the authority).
+    None for a profile without them, and for any other TEE. The builder's
+    twin is ``build.py``'s ``acpi_blob_problem``."""
+    from . import tdx_xcheck
+    if p.get("tee") != "TDX":
+        return None
+    d = path.parent / "acpi" / p["name"]
+    if not d.is_dir():
+        return None
+    missing = [n for n in tdx_xcheck.ACPI_BLOBS.values() if not (d / n).is_file()]
+    if missing:
+        return f"{d} holds the ACPI blobs but not {', '.join(missing)}"
+    probs = tdx_xcheck.blob_problems(d, p)
+    return "; ".join(probs) if probs else None
 
 
 def list_profiles(sources: ImageSources | None = None) -> list[dict[str, Any]]:
@@ -3037,15 +3059,16 @@ def load_tdx_launch() -> Any:
     raise ImageError("tdx_launch.py is neither in a checkout nor packaged in this SDK")
 
 
-def tdx_measure(ovmf: str | os.PathLike[str], out: pathlib.Path, m: dict[str, Any], tl: Any = None) -> str:
-    """The TD measurement (96 hex) of the outputs under the profile, composed
-    exactly as the builder's ``tdx_expected``: MRTD, the TD HOB and the CFV
-    from the firmware, RTMR0 from the profile's memory and its three ACPI
-    digests (empty variable store), RTMR1 from the kernel's Authenticode,
-    RTMR2 from the command line and the initrd. It uses the builder's own
-    code, packaged in the SDK, so it runs without a checkout and is not a
-    second Python reading of RTMR0 beside the builder's."""
-    from . import tdx_image, tdx_measurement
+def tdx_registers(ovmf: str | os.PathLike[str], out: pathlib.Path, m: dict[str, Any],
+                  tl: Any = None) -> dict[str, str]:
+    """MRTD and RTMR0 to RTMR2 (lower-case hex) of the outputs under the
+    profile, as the builder's ``tdx_expected`` computes them: MRTD, the TD HOB
+    and the CFV from the firmware, RTMR0 from the profile's memory and its
+    three ACPI digests (empty variable store), RTMR1 from the kernel's
+    Authenticode, RTMR2 from the command line and the initrd. It uses the
+    builder's own code, packaged in the SDK, so it runs without a checkout
+    and is not a second Python reading of RTMR0 beside the builder's."""
+    from . import tdx_image
     tl = tl or load_tdx_launch()
     p = m["profile"]
     acpi = {k: bytes.fromhex(p["tdx"]["acpi"][k]) for k in tl.ACPI_ORDER}
@@ -3053,17 +3076,91 @@ def tdx_measure(ovmf: str | os.PathLike[str], out: pathlib.Path, m: dict[str, An
         pathlib.Path(ovmf).read_bytes(), memory=p["memory"], acpi_sha384=acpi,
         kernel_authenticode=bytes.fromhex(tdx_image.kernel_authenticode_sha384(out / "vmlinuz")),
         initrd_sha384=bytes.fromhex(tdx_image.initrd_sha384(out / "initrd.img")), cmdline=m["cmdline"])
+    return {k: regs[k].hex() for k in ("mrtd", "rtmr0", "rtmr1", "rtmr2")}
+
+
+def tdx_measure(ovmf: str | os.PathLike[str], out: pathlib.Path, m: dict[str, Any], tl: Any = None) -> str:
+    """The TD measurement (96 hex) of the outputs under the profile, composed
+    from :func:`tdx_registers`."""
+    from . import tdx_measurement
+    regs = tdx_registers(ovmf, out, m, tl)
     return tdx_measurement.td_measurement(regs["mrtd"], regs["rtmr0"], regs["rtmr1"], regs["rtmr2"])
 
 
+def acpi_blob_roots() -> list[pathlib.Path]:
+    """Where a TDX profile's ACPI blobs are published, under
+    ``acpi/<profile name>/``: the checkout's profiles, else the copy packaged
+    in this SDK."""
+    return [_REPO / "deployment" / "profiles", _PACKAGED / "profiles"]
+
+
+def tdx_independent(ovmf: str | os.PathLike[str], out: pathlib.Path, m: dict[str, Any], *,
+                    tool: str | None, ours: Mapping[str, str] | None = None, tl: Any = None,
+                    run: Callable[..., Any] = subprocess.run,
+                    roots: list[pathlib.Path] | None = None) -> list[tuple[str, str, str]]:
+    """The TD's registers recomputed by virtee's ``tdx-measure`` and compared
+    with oCCAM's, register by register, then the TD measurement composed
+    from the tool's registers against the manifest's (``occam.tdx_xcheck``).
+
+    Without the profile's ACPI blobs, RTMR0 and the TD measurement are a SKIP
+    (the tool is given stand-in blobs for MRTD, which does not depend on
+    them); without the tool, everything is."""
+    from . import tdx_xcheck as tx
+    p = m["profile"]
+    head = f"tdx-measure {tx.TDX_MEASURE_REV[:12]}, {tx.TDX_MEASURE_REPO}"
+    if tool is None:
+        return [("SKIP", "independent recomputation (tdx-measure)",
+                 f"tdx-measure is not installed: {tx.install_command()}, or give --tdx-measure PATH")]
+    ovmf_v, qemu_v = tx.ovmf_version(p), tx.qemu_version(p)
+    if ovmf_v is None or qemu_v is None:
+        return [("SKIP", "independent recomputation (tdx-measure)",
+                 f"profile {p['name']} names no " + ("OVMF package version in ovmf.source" if ovmf_v is None
+                                                      else "QEMU version in tdx.qemu"))]
+    res: list[tuple[str, str, str]] = [("PASS", "independent recomputation (tdx-measure)",
+                                        f"{head}, QEMU {qemu_v}, OVMF {ovmf_v}")]
+    blobs = tx.acpi_blobs(p["name"], roots if roots is not None else acpi_blob_roots())
+    rtmr0_why = ""
+    if blobs is not None:
+        probs = tx.blob_problems(blobs, p)
+        if probs:
+            return res + [("FAIL", "ACPI blobs = profile's tdx.acpi", "; ".join(probs))]
+        res.append(("PASS", "ACPI blobs = profile's tdx.acpi", str(blobs)))
+    else:
+        rtmr0_why = f"profile {p['name']} is published without its ACPI blobs: RTMR0 cannot be recomputed"
+    if ours is None:
+        ours = tdx_registers(ovmf, out, m, tl)
+    with tempfile.TemporaryDirectory(prefix="occam-acpi-") as tmp:
+        if blobs is None:
+            blobs = pathlib.Path(tmp)
+            for name in tx.ACPI_BLOBS.values():
+                (blobs / name).write_bytes(b"stand-in: no ACPI blob published for this profile")
+        meta = tx.metadata(profile=p, ovmf=pathlib.Path(ovmf).resolve(), blobs=blobs.resolve(),
+                           kernel=(out / "vmlinuz").resolve(), initrd=(out / "initrd.img").resolve(),
+                           cmdline=m["cmdline"])
+        try:
+            theirs = tx.run_tool(meta, lambda path: tx.command(tool, path, qemu=qemu_v, ovmf=ovmf_v), run=run)
+        except tx.XcheckError as e:
+            return res + [("FAIL", "independent recomputation (tdx-measure)", str(e))]
+    return res + tx.compare(ours, theirs, rtmr0_known=not rtmr0_why, expected=m["expected_measurement"],
+                            rtmr0_why=rtmr0_why)
+
+
 def verify(out: str | os.PathLike[str], *, ovmf: str | os.PathLike[str] | None = None,
-           measure: Callable[..., str] | None = None, measure_cmd: list[str] | None = None) -> list[tuple[str, str, str]]:
+           measure: Callable[..., str] | None = None, measure_cmd: list[str] | None = None,
+           independent: bool = False, tdx_tool: str | None = None,
+           tdx_run: Callable[..., Any] = subprocess.run) -> list[tuple[str, str, str]]:
     """``(status, check, detail)`` per check; status is PASS, FAIL, WARN or SKIP.
 
     The expected measurement is recomputed with ``sev-snp-measure`` (SEV-SNP)
     or the builder's ``tdx_launch`` (TDX, packaged in the SDK) when ``ovmf`` is the
     profile's firmware. ``measure(ovmf, out, manifest)`` and ``measure_cmd``
     replace them (tests).
+
+    ``independent``: SEV-SNP's ``sev-snp-measure`` is already a tool oCCAM
+    did not write, and is labelled so; for TDX, virtee's ``tdx-measure``
+    (``tdx_tool``, else on PATH) recomputes the four registers, compared with
+    oCCAM's one by one (:func:`tdx_independent`; ``tdx_run`` replaces its
+    process runner in tests).
     """
     out = pathlib.Path(out)
     res: list[tuple[str, str, str]] = []
@@ -3170,15 +3267,22 @@ def verify(out: str | os.PathLike[str], *, ovmf: str | os.PathLike[str] | None =
     add(got == p["ovmf"]["sha256"], "OVMF sha256 = profile", got)
     if got != p["ovmf"]["sha256"]:
         return res
+    ours: dict[str, str] = {}
     if p["tee"] == "TDX":
         tool = "tdx_launch (the builder's)"
-        compute = measure or tdx_measure
+
+        def compute(o: Any, d: pathlib.Path, mm: dict[str, Any]) -> str:
+            if measure is not None:
+                return measure(o, d, mm)
+            from . import tdx_measurement
+            ours.update(tdx_registers(o, d, mm))
+            return tdx_measurement.td_measurement(*(ours[k] for k in ("mrtd", "rtmr0", "rtmr1", "rtmr2")))
     elif profile_vmm(p) == VMM_CLOUD_HYPERVISOR and measure is None:
         res.append(("SKIP", "expected measurement", "a Cloud Hypervisor launch: computed by the service only "
                     "(/compute?vmm=cloud-hypervisor), sev-snp-measure models QEMU"))
         return res
     else:
-        tool = "sev-snp-measure"
+        tool = "sev-snp-measure, independent of oCCAM's code" if independent else "sev-snp-measure"
         base = measure_cmd if measure_cmd is not None else sev_snp_measure_command()
         if measure is None and base is None:
             res.append(("SKIP", "expected measurement",
@@ -3194,6 +3298,8 @@ def verify(out: str | os.PathLike[str], *, ovmf: str | os.PathLike[str] | None =
         res.append(("WARN", "expected measurement", f"{tool} gives {value}; the manifest names none"))
     else:
         add(value == m["expected_measurement"], f"expected measurement ({tool})", value)
+    if independent and p["tee"] == "TDX":
+        res += tdx_independent(ovmf, out, m, tool=tdx_tool, ours=ours or None, run=tdx_run)
     return res
 
 
@@ -3519,6 +3625,11 @@ def _parser() -> argparse.ArgumentParser:
     v.add_argument("--cp", help="with --firmware: the control plane's https:// URL")
     v.add_argument("--ca-cert", help="with --firmware: the control plane's CA certificate, if not publicly trusted")
     v.add_argument("--insecure", action="store_true", help="with --firmware: skip TLS verification (testing only)")
+    v.add_argument("--independent", action="store_true",
+                   help="also recompute the measurement with a tool oCCAM did not write: virtee's tdx-measure "
+                        "for TDX, register by register (sev-snp-measure is already one for SEV-SNP)")
+    v.add_argument("--tdx-measure", metavar="PATH",
+                   help="with --independent: the tdx-measure binary, if not on PATH")
     return _cli.finish(ap, "occam-image", description="Build, register and verify a cVM (Confidential VM) "
                        "image, recompute its launch measurement, and run its key releaser.")
 
@@ -3631,7 +3742,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 # --cp is not given; another one is refused.
                 a.cp = check_cp(vm, a.cp)
                 resolve_firmware_arg(a, vm["profile"], log=lambda s: print(s, flush=True))
-            res = verify(a.out, ovmf=a.ovmf)
+            tdx_tool = None
+            if a.independent:
+                from . import tdx_xcheck
+                try:
+                    tdx_tool = tdx_xcheck.find_tool(a.tdx_measure)
+                except tdx_xcheck.XcheckError as e:
+                    raise ImageError(str(e)) from None
+            elif a.tdx_measure:
+                raise ImageError("--tdx-measure goes with --independent")
+            extra = {"independent": True, "tdx_tool": tdx_tool} if a.independent else {}
+            res = verify(a.out, ovmf=a.ovmf, **extra)
             for status, name, detail in res:
                 print(f"{status:4}  {name}" + (f"  - {detail}" if detail else ""))
             fails = sum(1 for s, _, _ in res if s == "FAIL")

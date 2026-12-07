@@ -691,7 +691,16 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args, extra = parser.parse_known_args(argv)
+    # `verify OVMF.fd --cp URL <name>`, the documented form: some argparse
+    # releases (Python 3.12's in Ubuntu 24.04 among them) fill an optional
+    # positional with nothing when an option comes between it and the one
+    # before, and hand the name back as unrecognized. It is the ref.
+    if args.command == "verify" and args.ref is None and len(extra) == 1 and not extra[0].startswith("-"):
+        args.ref, extra = extra[0], []
+    if extra:
+        parser.error("unrecognized arguments: " + " ".join(extra))
     commands = {"list": _cmd_list, "fetch": _cmd_fetch, "verify": _cmd_verify, "publish": _cmd_publish,
                 "usage": _cmd_usage, "unpublish": _cmd_unpublish}
     try:

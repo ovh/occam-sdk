@@ -36,6 +36,7 @@ kit says the same:
 | The share releaser refusing a revoked result | [chapter 5](05-release-secrets.md) | **Built and tested**; the refusal not yet provoked against the live service |
 | A disk-bound node (`/data` opened after attestation) | [chapter 9](09-bind-a-node-disk.md) | **Observed** on SEV-SNP; not built for TDX |
 | Build a cVM image with `occam-image`, keys whole, split or `customer` | [chapter 10](10-build-a-confidential-vm-image.md) | **Observed** on SEV-SNP and TDX |
+| Recompute an image's launch measurement with an independent open-source tool, `occam-image verify --independent` (virtee's `sev-snp-measure`, `tdx-measure`) | [chapter 10](10-build-a-confidential-vm-image.md#2a-recompute-the-measurement-with-an-independent-tool) | **Observed** on TDX images (four registers equal); `tdx-measure` installed by you |
 | Key mode `okms` (keys released by your own OKMS) | [chapter 10](10-build-a-confidential-vm-image.md) | **Experimental**: tested against a fake OKMS only |
 | A GPU attested inside a composite type (NVIDIA B300) | [Limits and guarantees](08-limits-and-guarantees.md) | **Observed** (a TD with eight B300) |
 | `occam-host`: audit and prepare a SEV-SNP or TDX host, its packaged launcher | [Install](02-install-and-authenticate.md) | **Built and tested**; not yet run on a host from the package |

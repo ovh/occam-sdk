@@ -1,7 +1,7 @@
 ---
 title: "Build a cVM image"
 excerpt: "occam-image: turn your Ubuntu cloud QCOW2 into a cVM whose encrypted root and /data open only after it attests - build, verify, register, releaser, from the CLI or occam.image"
-updated: 2026-11-30
+updated: 2026-12-07
 status: built
 ---
 
@@ -143,7 +143,7 @@ New for this chapter:
 |---|---|
 | `occam-image profiles` | lists the launch profiles: name, TEE, vCPUs, memory, firmware SHA-256 and where the firmware comes from; another vCPU count is a copy of a profile you make (SEV-SNP) or one the operator generates on request (TDX): [Build a confidential VM image, section 1](../attestation-service/how-to/build-a-confidential-vm-image.md#1-choose-a-launch-profile) |
 | `occam-image build --qcow2 … --profile … --key-mode whole\|split\|customer\|okms [--acknowledge-operator-access] --cp … --tenant … --region … --agent … (--ovmf … \| --firmware [REF]) --out … [--share-releaser-url …] [--secret NAME=PATH …] [--build-container]` | runs the pinned builder container over your QCOW2 and writes the image into `--out`; `--secret` names an application secret ([4b](#4b-application-secrets)) |
-| `occam-image verify OUT [--ovmf … \| --firmware [REF] [--cp …]]` | recomputes what the outputs let it recompute, one PASS/FAIL/WARN/SKIP line per check, exit 1 on a FAIL; `--cp` defaults to the control plane the image was built for |
+| `occam-image verify OUT [--ovmf … \| --firmware [REF] [--cp …]] [--independent [--tdx-measure PATH]]` | recomputes what the outputs let it recompute, one PASS/FAIL/WARN/SKIP line per check, exit 1 on a FAIL; `--cp` defaults to the control plane the image was built for; `--independent` also recomputes the measurement with a tool oCCAM did not write ([2a](#2a-recompute-the-measurement-with-an-independent-tool)) |
 | `occam-image register OUT --cp … --client-secret-file … --key … [--key-password-file …] --policies … (--ovmf … \| --firmware [REF]) [--tcb-policy …] [--client-id …] [--tenant-id …] [--replace-secrets] [--kept-elsewhere] [--listen ADDR:PORT] [--ca-cert FILE \| --insecure] [--credential-out FILE [--credential-lifetime 30d] [--credential-max-nodes N]] [--secret-value NAME=FILE …]` | has the service compute the measurement, writes and signs the image's policy, stores the two disk keys and the application secrets' values, writes `OUT/registration.json`; with `--credential-out`, issues the image's enrolment credential (0600), which your tenant may already require (every tenant from 2026-12-01); `--kept-elsewhere` (split) registers on a machine that does not keep your shares ([3](#3-register)) |
 | `occam-image releaser OUT (--release-key FILE --release-log DIR\|URL \| --decision-plane-measurement HEX … \| --decision-plane-measurement-from-cp) [--listen ADDR:PORT] [--print-systemd-unit] [--ca-cert FILE] [--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--show-advisories] [--refuse-advisory ID] [--require-posture current]` | split or customer mode: runs your releaser for the image, from `registration.json` and the kept files (your shares, or in customer mode the whole keys); `--release-key` with `--release-log` (1.1.0) accepts the decision planes the operator's release log names ([4](#4-split-mode-your-share-releaser)); `--min-dp-snp-tcb` (1.1.0) holds the decision plane's own SEV-SNP evidence to a floor, and the releaser warns at start when none is given; `--min-snp-tcb` answers the shares only on a SEV-SNP result whose committed TCB meets your floor, refused for a TDX image ([Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md)); `--refuse-advisory ID` and `--require-posture current` answer the shares only on a platform that meets those security bulletins, `--show-advisories` prints each result's advisories ([Release secrets](05-release-secrets.md#serve-your-share-only-against-a-result-you-verified-and-wrap-it)); for an image built with `--share-releaser-url http://10.0.2.2:<port>` (a TD on QEMU user networking) it listens on `127.0.0.1:<port>` by default ([4](#4-split-mode-your-share-releaser)) |
 
@@ -252,6 +252,64 @@ from occam import image
 for status, check, detail in image.verify("out", ovmf="OVMF.fd"):
     print(status, check, detail)
 ```
+
+## 2a. Recompute the measurement with an independent tool
+
+```bash
+# your Linux machine
+occam-image verify out/ --firmware --independent [--tdx-measure PATH]
+```
+
+`--independent` recomputes the launch measurement with an open-source tool
+oCCAM did not write, so that trusting the value you register does not mean
+trusting oCCAM's arithmetic:
+
+- **SEV-SNP**: virtee's `sev-snp-measure`, which `verify` already runs with
+  the `[image]` extra; the line says it is independent.
+- **Intel TDX**: virtee's `tdx-measure`, on the same inputs: the profile's
+  firmware, vCPUs, memory and ACPI tables, your `vmlinuz`, `initrd.img` and
+  command line, with the profile's QEMU and OVMF versions. One line per
+  register (`MRTD`, `RTMR0`, `RTMR1`, `RTMR2`), `PASS` when the tool's value
+  equals oCCAM's and `FAIL` naming the register when it does not; then the TD
+  measurement composed from the tool's registers, against the manifest's.
+
+`tdx-measure` is a Rust program, not part of the SDK. Install the revision
+the SDK pins (`occam.tdx_xcheck.TDX_MEASURE_REV`; `python -c "from occam
+import tdx_xcheck; print(tdx_xcheck.install_command())"` prints the
+command):
+
+```bash
+# your Linux machine, with Rust
+cargo install --git https://github.com/virtee/tdx-measure --rev <TDX_MEASURE_REV> --locked tdx-measure-cli
+```
+
+Without it on `PATH` (or `--tdx-measure PATH`) the TDX lines are `SKIP` and
+say how to install it; a `SKIP` proves nothing. RTMR0 hashes the ACPI tables
+QEMU generates for the profile: the SDK ships them beside the profile
+(`occam/_image_assets/profiles/acpi/<profile>/`), each held to the profile's
+`tdx.acpi` digest, so `tdx-u2510-4c-8g` is compared on all four registers. A
+profile shipped without its tables (`tdx-u2604-b300x8-16c-64g` today) gives
+`SKIP` on `RTMR0` and on the TD measurement, the other three registers still
+compared.
+
+**Expected output** on a TDX image, with the tool installed: the checks of
+section 2, then
+
+```
+PASS  independent recomputation (tdx-measure)  - tdx-measure <rev>, https://github.com/virtee/tdx-measure, QEMU …, OVMF …
+PASS  ACPI blobs = profile's tdx.acpi  - …/occam/_image_assets/profiles/acpi/tdx-u2510-4c-8g
+PASS  MRTD (tdx-measure = oCCAM)  - …
+PASS  RTMR0 (tdx-measure = oCCAM)  - …
+PASS  RTMR1 (tdx-measure = oCCAM)  - …
+PASS  RTMR2 (tdx-measure = oCCAM)  - …
+PASS  TD measurement (tdx-measure's registers)  - <the manifest's expected measurement>
+19 PASS, 0 FAIL
+```
+
+● Observed on two TDX images built with this SDK under `tdx-u2510-4c-8g`,
+the SDK installed from its package: 19 PASS, 0 FAIL each, the four registers
+and the TD measurement equal. From Python: `image.verify("out",
+ovmf="OVMF.fd", independent=True)`.
 
 ## 2b. A new tenant: the first signed set
 

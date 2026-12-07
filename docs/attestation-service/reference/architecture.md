@@ -335,6 +335,13 @@ key inventory of §4 and `keys-and-trust.md` do not list.
 
 Measurements are stored and compared at their full 48 bytes.
 
+Who computes the value, and which tools you can run yourself to recompute
+it without oCCAM's code (virtee's `sev-snp-measure` for SEV-SNP, virtee's
+`tdx-measure` through `occam-image verify --independent` for Intel TDX):
+
+![Who recomputes a launch measurement: for SEV-SNP, the builder and every verify run virtee's sev-snp-measure and the service's own code must agree at registration; for Intel TDX, oCCAM's two implementations agree at registration and verify --independent holds them to virtee's tdx-measure, register by register; the processor signs what was launched](../../architecture/occam-arch-measurement-verification.png)
+
+
 | # | Step | Code | Status |
 |---|---|---|---|
 | 1 | **Measured direct boot.** The launch digest covers OVMF (built from `OvmfPkg/AmdSev` by `build-amdsev-ovmf.sh`, RELEASE by default), the kernel, the initrd, the command line and one VMSA page per vCPU. The agent is placed inside the initrd (`build-measured-initrd.sh`), so a changed agent is a changed measurement | `build-amdsev-ovmf.sh`, `build-measured-initrd.sh` | ● a one-byte change to the agent moved the digest and was refused at enrolment |

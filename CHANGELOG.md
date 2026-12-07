@@ -276,6 +276,10 @@ What this release does not hand you:
   measurements and enclaves run on a published firmware, and the withdrawal
   of a superseded one (`occam-firmware usage`, `occam-firmware unpublish
   --yes`, operator commands).
+- `occam-firmware verify OVMF.fd --cp https://<domain> <name>`: the name
+  given after the options is the firmware to compare with, as the command's
+  help shows (some Python releases refused it as an unrecognized argument);
+  any other extra word is still refused.
 - For an administrator, `OccamClient.create_api_client(tenant_id)`,
   `rotate_api_client_secret(tenant_id)` and `api_client_status(tenant_id)`:
   a tenant's OAuth client made by the service, proved bound to that tenant
@@ -389,6 +393,22 @@ What this release does not hand you:
   verify it, recompute its launch measurement, register it, and serve its
   keys; key modes `whole`, `split`, `customer` and `okms` (experimental).
   `occam-image build --help` groups its options.
+- `occam-image verify --independent [--tdx-measure PATH]`: the launch
+  measurement recomputed by a tool oCCAM did not write. Intel TDX: virtee's
+  `tdx-measure` (`occam.tdx_xcheck`, the pinned revision
+  `TDX_MEASURE_REV`), given the profile's QEMU and OVMF versions, compared
+  with oCCAM's value register by register (MRTD, RTMR0 to RTMR2), then the TD
+  measurement composed from the tool's registers against the manifest's; a
+  profile published without its ACPI tables gives SKIP on RTMR0, and a
+  missing tool SKIP with its install command. SEV-SNP: `sev-snp-measure`,
+  already what `verify` runs, labelled as independent.
+- A TDX launch profile may be published with its ACPI tables in
+  `acpi/<profile name>/` beside it (`table-loader.bin`, `rsdp.bin`,
+  `acpi-tables.bin`), which `verify --independent` then uses for RTMR0. A
+  profile read with such a directory is refused when a table is missing or
+  does not hash to the profile's `tdx.acpi` digest; one without it is read as
+  before. The profile `tdx-u2510-4c-8g` ships with its three tables, so
+  `verify --independent` compares RTMR0 for an image built under it.
 - `occam-image register --credential-out` prints the credential's expiry:
   each boot of an image enrols as a new node, so a boot or reboot after it
   is refused (`OCCAM_ERR_018`, exit 79), and the line says how to renew it

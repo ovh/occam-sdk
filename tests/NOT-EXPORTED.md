@@ -38,5 +38,6 @@ the tests in this directory says nothing about what they cover.
 | `test_secret_split.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_tcb_posture_vectors.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_tdx_image.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
+| `test_tdx_xcheck.py` | imports a test helper that is left out |
 | `test_tenant_signing.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_testing_kit.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |

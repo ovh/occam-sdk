@@ -463,6 +463,47 @@ across two split-key builds. `root.img`'s ciphertext differs between builds
 (LUKS salts are random) and nothing measures it. **Register only one of the
 two** (see [Rebuilding](#rebuilding-replacing-and-retiring-an-image)).
 
+### Recompute the measurement with an independent tool
+
+```bash
+# your Linux machine
+occam-image verify out/ --firmware --independent [--tdx-measure PATH]
+```
+
+`--independent` recomputes the launch measurement with a tool oCCAM did not
+write, so that you need not trust oCCAM's arithmetic to trust the value you
+pin:
+
+- **SEV-SNP**: `sev-snp-measure` (virtee), already what `verify` runs; the
+  line says so.
+- **Intel TDX**: virtee's `tdx-measure`, on the same inputs (the profile's
+  firmware, vCPUs, memory and ACPI tables, your `vmlinuz`, `initrd.img` and
+  command line), given the profile's QEMU and OVMF versions. One line per
+  register, `MRTD`, `RTMR0`, `RTMR1`, `RTMR2`, `PASS` when it equals oCCAM's
+  value and `FAIL` naming the register when it does not; then the TD
+  measurement composed from the tool's registers against the manifest's.
+
+`tdx-measure` is a Rust program, not part of the SDK. Install the revision
+the SDK names (`occam.tdx_xcheck.TDX_MEASURE_REV`):
+
+```bash
+# your Linux machine, with Rust
+cargo install --git https://github.com/virtee/tdx-measure --rev <TDX_MEASURE_REV> --locked tdx-measure-cli
+```
+
+Without it on `PATH` (or `--tdx-measure PATH`) the TDX lines are `SKIP`, and
+say how to install it. RTMR0 hashes the ACPI tables QEMU generates for the
+profile; the SDK ships them for `tdx-u2510-4c-8g`, held to the profile's
+`tdx.acpi` digests, and a profile published without them gives `SKIP` on
+`RTMR0` and on the TD measurement: the other three registers are still
+compared. A `SKIP` proves nothing. ● Observed on two TDX images the builder
+made under `tdx-u2510-4c-8g`, the SDK installed from its package: 19 PASS,
+0 FAIL each, the four registers and the TD measurement equal; on public
+Ubuntu packages the tool also agrees with a real TD on MRTD and RTMR1.
+
+![Who recomputes a launch measurement: for SEV-SNP, the builder and every verify run virtee's sev-snp-measure and the service's own code must agree at registration; for Intel TDX, oCCAM's two implementations agree at registration and verify --independent holds them to virtee's tdx-measure, register by register; the processor signs what was launched](../../architecture/occam-arch-measurement-verification.png)
+
+
 ## 4. Register
 
 ```bash
