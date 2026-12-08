@@ -51,6 +51,12 @@ plane, not its customers, and say so in their docstrings:
 and ``load_private_key``, ``occam-firmware publish``.
 """
 
+from . import _crypto_floor
+
+# Before any module that reads a certificate: below the floor the import
+# refuses, naming both versions.
+_crypto_floor.check()
+
 from .client import (
     AUDIT_KEY_DESTROYED_MARKER,
     AUDIT_LEGACY_DETAILS_MARKER,

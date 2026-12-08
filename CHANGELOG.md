@@ -115,6 +115,11 @@ What this release does not hand you:
 
 ### Verification (Relying Party)
 
+- **`import occam` refuses a `cryptography` below 50.0.1**, the floor
+  `pyproject.toml` declares, with an `ImportError` naming the version found,
+  the interpreter and the floor. Below it the SDK imported and then refused
+  a valid SEV-SNP proof as `unreadable certificates` (an AMD certificate
+  signed with RSA-PSS, read by `cryptography` 41).
 - `occam.verify`: ES256 attestation results checked against your issuer,
   audience, nonce and expiry; typed claims (`AttestationResult`), SEV-SNP and
   TDX TCB details, GPU claims. The function is exported at the package level
@@ -425,6 +430,13 @@ What this release does not hand you:
 
 ### Confidential VM images
 
+- `image-guest.sh --stop` recognises a running cVM whichever path form of
+  its `out/` directory launched it (a symbolic link or the real directory),
+  and finds it even when its `guest.pid` is missing. It removes the
+  credentials disk and `guest.pid` only once the cVM's QEMU has stopped, and
+  a second launch is refused with the running cVM's PID and the command that
+  stops it. The builder's digest changes, so images built with this version
+  get new ids and measurements.
 - `occam-image`: build a confidential VM image from a QCOW2 (encrypted and
   integrity-protected root, LUKS2 data volume, optional plain volumes),
   verify it, recompute its launch measurement, register it, and serve its
