@@ -140,26 +140,23 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -n "$OUT" ] || die "usage: $0 OUT [--ovmf FIRMWARE] [--measure|--stop]"
-OUT="$(cd "$OUT" && pwd)" || die "no directory ${OUT}"
+# Resolved physically (pwd -P): the pidfile QEMU is launched with, the slot
+# account keyed on it (qemu_run_user_for) and every comparison name the
+# real directory, whether OUT was given through a symlink or not.
+OUT="$(cd "$OUT" && pwd -P)" || die "no directory ${OUT}"
 [ "$(id -u)" -eq 0 ] || die "run as root"
 
 PIDFILE="${OUT}/guest.pid"
 CONSOLE_LOG="${OUT}/console.log"
 CREDS_IMG="${OUT}/creds.img"
-# running: a guest of OUT is up - PIDFILE names a live process AND that
-# process is the QEMU launched with this very pidfile (`-pidfile PIDFILE` in
-# its argv). kill -0 alone would not do: a pidfile left behind by
-# a host reboot can name a PID another occupant's process holds now, which
-# --stop would kill on a shared host.
+# running: a guest of OUT is up - a live QEMU launched with this very
+# pidfile (`-pidfile PIDFILE` in its argv, compared resolved), the one
+# PIDFILE names or, PIDFILE missing or naming a dead process, one found in
+# /proc (qemu_guest_pid, the qemu-confine block below). kill -0 alone would
+# not do: a pidfile left behind by a host reboot can name a PID another
+# occupant's process holds now, which --stop would kill on a shared host.
 running() {
-    local pid arg
-    pid=$(cat "$PIDFILE" 2>/dev/null) || return 1
-    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
-    kill -0 "$pid" 2>/dev/null || return 1
-    while IFS= read -r -d '' arg; do
-        [ "$arg" != "$PIDFILE" ] || return 0
-    done 2>/dev/null < "/proc/${pid}/cmdline"
-    return 1
+    qemu_guest_pid "$PIDFILE" >/dev/null
 }
 
 # >>> wait-gone
@@ -560,35 +557,116 @@ qemu_start() {
     QEMU_STARTED_PID=$pid
 }
 
+# qemu_path_resolved PATH: PATH with every symbolic link resolved (readlink
+# -f: its directories must exist, its last component need not), or PATH
+# itself when it cannot be resolved. A pidfile is always compared resolved:
+# a guest launched with OUT given through a symlinked directory carries that
+# spelling in its -pidfile, and a stop through the real directory (or the
+# reverse) names the same file another way. Compared literally, the guest was
+# "not running", its pidfile was removed and its QEMU kept running with
+# nothing left to stop it.
+qemu_path_resolved() {
+    readlink -f -- "$1" 2>/dev/null || printf '%s\n' "$1"
+}
+
+# qemu_argv_pidfile PID: the value of the last -pidfile in PID's argv (read
+# from /proc), a relative one put under the process's own working directory
+# (/proc/PID/cwd, which qemu_path_resolved follows). Status 1 when the argv
+# carries none or cannot be read.
+qemu_argv_pidfile() {
+    local arg prev="" got=""
+    while IFS= read -r -d '' arg; do
+        [ "$prev" = -pidfile ] && got=$arg
+        prev=$arg
+    done 2>/dev/null < "/proc/$1/cmdline"
+    [ -n "$got" ] || return 1
+    case "$got" in /*) ;; *) got="/proc/$1/cwd/${got}" ;; esac
+    printf '%s\n' "$got"
+}
+
+# qemu_pid_has_pidfile PID PIDFILE: PID's argv carries -pidfile naming
+# PIDFILE, both resolved (qemu_path_resolved).
+qemu_pid_has_pidfile() {
+    local got
+    got=$(qemu_argv_pidfile "$1") || return 1
+    [ "$(qemu_path_resolved "$got")" = "$(qemu_path_resolved "$2")" ]
+}
+
 # qemu_pid_alive PIDFILE: PIDFILE names a live process AND that process is
-# the QEMU launched with this very pidfile (`-pidfile PIDFILE` in its argv).
-# Since the run user cannot unlink a pidfile from a root directory, a QEMU
-# that exited leaves its pidfile behind: kill -0 alone would take a PID the
-# kernel gave another process since for the guest. Reads /proc.
+# the QEMU launched with this very pidfile (`-pidfile PIDFILE` in its argv,
+# compared resolved: qemu_pid_has_pidfile). Since the run user cannot unlink
+# a pidfile from a root directory, a QEMU that exited leaves its pidfile
+# behind: kill -0 alone would take a PID the kernel gave another process
+# since for the guest. Reads /proc.
 qemu_pid_alive() {
-    local pid arg prev=""
+    local pid
     pid=$(cat "$1" 2>/dev/null) || return 1
     case "$pid" in ''|*[!0-9]*) return 1 ;; esac
     kill -0 "$pid" 2>/dev/null || return 1
-    while IFS= read -r -d '' arg; do
-        [ "$prev" = -pidfile ] && [ "$arg" = "$1" ] && return 0
-        prev=$arg
-    done 2>/dev/null < "/proc/${pid}/cmdline"
-    return 1
+    qemu_pid_has_pidfile "$pid" "$1"
+}
+
+# qemu_pids_of_pidfile PIDFILE: every live QEMU (argv[0] qemu-system-*) whose
+# -pidfile resolves to PIDFILE, one pid a line, whatever PIDFILE holds: the
+# guest of a pidfile that was removed, or that names a dead process, while
+# its QEMU still runs. Reads /proc.
+qemu_pids_of_pidfile() {
+    local d a0 got want
+    want=$(qemu_path_resolved "$1")
+    for d in /proc/[0-9]*; do
+        a0=""; IFS= read -r -d '' a0 2>/dev/null < "${d}/cmdline" || [ -n "$a0" ] || continue
+        case "${a0##*/}" in qemu-system-*) ;; *) continue ;; esac
+        got=$(qemu_argv_pidfile "${d##*/}") || continue
+        [ "$(qemu_path_resolved "$got")" = "$want" ] && printf '%s\n' "${d##*/}"
+    done
+    return 0
+}
+
+# qemu_guest_pid PIDFILE: the pid of the live QEMU of PIDFILE, on stdout: the
+# one PIDFILE names (qemu_pid_alive), else the first qemu_pids_of_pidfile
+# finds. Status 1 when no QEMU of PIDFILE runs. A launcher that stops a guest
+# or refuses a second launch asks this, never the pidfile alone.
+qemu_guest_pid() {
+    local pid
+    if qemu_pid_alive "$1"; then
+        pid=$(cat "$1" 2>/dev/null) || pid=""
+        pid=${pid//[!0-9]/}
+        [ -z "$pid" ] || { printf '%s\n' "$pid"; return 0; }
+    fi
+    pid=$(qemu_pids_of_pidfile "$1" | head -n 1)
+    [ -n "$pid" ] || return 1
+    printf '%s\n' "$pid"
 }
 # <<< qemu-confine
 
+# >>> stop-guest
+# stop_guest: every live QEMU of OUT stopped (qemu_guest_pid: the one PIDFILE
+# names, else one whose -pidfile resolves to PIDFILE), each waited for
+# (wait_gone), and only once none is left the credential's disk shredded and
+# PIDFILE removed. A QEMU still running after SIGKILL keeps both, status 1:
+# removing the pidfile of a live guest leaves nothing that could stop it.
+stop_guest() {
+    local gpid named n=0
+    while gpid=$(qemu_guest_pid "$PIDFILE"); do
+        n=$((n + 1))
+        [ "$n" -le 8 ] || { bad "a QEMU of ${OUT} (pid ${gpid}) is still found after ${n} stops: ${PIDFILE} and ${CREDS_IMG} kept"; return 1; }
+        named=$(cat "$PIDFILE" 2>/dev/null) || named=""
+        if [ "${named//[!0-9]/}" != "$gpid" ]; then
+            say "the guest of ${OUT} runs as pid ${gpid}, found by its -pidfile (${PIDFILE} missing or naming another process)"
+        fi
+        kill "$gpid" 2>/dev/null || true
+        wait_gone "$gpid" || { bad "guest of ${OUT} (pid ${gpid}) still runs after SIGKILL: ${PIDFILE} and ${CREDS_IMG} kept"; return 1; }
+        ok "guest of ${OUT} (pid ${gpid}) stopped"
+    done
+    [ "$n" -gt 0 ] || say "no guest of ${OUT} running"
+    [ ! -f "$CREDS_IMG" ] || shred -u "$CREDS_IMG" 2>/dev/null || rm -f "$CREDS_IMG"
+    rm -f "$PIDFILE"
+}
+# <<< stop-guest
+
 if [ "$MODE" = stop ]; then
-    if running; then
-        GPID=$(cat "$PIDFILE")
-        kill "$GPID" 2>/dev/null || true
-        wait_gone "$GPID" || die "guest of ${OUT} (pid ${GPID}) still runs after SIGKILL: ${PIDFILE} kept"
-        ok "guest of ${OUT} stopped"
-    else
-        say "no guest of ${OUT} running"
-    fi
-    [ -f "$CREDS_IMG" ] && { shred -u "$CREDS_IMG" 2>/dev/null || rm -f "$CREDS_IMG"; }
-    rm -f "$PIDFILE"; exit 0
+    stop_guest || exit "$EX_CONFIG"
+    exit 0
 fi
 
 # ------------------------------------------------------------------ manifest
@@ -963,7 +1041,7 @@ launch_snp() {
     fi
     [ "$MODE" = measure ] && exit 0
 
-    running && die "a guest of ${OUT} is already running (pid $(cat "$PIDFILE")); --stop it first"
+    ! RUNNING_PID=$(qemu_guest_pid "$PIDFILE") || die "a guest of ${OUT} is already running (pid ${RUNNING_PID}, launched with -pidfile ${PIDFILE}); stop it first: $0 ${OUT} --stop"
     [ -x "$qemu" ] || die "no QEMU at ${qemu} (QEMU=)"
     "$qemu" -object sev-snp-guest,help 2>&1 | grep -q kernel-hashes || die "this QEMU has no kernel-hashes"
     [ -z "$id_block" ] || "$qemu" -object sev-snp-guest,help 2>&1 | grep -q id-block \
@@ -1351,7 +1429,7 @@ launch_tdx() {
     fi
     [ "$MODE" = measure ] && exit 0
 
-    running && die "a guest of ${OUT} is already running (pid $(cat "$PIDFILE")); --stop it first"
+    ! RUNNING_PID=$(qemu_guest_pid "$PIDFILE") || die "a guest of ${OUT} is already running (pid ${RUNNING_PID}, launched with -pidfile ${PIDFILE}); stop it first: $0 ${OUT} --stop"
     command -v "$qemu" >/dev/null || die "no ${qemu} (package qemu-system-x86, or QEMU=)"
     # The ACPI tables are QEMU's: another QEMU build, other tables, another RTMR0.
     local have
