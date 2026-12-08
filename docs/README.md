@@ -24,6 +24,10 @@ shortest path to a first verified result, then the chapters:
 12. [Confidential inference proxy](sdk-python/12-confidential-inference-proxy.md)
 13. [Test kit](sdk-python/13-test-kit.md)
 
+**[What you pin](sdk-python/trust-anchors.md)**: the endpoint of each region,
+the agent package's signing key, the release log and its key, published here
+rather than by the service, so that you check the service against them.
+
 ## The attestation service
 
 What the service is and how to use it, independently of the language:

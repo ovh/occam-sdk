@@ -1,7 +1,7 @@
 ---
 title: "Install and authenticate"
 excerpt: "Install occam-sdk 1.1.0, obtain a client_credentials token for your tenant, and create the tenant key that never leaves your machine"
-updated: 2026-12-05
+updated: 2026-12-08
 status: built
 ---
 
@@ -140,7 +140,8 @@ third row) needs an oCCAM credential:
 
 ## 2. Authenticate to the API
 
-The operator gives you an endpoint, your tenant id and a **confidential
+The operator gives you an endpoint (each region's is published in
+[What you pin](trust-anchors.md)), your tenant id and a **confidential
 OAuth client** whose service account carries your `tenant_id` claim. The
 deployment's own such client is `occam-automation` (the operator's). `OccamClient` takes no
 default `client_id`: pass yours. A client the operator made for you is named `occam-<your tenant>` - the
@@ -177,6 +178,11 @@ What happens:
   back to the `OCCAM_CLIENT_SECRET` environment variable, which exports the
   secret to every child process; prefer the file. With neither, the first call
   raises `AuthError`.
+- **A secret lost or exposed**: oCCAM keeps no copy it can send you again.
+  Ask the operator for a new one: the regeneration stops the previous secret
+  at once, on every machine that holds it (a token already issued with it
+  stays valid until it expires, minutes). Replace the file everywhere the
+  client is used, then check with `client.authenticate()`.
 - `username=` and `password=` switch to the OAuth password grant, for an
   authorization server that offers it; `OCCAM_CLIENT_SECRET` is never sent
   with it. An oCCAM deployment's own clients do not: the

@@ -79,6 +79,10 @@ Everything a tenant and a Relying Party need on **their own** side, in one `pip 
 
 ## Getting started
 
+The service's endpoint for each region, the agent package's signing key and
+the key of its release log are published in this repository, not by the
+service: [What you pin](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/trust-anchors.md).
+
 Start with [Getting started](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/00-getting-started.md):
 verify a genuine AMD report and a signed result offline in five minutes,
 with the sample vectors the package ships (`occam.testing`), then call your

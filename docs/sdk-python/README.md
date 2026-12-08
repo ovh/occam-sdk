@@ -1,7 +1,7 @@
 ---
 title: "oCCAM SDK kit for Python: start here"
 excerpt: "What you are handed, who does what, and the path from an empty tenant to a verified enclave and a released secret"
-updated: 2026-12-04
+updated: 2026-12-08
 status: built
 ---
 
@@ -124,6 +124,7 @@ on its own.
 | 9 | [Bind a node's disk](09-bind-a-node-disk.md) | optional: a node whose `/data` opens only after it attests, its key split 2-of-2 with your releaser, rotated and revoked by you |
 | 10 | [Build a cVM image](10-build-a-confidential-vm-image.md) | optional: your Ubuntu cloud QCOW2 turned by `occam-image` into a cVM (Confidential VM) whose encrypted, dm-verity-checked root and encrypted `/data` open only after it attests, its keys whole, split 2-of-2 or held by your releaser alone (key mode `customer`), and a fourth, `okms`, released by your own OKMS, not available yet (built and tested against a fake OKMS only) - whole, split and `customer` keys verified on real hardware, SEV-SNP and TDX |
 | 11 | [A pool of confidential Kubernetes nodes](11-kubernetes-nodes.md) | occam-sdk 1.1.0, run so far by the operator, not yet by a customer: `occam-k8s` builds a node image, registers it with its join secret, issues its credential, launches, lists and removes N nodes on your VM host, SEV-SNP or TDX, the Kubernetes server never trusted |
+| - | [What you pin](trust-anchors.md) | the endpoint of each region, the agent package's signing key, the release log and its key: the values published outside the service, to check the service against |
 | 13 | [Test your code](13-test-kit.md) | `occam.testing`: the offline vectors and an in-process stub control plane for your own tests, the client's timeout and retries, and the runnable examples that use them |
 | 12 | [Confidential inference from an OpenAI client](12-confidential-inference-proxy.md) | occam-sdk 1.1.0, its `Proxy` driven against a gateway, the command itself not yet run end to end: `occam-ci-proxy` on 127.0.0.1, your OpenAI client's `base_url` changed, every request encrypted to a key born in an attested VM, sent only after that VM is verified |
 
@@ -138,27 +139,34 @@ on its own.
   The example scripts the kit runs (`examples/onboard_tenant.py` and the
   others) are not in the wheel: they are in the checkout and in the
   release's sdist `occam_sdk-1.1.0.tar.gz`;
-- the **endpoint**, for example `https://<domain>`;
+- the **endpoint**, for example `https://<domain>`: the address of each
+  region is published in [What you pin](trust-anchors.md), beside the other
+  values you check the service against;
 - your **tenant id**, a UUID;
 - an **OAuth client id and secret** bound to your tenant (its service
   account carries your `tenant_id` claim). A deployment creates one such
   client, `occam-automation`, bound to its first tenant; for any further
-  customer the operator runs its onboarding tool, which names the client
-  `occam-<your tenant>` and hands you `onboarding.json` (no secret in it)
-  beside the secret file.
+  customer the operator creates the client from its dashboard or with its
+  onboarding tool, names it `occam-<your tenant>` and hands you
+  `onboarding.json` (no secret in it) beside the secret file. The secret is
+  shown to the operator once and kept nowhere: a lost one is replaced, never
+  sent again.
   Pass your client id as `client_id=` and `--client-id` everywhere: the SDK
   its commands and its examples require it, and none assumes a client;
 - optionally a **dashboard sign-in**: your e-mail and a temporary password,
   which Keycloak's login page, where the dashboard's *Sign in* button sends
   you, asks you to replace at the first sign-in
   ([Troubleshooting](07-troubleshooting.md#authentication));
-- the **agent signing-key fingerprint** the operator publishes, to pin the
-  agent package at install;
+- the **agent signing-key fingerprint**, to pin the agent package at
+  install: published in [What you pin](trust-anchors.md), which is where you
+  compare it;
 - the **region name**: `eu-west-gra`, lower case. There is no default
   anywhere in the product;
-- in `tee` mode, the **decision-plane measurement** the operator publishes -
-  one value for every decision-plane guest -
-  so that you can check who signs your results.
+- in `tee` mode, the **decision plane** you accept: the release log and the
+  key that signs it ([What you pin](trust-anchors.md)), so that your releaser
+  accepts each new decision plane the log names; or one measurement you pin
+  yourself, the same for every decision-plane guest, to be replaced after
+  each deployment.
 
 **On your side:**
 

@@ -196,7 +196,7 @@ Have these ready before you start:
 - the launch profile's firmware (`occam-image build --firmware` fetches and
   checks it) and the agent binary (`occam-agent fetch --cp https://<domain>
   --signing-key-sha256 <fingerprint> --out occam-agent`, checked against the
-  signing-key fingerprint your operator gave you);
+  signing-key fingerprint [What you pin](trust-anchors.md) publishes);
 - an AMD SEV-SNP or Intel TDX host to boot the image on.
 
 ## What you need from your operator
@@ -208,7 +208,10 @@ you:
   client**: its id (`occam-<your tenant>`) and its secret. Every command and
   example that calls the API takes the client as `--client-id` and assumes
   none;
-- the **agent package's signing-key fingerprint**. `occam-agent fetch --cp
+- the **agent package's signing-key fingerprint**, also published, with the
+  endpoint of each region and the release log's key, in
+  [What you pin](trust-anchors.md): compare what you are given with it.
+  `occam-agent fetch --cp
   https://<domain> --signing-key-sha256 <fingerprint> --out occam-agent`
   downloads the agent package the control plane serves, verifies it against
   that fingerprint and writes the agent binary `occam-image build` takes;

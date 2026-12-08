@@ -476,7 +476,8 @@ Download, then run: `curl -sf … | sudo bash` hides a failed download, since
 without a word. `install.sh` is the agent's installer as the control plane serves
 it. It detects the TEE, installs the signed `.deb`, writes
 `/etc/occam/agent.env` and a hardened systemd unit, and starts the agent.
-**Pin the signing key.** Without `--signing-key-sha256` the key is fetched
+**Pin the signing key**, with the fingerprint published in
+[What you pin](trust-anchors.md). Without `--signing-key-sha256` the key is fetched
 from the same origin as the package and the check proves nothing. Name the
 version: `--version latest` asks the control plane, and a failed lookup or
 a version that is not `MAJOR.MINOR.PATCH` stops the installer

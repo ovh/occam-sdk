@@ -123,7 +123,7 @@ New for this chapter:
   ```bash
   # your machine
   occam-agent fetch --cp https://<domain> \
-      --signing-key-sha256 <the agent signing-key fingerprint the operator gave you> \
+      --signing-key-sha256 <the agent signing-key fingerprint, published in trust-anchors.md> \
       --out occam-agent
   # signing key  the pinned one (…)
   # package      occam-agent 1.x.y, sha256 …, listed in the signed CHECKSUMS.txt
@@ -560,7 +560,9 @@ of it), the time to reproduce it or object. In occam-sdk 1.1.0: releasers
 run by the operator read the published log; no customer's releaser has run
 against it yet.
 
-Take the release key's public half once, from the bucket
+Take the release key's public half once, from
+[What you pin](trust-anchors.md), which prints it with its key id and the
+region's log address, or from the bucket
 (`https://<storage-host>/release-log/release-key.pub.pem`) or from your operator, and **compare its key id
 with one you obtained outside the control plane** (the operator's
 announcement, your contract): `python -c "from occam import release_statement as r;
