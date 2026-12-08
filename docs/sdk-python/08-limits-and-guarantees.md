@@ -107,6 +107,7 @@ in the default configuration says so.
 |---|---|
 | read or use your tenant key | **cannot**: it never leaves your machine |
 | act on your tenant through the API | **can**: it holds the `occam-admin` role and administers Keycloak, where your OAuth client is an object it creates, rotates or disables. What such a caller changes is bounded by the rows below: where gate 2 and signed policies hold, what your key did not sign is refused |
+| give you a new key when you lost yours | **cannot**, by design: no route removes a key, and a rotation needs your outgoing key's signature. The recovery is a new tenant ([If your key is lost](03-enrol-your-enclave.md#if-your-key-is-lost)) |
 | widen your enrolment whitelist | **refused** at enrolment when gate 2 is required. Without it, nothing stops this |
 | change a policy row, or detach an enclave from its policy | **refused** and recorded, under signed policies. Unsigned: a changed row applies silently; an enclave detached from its policy is refused |
 | replace your key with one of its own | **refused** without a rotation signed by your outgoing key: every reader verifies your key as the last link of an insert-only chain, and the key column must equal it (observed). Clearing your key entirely switches you back to unsigned mode, and results then lack the `policy` claim, which `require_signed_policy` refuses |

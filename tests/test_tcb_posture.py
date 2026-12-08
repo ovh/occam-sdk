@@ -28,6 +28,15 @@ BASE = tp.packaged_baseline()
 _nv = json.loads(tp.packaged_baseline_path().read_text(encoding="utf-8"))
 _nv["amd"][0]["fixed"]["Milan"] = {"firmware": None, "sev_firmware": "SEV 1.3A.03", "min": None}
 BASE_NO_MILAN = tp.load_baseline(json.dumps(_nv))
+# The packaged baseline cut to AMD-SB-3059, as revision 3 had it: since
+# revision 4, AMD-SB-3058 names Turin alone and AMD-SB-3054 no Genoa, so no
+# Milan or Genoa platform can be current under the packaged baseline (a
+# generation absent from a bulletin is no_value). The rules that need one
+# current are tested on this one.
+_one = json.loads(tp.packaged_baseline_path().read_text(encoding="utf-8"))
+_one["amd"] = [b for b in _one["amd"] if b["id"] == "AMD-SB-3059"]
+BASE_ONE = tp.load_baseline(json.dumps(_one))
+MILAN_31 = {"bl": 3, "tee": 0, "snp": 31, "ucode": 200}
 MILAN_24 = {"bl": 3, "tee": 0, "snp": 24, "ucode": 200}
 REF_TURIN = {"fmc": 1, "bl": 3, "tee": 2, "snp": 6, "ucode": 98}  # TCB 0103020600000062
 FIXED_TURIN = dict(REF_TURIN, snp=8)
@@ -87,9 +96,16 @@ def test_the_digest_is_the_files_bytes():
 
 
 def test_the_derived_baseline_per_generation():
+    # Component by component the highest of the bulletins naming the
+    # generation; the bulletins that do not name it listed, in file order.
     assert tp.required_tcb(BASE, "Turin") == ({"snp": 8}, [])
-    assert tp.required_tcb(BASE, "Milan") == ({"snp": 31}, [])
-    assert tp.required_tcb(BASE_NO_MILAN, "Milan") == ({}, ["AMD-SB-3059"])
+    assert tp.required_tcb(BASE, "Milan") == ({"snp": 31}, ["AMD-SB-3058"])
+    assert tp.required_tcb(BASE, "Genoa") == ({"snp": 30}, ["AMD-SB-3054", "AMD-SB-3058"])
+    assert tp.required_tcb(BASE_NO_MILAN, "Milan") == ({"snp": 30}, ["AMD-SB-3059", "AMD-SB-3058"])
+    assert tp.required_tcb(BASE_ONE, "Milan") == ({"snp": 31}, [])
+    _nv_one = copy.deepcopy(_one)
+    _nv_one["amd"][0]["fixed"]["Milan"] = {"firmware": None, "sev_firmware": "SEV 1.3A.03", "min": None}
+    assert tp.required_tcb(tp.load_baseline(json.dumps(_nv_one)), "Milan") == ({}, ["AMD-SB-3059"])
 
 
 @pytest.mark.parametrize("mutate,rule", [
@@ -114,7 +130,10 @@ def test_the_reference_turin_tcb_is_behind_amd_sb_3059():
     claim = tp.snp_posture(BASE, "Turin", snp_levels(REF_TURIN))
     assert claim["verdict"] == "behind" and claim["level"] == "lowest_of_committed_launch"
     assert claim["generation"] == "Turin"
-    assert claim["advisories"] == [{"id": "AMD-SB-3059", "status": "behind", "missing": {"snp": 8}}]
+    assert claim["advisories"] == [{"id": "AMD-SB-3059", "status": "behind", "missing": {"snp": 8}},
+                                   {"id": "AMD-SB-3037", "status": "met"},
+                                   {"id": "AMD-SB-3054", "status": "met"},
+                                   {"id": "AMD-SB-3058", "status": "met"}]
     assert claim["baseline"] == {"revision": BASE.revision, "digest": BASE.digest}
 
 
@@ -129,16 +148,30 @@ def test_the_key_that_signed_is_judged_too():
 
 
 def test_a_generation_without_a_value_is_unknown_never_current():
-    claim = tp.snp_posture(BASE_NO_MILAN, "Milan", snp_levels(MILAN_24))
+    # Every value given is met; the bulletins without one keep it unknown.
+    claim = tp.snp_posture(BASE_NO_MILAN, "Milan", snp_levels(MILAN_31))
     assert claim["verdict"] == "unknown"
-    assert claim["advisories"] == [{"id": "AMD-SB-3059", "status": "no_value"}]
+    assert claim["advisories"] == [{"id": "AMD-SB-3059", "status": "no_value"},
+                                   {"id": "AMD-SB-3037", "status": "met"},
+                                   {"id": "AMD-SB-3054", "status": "met"},
+                                   {"id": "AMD-SB-3058", "status": "no_value"}]
+    # A bulletin that does not name the generation is no value too: the
+    # packaged baseline's AMD-SB-3058 names Turin alone.
+    claim = tp.snp_posture(BASE, "Milan", snp_levels(MILAN_31))
+    assert claim["verdict"] == "unknown"
+    assert [a["id"] for a in claim["advisories"] if a["status"] == "no_value"] == ["AMD-SB-3058"]
+    # A value behind still decides over one missing.
+    assert tp.snp_posture(BASE_NO_MILAN, "Milan", snp_levels(MILAN_24))["verdict"] == "behind"
 
 
 def test_milan_is_judged_against_snp_31():
     claim = tp.snp_posture(BASE, "Milan", snp_levels(MILAN_24))
     assert claim["verdict"] == "behind"
-    assert claim["advisories"] == [{"id": "AMD-SB-3059", "status": "behind", "missing": {"snp": 31}}]
-    assert tp.snp_posture(BASE, "Milan", snp_levels(dict(MILAN_24, snp=31)))["verdict"] == "current"
+    assert claim["advisories"] == [{"id": "AMD-SB-3059", "status": "behind", "missing": {"snp": 31}},
+                                   {"id": "AMD-SB-3037", "status": "behind", "missing": {"snp": 30}},
+                                   {"id": "AMD-SB-3054", "status": "behind", "missing": {"snp": 30}},
+                                   {"id": "AMD-SB-3058", "status": "no_value"}]
+    assert tp.snp_posture(BASE_ONE, "Milan", snp_levels(MILAN_31))["verdict"] == "current"
 
 
 def test_no_baseline_is_unknown():
@@ -265,8 +298,10 @@ def test_an_unknown_key_of_the_claim_is_ignored():
 def test_the_result_exposes_its_claim_and_its_advisories():
     r = result(levels=snp_levels(REF_TURIN))
     assert r.tcb_posture["verdict"] == "behind"
-    (a,) = r.advisories()
+    items = {a.id: a for a in r.advisories()}
+    a = items.pop("AMD-SB-3059")
     assert (a.id, a.status, a.missing) == ("AMD-SB-3059", "behind", {"snp": 8})
+    assert {i: x.status for i, x in items.items()} == {"AMD-SB-3037": "met", "AMD-SB-3054": "met", "AMD-SB-3058": "met"}
     assert "CVE-2026-0462" in a.cves and a.url.startswith("https://www.amd.com/")
 
 
@@ -291,7 +326,9 @@ def test_a_tdx_claim_of_before_is_recomputed_and_said_so():
 def test_a_claim_that_disagrees_is_reported():
     lie = tp.snp_posture(BASE, "Turin", snp_levels(FIXED_TURIN))
     r = result(levels=snp_levels(REF_TURIN), claim=lie)
-    (a,) = tp.list_advisories(r)
+    items = {a.id: a for a in tp.list_advisories(r)}
+    a = items.pop("AMD-SB-3059")
+    assert not any(x.disagrees for x in items.values())
     assert a.disagrees and (a.claim_status, a.recomputed_status, a.status) == ("met", "behind", "behind")
 
 
@@ -302,7 +339,9 @@ def test_a_claim_behind_over_levels_that_meet_stays_behind():
     r = result(levels=snp_levels(FIXED_TURIN), claim=behind)
     view = tp.posture_of(r)
     assert view.verdict == "behind"
-    (a,) = view.advisories
+    items = {a.id: a for a in view.advisories}
+    a = items.pop("AMD-SB-3059")
+    assert not any(x.disagrees for x in items.values())
     assert a.disagrees and (a.claim_status, a.recomputed_status, a.status) == ("behind", "met", "behind")
     assert a.missing == {"snp": 8}
 
@@ -356,25 +395,34 @@ def test_require_does_not_take_a_current_claim_over_a_behind_recomputation_of_an
 
 def test_require_on_genoa_needs_the_generation_or_the_same_baseline():
     genoa = {"bl": 9, "tee": 0, "snp": 30, "ucode": 200}
-    # A claim that names no generation (a generation the verifier did not
-    # know): not recomputed, the claim accepted on this very baseline only.
-    claim = tp.snp_posture(BASE, "Genoa", snp_levels(genoa))
+    # On a baseline where every bulletin gives Genoa a value (BASE_ONE): a
+    # claim that names no generation (a generation the verifier did not
+    # know) is not recomputed, and accepted on this very baseline only.
+    claim = tp.snp_posture(BASE_ONE, "Genoa", snp_levels(genoa))
     claim.pop("generation")
     r = result(levels=snp_levels(genoa), claim=claim)
-    assert require_tcb_posture(r, current=True).recomputed is None
-    doc = json.loads(tp.packaged_baseline_path().read_text(encoding="utf-8"))
-    doc["revision"] += 1
+    assert require_tcb_posture(r, current=True, baseline=BASE_ONE).recomputed is None
+    later = copy.deepcopy(_one)
+    later["revision"] += 1
     with pytest.raises(VerificationError, match="another baseline"):
-        require_tcb_posture(r, current=True, baseline=tp.load_baseline(json.dumps(doc)))
-    assert require_tcb_posture(r, current=True, generation="Genoa").recomputed.verdict == "current"
+        require_tcb_posture(r, current=True, baseline=tp.load_baseline(json.dumps(later)))
+    # Given the generation, it is recomputed.
+    assert require_tcb_posture(r, current=True, generation="Genoa",
+                               baseline=BASE_ONE).recomputed.verdict == "current"
     # The generation the claim names is recomputed with.
-    named = result(levels=snp_levels(genoa), generation="Genoa")
-    assert require_tcb_posture(named, current=True).recomputed.verdict == "current"
+    named = result(levels=snp_levels(genoa), generation="Genoa", claim=tp.snp_posture(BASE_ONE, "Genoa",
+                                                                                      snp_levels(genoa)))
+    assert require_tcb_posture(named, current=True, baseline=BASE_ONE).recomputed.verdict == "current"
+    # Under the packaged baseline the same platform is unknown, never current:
+    # AMD-SB-3054 and AMD-SB-3058 give Genoa no value.
+    packaged = result(levels=snp_levels(genoa), generation="Genoa")
+    with pytest.raises(VerificationError, match="unknown, not current"):
+        require_tcb_posture(packaged, current=True)
 
 
 def test_require_refuses_unknown_under_current():
-    r = result(levels=snp_levels(MILAN_24), generation="Milan",
-               claim=tp.snp_posture(BASE_NO_MILAN, "Milan", snp_levels(MILAN_24)))
+    r = result(levels=snp_levels(MILAN_31), generation="Milan",
+               claim=tp.snp_posture(BASE_NO_MILAN, "Milan", snp_levels(MILAN_31)))
     with pytest.raises(VerificationError, match="unknown, not current"):
         require_tcb_posture(r, current=True, generation="Milan", baseline=BASE_NO_MILAN)
 
@@ -423,7 +471,7 @@ def test_host_report_lines():
     assert fields[:6] == ["advisory", "AMD-SB-3059", "behind", "snp=6<8", "TurinPI_1.0.0.C", "SEV 1.3A.0A"]
     assert fields[7] == "CVE-2026-0462"
     assert tp.host_report_lines(BASE, "Turin", FIXED_TURIN)[1:3][0] == "verdict|current"
-    milan = tp.host_report_lines(BASE_NO_MILAN, "Milan", MILAN_24)
+    milan = tp.host_report_lines(BASE_NO_MILAN, "Milan", MILAN_31)
     assert milan[1] == "verdict|unknown" and milan[2].split("|")[2:5] == ["no_value", "-", "-"]
     milan = tp.host_report_lines(BASE, "Milan", MILAN_24)
     assert milan[1] == "verdict|behind" and milan[2].split("|")[2:5] == ["behind", "snp=24<31", "MilanPI-SP3_1.0.0.L"]

@@ -222,7 +222,8 @@ def load_or_create_key(path: pathlib.Path, create: bool, password: bytes | None 
     state = "encrypted under --key-password-file" if password else "NOT encrypted (no --key-password-file)"
     say(f"new key written to {path}, {state}, read back and checked to sign. BACK IT UP NOW (and its "
         "password): it is the only way to sign for your tenant, and once registered, losing it locks the "
-        "tenant out of new whitelists, policy sets and enrolment credentials.")
+        "tenant out of new whitelists, policy sets and enrolment credentials, and nobody can reset or "
+        "replace it: a lost key means a new tenant.")
     return written
 
 

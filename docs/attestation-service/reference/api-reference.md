@@ -1,7 +1,7 @@
 ---
 title: "Attestation Service - API reference"
 excerpt: "Every path, who may call it, and what it refuses"
-updated: 2026-12-05
+updated: 2026-12-08
 status: built
 ---
 
@@ -596,11 +596,38 @@ status and its code (an older service answered every one of these `400 OCCAM_ERR
 | Answer | Meaning | Fix |
 |---|---|---|
 | `400 OCCAM_ERR_001` "Quote verification failed" | the report did not verify: bad chain or signature, binding mismatch, a report version outside 2 to 5, an `encryption_pubkey` that is empty or not a P-256 point; or the request names a refused TEE type (`AMD_MI300X`, `NVIDIA_B300_CC`), answered with a sentence that says so. A refusal of the platform's TCB is `OCCAM_ERR_008` and a verifier that cannot decide is `503`, not this code. A CSR that is not PKCS#10, or whose self-signature fails, is this code, with a message that starts `CSR refused:` and names the cause, answered before the enrolment nonce is spent, nothing audited and no node counted on the credential, at enrolment and renewal alike; an older service answers it `503 OCCAM_ERR_012` after the nonce is spent (the quote binds the CSR, so only a broken agent sends one) | Give the operator the `request_id` |
-| `400 OCCAM_ERR_008` "The platform's TCB was refused: on Intel TDX, Intel's TCB status for this platform or its TDX module is neither UpToDate nor SwHardeningNeeded, or none could be obtained; on AMD SEV-SNP, the platform's TCB is below the operator's floor (OCCAM_SNP_MIN_TCB), or AMD revoked its VCEK. Update the platform's firmware, or ask the operator" | The platform's TCB, not its quote: on Intel TDX, Intel's verdict for the platform (its PCK) or its TDX module is `OutOfDate` or another status the verifier never accepts, whatever the policy, or none could be had; on AMD SEV-SNP, the committed TCB or the signing VCEK's is below `OCCAM_SNP_MIN_TCB`, or the VCEK is revoked | Update the platform's firmware (BIOS, microcode, TDX module), or ask the operator. The unit restarts the agent every 5 s and each attempt is refused the same way until the firmware changes; under `--claim-once` it exits 1 and the measured boot stops |
+| `400 OCCAM_ERR_008`, a sentence that names the status and its cause ([below](#when-the-platforms-tcb-is-refused)) | The platform's TCB, not its quote: on Intel TDX, Intel's verdict for the platform (its PCK) or its TDX module is `OutOfDate` or another status the verifier never accepts, whatever the policy, or none could be had; on AMD SEV-SNP, the committed, launch or signing VCEK's TCB is below `OCCAM_SNP_MIN_TCB`, or the VCEK is revoked | What the sentence says: update the platform's firmware (BIOS, microcode, TDX module), or ask the operator when it names the service's side. The unit restarts the agent every 5 s and each attempt is refused the same way until the firmware changes; under `--claim-once` it exits 1 and the measured boot stops |
 | `503 OCCAM_ERR_012` "Service temporarily unavailable" | verifier-svc unreachable, or unable to decide (collateral, PCK cache, KMS, an internal fault): the service's fault | None in the guest: the agent retries, and `--claim-once` exits 75 |
 | `503 OCCAM_ERR_016` | verifier-svc could not store its audit entry | As above |
 
 None of these spends the nonce, and none is audited (next section).
+
+#### When the platform's TCB is refused
+
+The verifier checks the platform's TCB before any policy: on Intel TDX it
+accepts Intel's `UpToDate` and `SwHardeningNeeded` only, on AMD SEV-SNP a TCB
+at or above the operator's floor (`OCCAM_SNP_MIN_TCB`) whose VCEK AMD has not
+revoked. No policy loosens this, `permissive` included. The
+`message` of the `400 OCCAM_ERR_008` says which case it is and what is behind,
+and ends with:
+
+> No policy can admit it: the verifier checks the platform's TCB before any policy, whatever its level, permissive included
+
+
+| The sentence starts | What it means | What to do |
+|---|---|---|
+| "Intel's TCB status for this platform (FMSPC ...) is OutOfDate: platform level ..., TDX module major version ... SVN ... ..., Quoting Enclave ...; advisories INTEL-SA-..." | Intel graded the platform against a level it publishes. Each part carries Intel's own verdict, so the one that is not `UpToDate` is the part behind: the platform level (BIOS and microcode), the TDX module, or the Quoting Enclave. The advisories are the Intel security advisories the matched level is affected by | Update the host's BIOS, microcode and TDX module to the level Intel lists as `UpToDate`, then enrol again |
+| "Intel's TCB status for this platform is Unknown: the platform is below every TCB level Intel publishes for its FMSPC" | Intel's TCB information for the platform was obtained and verified, and the platform matches none of its levels | Update the host's BIOS, microcode and TDX module |
+| "Intel's TCB status for this platform could not be obtained (Unknown)" | The verifier could not fetch or verify Intel's collateral for this platform. The service's side, not the platform's | Ask the operator, with the time and the `request_id` |
+| "Intel's TCB status for this platform is Revoked" | Intel revoked the platform's PCK certificate or the CA that issued it | Ask Intel's support for the platform |
+| "The platform's TCB is OutOfDate: the TCB the platform's firmware committed to is below the operator's floor (fmc=... bl=... tee=... snp=... ucode=... against ...)" | SEV-SNP: the committed TCB, read against the floor; "the TCB the guest was launched under" and "the TCB of the VCEK that signed the report" are the two other levels held to it | Update the host's SEV-SNP firmware and microcode until the level reaches the floor, or ask the operator about the floor |
+| "The platform's TCB is Revoked: AMD revoked the VCEK that signed the report" | SEV-SNP: AMD revoked the signing key | Update the host's SEV-SNP firmware |
+
+An attestation refused for its TCB is recorded with the same sentence in its
+`fail_reason`, behind `Verification failed (OCCAM_ERR_008): `, and its
+`fail_code` is `platform_tcb_rejected`. A service of an earlier release
+answered the enrolment with one fixed sentence that named every case at once,
+and recorded the attestation as `Verification failed (OCCAM_ERR_008)` alone.
 
 #### Which enrolment refusals are audited
 

@@ -71,9 +71,12 @@ _TABLE = (
         "Register the measurement the node really has, then sign the whitelist again with your tenant key."),
     ErrorCodeInfo(
         "OCCAM_ERR_008", "TcbNonCompliant",
-        "The platform's TCB was refused: below the operator's floor, revoked by the manufacturer, or not "
-        "acceptable to the policy.",
-        "Update the platform's firmware (or TDX module), or ask the operator about the floor in force."),
+        "The platform's TCB was refused before any policy (permissive included): the message names "
+        "Intel's status and the part behind (platform level, TDX module, Quoting Enclave, advisories), "
+        "Intel's collateral not obtained, or the SEV-SNP level against the operator's floor.",
+        "Update the part the message names (BIOS, microcode, TDX module, SEV-SNP firmware); ask the "
+        "operator when it says Intel's collateral could not be obtained. A permissive policy changes "
+        "nothing."),
     ErrorCodeInfo(
         "OCCAM_ERR_009", "PolicyViolation",
         "The change would leave the tenant's signed policy set unsigned, or an attestation failed its "

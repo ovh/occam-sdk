@@ -81,7 +81,9 @@ security bulletins oCCAM tracks (section 4b): it reads the platform TCB with
 installs nothing), and prints one line per bulletin: `[PASS] ... met`,
 `[WARN] ... behind` naming the components missing, the firmware package
 (PI) and SEV firmware to install and the bulletin's page, `[INFO] ...
-no_value` when the bulletin gives no value for this processor generation.
+no_value` when the bulletin gives no value for this processor generation,
+`[PASS] ... not affected` when the bulletin leaves this generation out, AMD
+believing it not affected.
 Without snphost it prints what the generation needs. A BIOS update stops
 every guest on the server at its reboot; relaunch them after it so that
 their launch level moves.

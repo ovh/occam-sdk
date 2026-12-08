@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - TEE support matrix"
 excerpt: "Per TEE: what is checked, against which root of trust, and what state it is in"
-updated: 2026-12-03
+updated: 2026-12-08
 status: built
 ---
 
@@ -422,12 +422,11 @@ enrolment or a renewal answers by the class of the refusal:
 
 - a refusal of the platform's TCB - the rows *Floor violation (`OutOfDate`)*
   and *TDX attestation refused on Intel's TCB verdict* below, `Unknown`
-  included, and a VCEK under an ASK AMD revoked - is `400 OCCAM_ERR_008`, with one fixed
-  message: "The platform's TCB was refused: on Intel TDX, Intel's TCB status
-  for this platform or its TDX module is neither UpToDate nor
-  SwHardeningNeeded, or none could be obtained; on AMD SEV-SNP, the
-  platform's TCB is below the operator's floor (OCCAM_SNP_MIN_TCB), or AMD
-  revoked its VCEK. Update the platform's firmware, or ask the operator";
+  included, and a VCEK under an ASK AMD revoked - is `400 OCCAM_ERR_008`,
+  with a message that names the status and its cause (Intel's verdict on
+  the platform level, the TDX module and the Quoting Enclave, Intel's
+  collateral not obtained, the SEV-SNP level against the floor) and says no
+  policy admits it ([every sentence](api-reference.md#when-the-platforms-tcb-is-refused));
 - verifier-svc unreachable or unable to decide (collateral not fetched, a
   cache or key service down) is `503 OCCAM_ERR_012`, and its audit entry not
   stored `503 OCCAM_ERR_016`: the agent retries both;

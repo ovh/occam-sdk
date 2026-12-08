@@ -1,7 +1,7 @@
 {
   "schema": "occam-tcb-baseline/v1",
-  "revision": 3,
-  "issued": "2026-12-01",
+  "revision": 4,
+  "issued": "2026-12-08",
   "amd": [
     {
       "id": "AMD-SB-3059",
@@ -14,10 +14,43 @@
         "Genoa": {"firmware": "GenoaPI_1.0.0.K", "sev_firmware": "SEV 1.3A.04", "min": {"snp": 30}},
         "Milan": {"firmware": "MilanPI-SP3_1.0.0.L", "sev_firmware": "SEV 1.3A.03", "min": {"snp": 31}}
       }
+    },
+    {
+      "id": "AMD-SB-3037",
+      "cves": ["CVE-2025-0027", "CVE-2025-29940", "CVE-2025-52535", "CVE-2025-52537", "CVE-2025-54503", "CVE-2025-54504", "CVE-2025-54506", "CVE-2025-54508", "CVE-2025-62620", "CVE-2025-62621"],
+      "published": "2026-11-10",
+      "summary": "AMD Secure Encrypted Virtualization (SEV) Vulnerabilities",
+      "source": "https://www.amd.com/en/resources/product-security/bulletin/AMD-SB-3037.html",
+      "fixed": {
+        "Turin": {"firmware": "TurinPI_1.0.0.A", "sev_firmware": "TurinPI_1.0.0.A", "min": {"snp": 6}},
+        "Genoa": {"firmware": "GenoaPI_1.0.0.J", "sev_firmware": "GenoaPI_1.0.0.J", "min": {"snp": 29}},
+        "Milan": {"firmware": "MilanPI-SP3_1.0.0.K", "sev_firmware": "MilanPI-SP3_1.0.0.K", "min": {"snp": 30}}
+      }
+    },
+    {
+      "id": "AMD-SB-3054",
+      "cves": ["CVE-2025-54501"],
+      "published": "2026-11-10",
+      "summary": "Improper Access Control in Debug Interface May Allow Compromise of RMP-Protected Memory",
+      "source": "https://www.amd.com/en/resources/product-security/bulletin/AMD-SB-3054.html",
+      "fixed": {
+        "Turin": {"firmware": "TurinPI_1.0.0.A", "sev_firmware": "TurinPI_1.0.0.A", "min": {"snp": 6}},
+        "Milan": {"firmware": "MilanPI-SP3_1.0.0.K", "sev_firmware": "MilanPI-SP3_1.0.0.K", "min": {"snp": 30}}
+      }
+    },
+    {
+      "id": "AMD-SB-3058",
+      "cves": ["CVE-2025-54507"],
+      "published": "2026-11-10",
+      "summary": "AMD Secure Encrypted Virtualization (SEV) Vulnerability",
+      "source": "https://www.amd.com/en/resources/product-security/bulletin/AMD-SB-3058.html",
+      "fixed": {
+        "Turin": {"firmware": "TurinPI_1.0.0.8", "sev_firmware": "TurinPI_1.0.0.8", "min": {"snp": 5}}
+      }
     }
   ],
   "intel": {
-    "advisories_of_interest": [],
+    "advisories_of_interest": ["INTEL-SA-01010", "INTEL-SA-01070", "INTEL-SA-01192"],
     "tdx_platforms": {
       "00a06d080000": {"tcb_evaluation": 22, "tdx_modules": ["TDX_01", "TDX_03"], "source": "https://api.trustedservices.intel.com/tdx/certification/v4/tcb?fmspc=00a06d080000&update=early"},
       "70a06d070000": {"tcb_evaluation": 22, "tdx_modules": ["TDX_01", "TDX_03"], "source": "https://api.trustedservices.intel.com/tdx/certification/v4/tcb?fmspc=70a06d070000&update=early"},

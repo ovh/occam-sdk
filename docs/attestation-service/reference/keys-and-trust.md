@@ -664,7 +664,7 @@ the record of its releases is your OKMS's own, not oCCAM's.
 | The audit data key's row (`audit_data_keys`) | Every format-2 audit entry of that tenant and epoch becomes unreadable; its chain still verifies. `occam` cannot delete or update the row |
 | `T_<region>_<tid8>_HMAC` | The audit chain key can no longer be unwrapped, so nothing can be MACed or verified. The entries survive, but the proof that they were not edited does not |
 | `T_<region>_<tid8>_WLMAC` | Gate 1 stops working: no whitelist row can be verified, so every enrolment is refused instead of being admitted unchecked. It fails closed. The entries survive, and registering each measurement again re-authenticates it |
-| The tenant signing key | Not an oCCAM key. The tenant cannot sign a new whitelist or policy set, and cannot rotate, since rotation needs the outgoing key. Enrolments and attestations keep passing on the last signed set until something changes it |
+| The tenant signing key | Not an oCCAM key. The tenant cannot sign a new whitelist or policy set, and cannot rotate, since rotation needs the outgoing key. Enrolments and attestations keep passing on the last signed set until something changes it, but no new enrolment credential can be issued. Nobody can reset or replace it, the operator included: the recovery is a new tenant |
 | A `tee` result key | Nothing is lost: it is regenerated at the next boot, with new evidence |
 | One share of the disk key | The node's `/data` cannot be opened. With the other share alone, the key cannot be rebuilt |
 | A split image's `root.kept` or `data.kept` | No cVM of that image can open its root or its `/data`. Rebuild and register a new image |

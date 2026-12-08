@@ -300,7 +300,11 @@ reads `tenant.pem` back with its password and makes it sign; then it prints a
 reminder: this file and its password are the **only way to sign** for your
 tenant, back both up now, apart from each other, because once the public key
 is registered, losing either locks the tenant out of new whitelists, policy
-sets and enrolment credentials. `occam-keys show tenant.pem
+sets and enrolment credentials. Nobody can reset or replace a lost key, the
+operator included: the recovery is a new tenant
+([Enrol, *If your key is lost*](03-enrol-your-enclave.md#if-your-key-is-lost)).
+So create it on a machine you keep, never on a throwaway VM or a CI runner
+without secret storage. `occam-keys show tenant.pem
 --password-file tenant.pass` prints the key's values again later. The same
 from Python:
 

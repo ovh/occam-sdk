@@ -13,6 +13,21 @@ still change between releases.
 
 ### Onboarding
 
+- **A platform's TCB refusal says why.** `OCCAM_ERR_008`'s explanation in
+  `occam.error_codes` now says what the service's message names: Intel's
+  status and the part behind (platform level, TDX module, Quoting Enclave,
+  advisories), Intel's collateral not obtained, or the SEV-SNP level
+  against the operator's floor, and that no policy admits the platform,
+  `permissive` included.
+- **A lost tenant key is a new tenant, and every message says so.** The
+  key is write-once by design: no route removes it, a rotation needs the
+  outgoing key, and the operator can do neither. `occam-keys genkey`'s
+  reminder, `occam-doctor`'s `key_not_registered_one` advice and
+  `examples/onboard_tenant.py --create-key` said "ask the operator" or "only
+  the operator can"; they now say the recovery is a new tenant, and warn
+  against creating the key on a machine you will not keep. Page 03 of the
+  guide has a section, *If your key is lost*: what keeps running, what is
+  refused (with each refusal's text), and how to start over.
 - **`occam-doctor`** (and `OccamClient.check_setup()`): a read-only
   diagnosis of your setup, in order: configuration, token, the tenant your
   token carries, the service and its version, your signing key registered,
@@ -133,9 +148,31 @@ What this release does not hand you:
 
 ### Firmware posture
 
+- **A generation a bulletin does not affect.** An AMD entry of the baseline
+  may name `not_affected`: the processor generations the bulletin leaves
+  out, AMD believing them not affected (AMD-SB-3058 names Turin only). Such
+  a generation is `met` on that bulletin instead of `no_value`, so a Milan
+  or Genoa platform can be `current` once every bulletin that does name it
+  is met. `occam.tcb_posture` reads and checks the key as the service does
+  (a known generation, never one the entry fixes), `required_tcb` and
+  `right_firmware` leave such a generation out of a bulletin's requirement
+  (`bulletins_not_affected`), and `occam-host audit` prints `[PASS] ... not
+  affected`. The baseline shipped today names none: the first revision
+  that does takes effect with it.
+- **Baseline revision 4** is the packaged baseline: it
+  adds AMD-SB-3037, AMD-SB-3054 and AMD-SB-3058 beside AMD-SB-3059, so
+  `right_firmware` names a newer firmware for Milan and Turin, and a
+  platform `current` under revision 3 may be `behind` under it. A result
+  the service judged with revision 3 is recomputed by this reader with
+  revision 4 and the two baselines are named in the difference; pass
+  `baseline=` to judge with another file.
+- `occam-host audit` read the OKMS client certificate's date, and each
+  decision-plane guest's, as unread: under the audit's `IFS` the verdict
+  and the day count came back in one word. Both are read again; an
+  expiring or expired certificate is reported.
 - `occam.tcb_posture` reads oCCAM's security-bulletin baseline (schema
-  `occam-tcb-baseline/v1`, revision 3, shipped as package data and read with
-  `packaged_baseline()`; revisions 1 and 2 still load) and the posture claim
+  `occam-tcb-baseline/v1`, revision 4, shipped as package data and read with
+  `packaged_baseline()`; earlier revisions still load) and the posture claim
   a result carries, `cpu_claims.tcb_posture` (`current`, `behind` or
   `unknown`, and per bulletin `met`, `behind` with what it misses, or
   `no_value`), and recomputes it from the result's own TCB levels. On AMD

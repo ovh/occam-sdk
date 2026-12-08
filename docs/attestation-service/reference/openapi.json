@@ -4448,8 +4448,8 @@
                 "updated_at": "2026-09-07T09:14:02Z",
                 "tcb_posture": {
                   "baseline": {
-                    "revision": 3,
-                    "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                    "revision": 4,
+                    "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                   },
                   "generation": "Turin",
                   "level": "lowest_of_committed_launch_signing",
@@ -4530,8 +4530,8 @@
                 "fail_code": "measurement_not_whitelisted",
                 "tcb_posture": {
                   "baseline": {
-                    "revision": 3,
-                    "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                    "revision": 4,
+                    "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                   },
                   "generation": "Turin",
                   "level": "lowest_of_committed_launch_signing",
@@ -4576,8 +4576,8 @@
               "fail_code": null,
               "tcb_posture": {
                 "baseline": {
-                  "revision": 3,
-                  "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                  "revision": 4,
+                  "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                 },
                 "generation": "Turin",
                 "level": "lowest_of_committed_launch_signing",
@@ -7968,8 +7968,8 @@
         "examples": [
           {
             "baseline": {
-              "revision": 3,
-              "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+              "revision": 4,
+              "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
             },
             "generation": "Turin",
             "level": "lowest_of_committed_launch_signing",
@@ -8077,6 +8077,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "bulletins_not_affected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The bulletins that list this generation not_affected, which it meets; absent when none."
           }
         }
       },
@@ -8241,6 +8248,20 @@
                       }
                     }
                   }
+                },
+                "not_affected": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "Milan",
+                      "Genoa",
+                      "Turin"
+                    ]
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "description": "The generations the bulletin leaves out, AMD believing them not affected: met, never a key of fixed; absent when none."
                 }
               }
             }
@@ -8637,9 +8658,9 @@
           {
             "baseline": {
               "schema": "occam-tcb-baseline/v1",
-              "revision": 3,
-              "issued": "2026-12-01",
-              "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0",
+              "revision": 4,
+              "issued": "2026-12-08",
+              "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771",
               "amd": [
                 {
                   "id": "AMD-SB-3059",
@@ -8814,13 +8835,17 @@
                     "snp": 31
                   },
                   "firmware": [
-                    "MilanPI-SP3_1.0.0.L"
+                    "MilanPI-SP3_1.0.0.L",
+                    "MilanPI-SP3_1.0.0.K"
                   ],
                   "sev_firmware": [
-                    "SEV 1.3A.03"
+                    "SEV 1.3A.03",
+                    "MilanPI-SP3_1.0.0.K"
                   ],
                   "bulletins": [
-                    "AMD-SB-3059"
+                    "AMD-SB-3059",
+                    "AMD-SB-3037",
+                    "AMD-SB-3054"
                   ],
                   "bulletins_without_value": []
                 },
@@ -8830,13 +8855,16 @@
                     "snp": 30
                   },
                   "firmware": [
-                    "GenoaPI_1.0.0.K"
+                    "GenoaPI_1.0.0.K",
+                    "GenoaPI_1.0.0.J"
                   ],
                   "sev_firmware": [
-                    "SEV 1.3A.04"
+                    "SEV 1.3A.04",
+                    "GenoaPI_1.0.0.J"
                   ],
                   "bulletins": [
-                    "AMD-SB-3059"
+                    "AMD-SB-3059",
+                    "AMD-SB-3037"
                   ],
                   "bulletins_without_value": []
                 },
@@ -8846,19 +8874,26 @@
                     "snp": 8
                   },
                   "firmware": [
-                    "TurinPI_1.0.0.C"
+                    "TurinPI_1.0.0.C",
+                    "TurinPI_1.0.0.A",
+                    "TurinPI_1.0.0.8"
                   ],
                   "sev_firmware": [
-                    "SEV 1.3A.0A"
+                    "SEV 1.3A.0A",
+                    "TurinPI_1.0.0.A",
+                    "TurinPI_1.0.0.8"
                   ],
                   "bulletins": [
-                    "AMD-SB-3059"
+                    "AMD-SB-3059",
+                    "AMD-SB-3037",
+                    "AMD-SB-3054",
+                    "AMD-SB-3058"
                   ],
                   "bulletins_without_value": []
                 }
               ],
               "decides": "nothing by itself: a result's tcb_posture is a warning unless the deciding policy requires it (tcb_posture_required current or advisories refuses it with fail_code tcb_posture_behind; report judges and records it, never refusing); snp_tcb_floor refuses a report below it",
-              "note": "oCCAM's curated baseline, not AMD's or Intel's word: AMD publishes no TCB status, and Intel's tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current"
+              "note": "oCCAM's curated baseline, not AMD's or Intel's word: AMD publishes no TCB status, and Intel's tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current; a generation an AMD entry lists in not_affected (the bulletin leaves it out, AMD believing it not affected) meets it"
             },
             "snp_tcb_floor": {
               "configured": "0,0,1,71",
@@ -8885,8 +8920,8 @@
                 "verdict": "behind",
                 "level": "lowest_of_committed_launch_signing",
                 "baseline": {
-                  "revision": 3,
-                  "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                  "revision": 4,
+                  "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                 },
                 "advisories": [
                   {
@@ -10302,8 +10337,8 @@
                 "this_guest": true,
                 "tcb_posture": {
                   "baseline": {
-                    "revision": 3,
-                    "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                    "revision": 4,
+                    "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                   },
                   "generation": "Turin",
                   "level": "lowest_of_committed_launch_signing",
@@ -18145,8 +18180,8 @@
                       "updated_at": "2026-09-07T09:14:02Z",
                       "tcb_posture": {
                         "baseline": {
-                          "revision": 3,
-                          "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                          "revision": 4,
+                          "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                         },
                         "generation": "Turin",
                         "level": "lowest_of_committed_launch_signing",
@@ -18389,8 +18424,8 @@
                   "updated_at": "2026-09-07T09:14:02Z",
                   "tcb_posture": {
                     "baseline": {
-                      "revision": 3,
-                      "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                      "revision": 4,
+                      "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                     },
                     "generation": "Turin",
                     "level": "lowest_of_committed_launch_signing",
@@ -18630,8 +18665,8 @@
                     "fail_code": null,
                     "tcb_posture": {
                       "baseline": {
-                        "revision": 3,
-                        "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                        "revision": 4,
+                        "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                       },
                       "generation": "Turin",
                       "level": "lowest_of_committed_launch_signing",
@@ -22413,8 +22448,8 @@
                       "fail_code": "measurement_not_whitelisted",
                       "tcb_posture": {
                         "baseline": {
-                          "revision": 3,
-                          "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                          "revision": 4,
+                          "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                         },
                         "generation": "Turin",
                         "level": "lowest_of_committed_launch_signing",
@@ -22771,8 +22806,8 @@
                   "fail_code": null,
                   "tcb_posture": {
                     "baseline": {
-                      "revision": 3,
-                      "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                      "revision": 4,
+                      "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                     },
                     "generation": "Turin",
                     "level": "lowest_of_committed_launch_signing",
@@ -28750,9 +28785,9 @@
                   },
                   "tcb_baseline": {
                     "schema": "occam-tcb-baseline/v1",
-                    "revision": 3,
-                    "issued": "2026-12-01",
-                    "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0",
+                    "revision": 4,
+                    "issued": "2026-12-08",
+                    "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771",
                     "amd": [
                       {
                         "id": "AMD-SB-3059",
@@ -28927,13 +28962,17 @@
                           "snp": 31
                         },
                         "firmware": [
-                          "MilanPI-SP3_1.0.0.L"
+                          "MilanPI-SP3_1.0.0.L",
+                          "MilanPI-SP3_1.0.0.K"
                         ],
                         "sev_firmware": [
-                          "SEV 1.3A.03"
+                          "SEV 1.3A.03",
+                          "MilanPI-SP3_1.0.0.K"
                         ],
                         "bulletins": [
-                          "AMD-SB-3059"
+                          "AMD-SB-3059",
+                          "AMD-SB-3037",
+                          "AMD-SB-3054"
                         ],
                         "bulletins_without_value": []
                       },
@@ -28943,13 +28982,16 @@
                           "snp": 30
                         },
                         "firmware": [
-                          "GenoaPI_1.0.0.K"
+                          "GenoaPI_1.0.0.K",
+                          "GenoaPI_1.0.0.J"
                         ],
                         "sev_firmware": [
-                          "SEV 1.3A.04"
+                          "SEV 1.3A.04",
+                          "GenoaPI_1.0.0.J"
                         ],
                         "bulletins": [
-                          "AMD-SB-3059"
+                          "AMD-SB-3059",
+                          "AMD-SB-3037"
                         ],
                         "bulletins_without_value": []
                       },
@@ -28959,19 +29001,26 @@
                           "snp": 8
                         },
                         "firmware": [
-                          "TurinPI_1.0.0.C"
+                          "TurinPI_1.0.0.C",
+                          "TurinPI_1.0.0.A",
+                          "TurinPI_1.0.0.8"
                         ],
                         "sev_firmware": [
-                          "SEV 1.3A.0A"
+                          "SEV 1.3A.0A",
+                          "TurinPI_1.0.0.A",
+                          "TurinPI_1.0.0.8"
                         ],
                         "bulletins": [
-                          "AMD-SB-3059"
+                          "AMD-SB-3059",
+                          "AMD-SB-3037",
+                          "AMD-SB-3054",
+                          "AMD-SB-3058"
                         ],
                         "bulletins_without_value": []
                       }
                     ],
                     "decides": "nothing by itself: a result's tcb_posture is a warning unless the deciding policy requires it (tcb_posture_required current or advisories refuses it with fail_code tcb_posture_behind; report judges and records it, never refusing); snp_tcb_floor refuses a report below it",
-                    "note": "oCCAM's curated baseline, not AMD's or Intel's word: AMD publishes no TCB status, and Intel's tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current"
+                    "note": "oCCAM's curated baseline, not AMD's or Intel's word: AMD publishes no TCB status, and Intel's tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current; a generation an AMD entry lists in not_affected (the bulletin leaves it out, AMD believing it not affected) meets it"
                   },
                   "decision_plane_tcb_posture": null,
                   "caveats": {
@@ -29095,7 +29144,7 @@
                     "baseline": "{revision, digest}: the bulletin baseline it was judged against, the SHA-256 of its bytes; the discovery document's tcb_baseline publishes the one in service; null when none loaded",
                     "generation": "SEV_SNP only: Milan, Genoa or Turin, from the report's CPUID; absent when unknown",
                     "level": "lowest_of_committed_launch_signing (SEV_SNP: the component-wise minimum of snp_tcb.committed, launch and signing; lowest_of_committed_launch without signing) or pck_and_tee_tcb_svn (TDX: intel_tcb's PCK SGX components and PCESVN and the TD report's TEE_TCB_SVN); intel_tcb_level only in a TDX record of an earlier service (Intel's matched level and verdict)",
-                    "verdict": "current: every bulletin gives a value for this generation (TDX: this FMSPC) and each is met; behind: at least one is not; unknown: no bulletin, one without a value, an unknown generation, an FMSPC the baseline does not cover or no baseline, never current for lack of data. TDX is judged against the baseline's Intel entries, not Intel's tcbStatus",
+                    "verdict": "current: every bulletin gives a value for this generation (TDX: this FMSPC) or lists it not_affected, and each is met; behind: at least one is not; unknown: no bulletin, one without a value, an unknown generation, an FMSPC the baseline does not cover or no baseline, never current for lack of data. TDX is judged against the baseline's Intel entries, not Intel's tcbStatus",
                     "advisories": "one per bulletin of the baseline in its order, SEV_SNP the AMD entries and TDX the Intel ones, {id, status met|behind|no_value, missing: what is required and not met, with the value required}: SEV_SNP components fmc, bl, tee, snp, ucode; TDX parts sgx (16 SVNs), pcesvn, tdx (16 SVNs, bytes 0 and 1 judged by tdx_module when the module has a major version) and tdx_module ({TDX_<version>: svn}). TDX: an FMSPC the baseline covers and an advisory does not name is met (Intel lists it on no level of that FMSPC)",
                     "meaning": "compliance with oCCAM's baseline, never AMD's or Intel's word on the platform"
                   },
@@ -29249,7 +29298,7 @@
                     "baseline": "{revision, digest}: the bulletin baseline it was judged against, the SHA-256 of its bytes; the discovery document's tcb_baseline publishes the one in service; null when none loaded",
                     "generation": "SEV_SNP only: Milan, Genoa or Turin, from the report's CPUID; absent when unknown",
                     "level": "lowest_of_committed_launch_signing (SEV_SNP: the component-wise minimum of snp_tcb.committed, launch and signing; lowest_of_committed_launch without signing) or pck_and_tee_tcb_svn (TDX: intel_tcb's PCK SGX components and PCESVN and the TD report's TEE_TCB_SVN); intel_tcb_level only in a TDX record of an earlier service (Intel's matched level and verdict)",
-                    "verdict": "current: every bulletin gives a value for this generation (TDX: this FMSPC) and each is met; behind: at least one is not; unknown: no bulletin, one without a value, an unknown generation, an FMSPC the baseline does not cover or no baseline, never current for lack of data. TDX is judged against the baseline's Intel entries, not Intel's tcbStatus",
+                    "verdict": "current: every bulletin gives a value for this generation (TDX: this FMSPC) or lists it not_affected, and each is met; behind: at least one is not; unknown: no bulletin, one without a value, an unknown generation, an FMSPC the baseline does not cover or no baseline, never current for lack of data. TDX is judged against the baseline's Intel entries, not Intel's tcbStatus",
                     "advisories": "one per bulletin of the baseline in its order, SEV_SNP the AMD entries and TDX the Intel ones, {id, status met|behind|no_value, missing: what is required and not met, with the value required}: SEV_SNP components fmc, bl, tee, snp, ucode; TDX parts sgx (16 SVNs), pcesvn, tdx (16 SVNs, bytes 0 and 1 judged by tdx_module when the module has a major version) and tdx_module ({TDX_<version>: svn}). TDX: an FMSPC the baseline covers and an advisory does not name is met (Intel lists it on no level of that FMSPC)",
                     "meaning": "compliance with oCCAM's baseline, never AMD's or Intel's word on the platform"
                   },
@@ -32685,9 +32734,9 @@
                 "example": {
                   "baseline": {
                     "schema": "occam-tcb-baseline/v1",
-                    "revision": 3,
-                    "issued": "2026-12-01",
-                    "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0",
+                    "revision": 4,
+                    "issued": "2026-12-08",
+                    "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771",
                     "amd": [
                       {
                         "id": "AMD-SB-3059",
@@ -32862,13 +32911,17 @@
                           "snp": 31
                         },
                         "firmware": [
-                          "MilanPI-SP3_1.0.0.L"
+                          "MilanPI-SP3_1.0.0.L",
+                          "MilanPI-SP3_1.0.0.K"
                         ],
                         "sev_firmware": [
-                          "SEV 1.3A.03"
+                          "SEV 1.3A.03",
+                          "MilanPI-SP3_1.0.0.K"
                         ],
                         "bulletins": [
-                          "AMD-SB-3059"
+                          "AMD-SB-3059",
+                          "AMD-SB-3037",
+                          "AMD-SB-3054"
                         ],
                         "bulletins_without_value": []
                       },
@@ -32878,13 +32931,16 @@
                           "snp": 30
                         },
                         "firmware": [
-                          "GenoaPI_1.0.0.K"
+                          "GenoaPI_1.0.0.K",
+                          "GenoaPI_1.0.0.J"
                         ],
                         "sev_firmware": [
-                          "SEV 1.3A.04"
+                          "SEV 1.3A.04",
+                          "GenoaPI_1.0.0.J"
                         ],
                         "bulletins": [
-                          "AMD-SB-3059"
+                          "AMD-SB-3059",
+                          "AMD-SB-3037"
                         ],
                         "bulletins_without_value": []
                       },
@@ -32894,19 +32950,26 @@
                           "snp": 8
                         },
                         "firmware": [
-                          "TurinPI_1.0.0.C"
+                          "TurinPI_1.0.0.C",
+                          "TurinPI_1.0.0.A",
+                          "TurinPI_1.0.0.8"
                         ],
                         "sev_firmware": [
-                          "SEV 1.3A.0A"
+                          "SEV 1.3A.0A",
+                          "TurinPI_1.0.0.A",
+                          "TurinPI_1.0.0.8"
                         ],
                         "bulletins": [
-                          "AMD-SB-3059"
+                          "AMD-SB-3059",
+                          "AMD-SB-3037",
+                          "AMD-SB-3054",
+                          "AMD-SB-3058"
                         ],
                         "bulletins_without_value": []
                       }
                     ],
                     "decides": "nothing by itself: a result's tcb_posture is a warning unless the deciding policy requires it (tcb_posture_required current or advisories refuses it with fail_code tcb_posture_behind; report judges and records it, never refusing); snp_tcb_floor refuses a report below it",
-                    "note": "oCCAM's curated baseline, not AMD's or Intel's word: AMD publishes no TCB status, and Intel's tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current"
+                    "note": "oCCAM's curated baseline, not AMD's or Intel's word: AMD publishes no TCB status, and Intel's tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current; a generation an AMD entry lists in not_affected (the bulletin leaves it out, AMD believing it not affected) meets it"
                   },
                   "snp_tcb_floor": {
                     "configured": "0,0,1,71",
@@ -32933,8 +32996,8 @@
                       "verdict": "behind",
                       "level": "lowest_of_committed_launch_signing",
                       "baseline": {
-                        "revision": 3,
-                        "digest": "29583b686a4e08420c373f87d408669146491c01a3b8bd548c4382aa7b914ee0"
+                        "revision": 4,
+                        "digest": "7b00579e46b578fc772aab603654296f843252ca4ae5c9716076e802f3a01771"
                       },
                       "advisories": [
                         {

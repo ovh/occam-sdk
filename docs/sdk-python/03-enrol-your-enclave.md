@@ -1,7 +1,7 @@
 ---
 title: "Enrol your enclave"
 excerpt: "From an image to a verified enclave: measure it through the API, sign the whitelist and the policies in the order that refuses nothing, boot it, and watch it enrol"
-updated: 2026-12-01
+updated: 2026-12-08
 status: built
 ---
 
@@ -581,7 +581,7 @@ operator with the `request_id` from the error body.
 | 5 | first enrolment refused on the unmeasured boot | expected: that boot measures the firmware only | boot measured |
 | 5 | `409`, `OCCAM_ERR_006`, `Node already enrolled` | two first enrolments of the same node raced, and the database's unique constraint caught the second | retry: a re-enrolment of an enrolled node is re-issued a certificate, whenever it comes |
 | 5 | agent log: `400`, `OCCAM_ERR_001`, `Quote verification failed` | the report did not verify: bad chain or signature, binding mismatch, a report version outside 2 to 5, an `encryption_pubkey` that is empty or not a P-256 point; or the request names a refused TEE type (`AMD_MI300X`, `NVIDIA_B300_CC`), answered with a sentence that says so. A refusal of the platform's TCB is `OCCAM_ERR_008` and a verifier that cannot decide is `503`, not this code (the operator's log says `UnknownQuoteFormat` for a report version). A CSR that is not PKCS#10, or whose self-signature fails, is this code, with a message that starts `CSR refused:` and names the cause, answered before the enrolment nonce is spent, nothing audited and no node counted on the credential, at enrolment and renewal alike (the quote binds the CSR, so only a broken agent sends one) | give the operator the `request_id` |
-| 5 | agent log: `400`, `OCCAM_ERR_008`, `The platform's TCB was refused: on Intel TDX, Intel's TCB status for this platform or its TDX module is neither UpToDate nor SwHardeningNeeded, or none could be obtained; on AMD SEV-SNP, the platform's TCB is below the operator's floor (OCCAM_SNP_MIN_TCB), or AMD revoked its VCEK. Update the platform's firmware, or ask the operator` | the platform's firmware or TDX module, not the quote: Intel's verdict on a TDX platform is `OutOfDate` or another status it never accepts, or none could be had; a SEV-SNP platform is below the operator's floor | update the platform's firmware (BIOS, microcode, TDX module), or ask the operator; the unit restarts the agent every 5 s and each attempt is refused the same way until the firmware changes; under `--claim-once` it exits 1 and the measured boot stops |
+| 5 | agent log: `400`, `OCCAM_ERR_008`, a sentence ending `No policy can admit it: the verifier checks the platform's TCB before any policy, whatever its level, permissive included` | the platform's firmware or TDX module, not the quote: the sentence names Intel's status and the part behind (platform level, TDX module, Quoting Enclave, advisories), or that Intel's collateral could not be obtained, or the SEV-SNP level against the operator's floor ([every sentence](../attestation-service/reference/api-reference.md#when-the-platforms-tcb-is-refused)) | update the part it names (BIOS, microcode, TDX module), or ask the operator when it names the collateral; a `permissive` policy changes nothing; the unit restarts the agent every 5 s and each attempt is refused the same way until the firmware changes; under `--claim-once` it exits 1 and the measured boot stops |
 | 5 | agent log: `503`, `OCCAM_ERR_012`, `Service temporarily unavailable` (or `OCCAM_ERR_016`) at enrolment | verifier-svc could not decide: unreachable, collateral or a cache it could not read, or its audit entry not stored. The service's fault, not the quote's | nothing to fix in the guest: the agent retries (systemd restarts it; under `--claim-once` it exits 75, which the measured boot retries) |
 | 5 | agent log: `400`, `OCCAM_ERR_014`, `enrolment needs a server nonce (POST /v1/enroll/nonce): this agent predates it` | an agent older than the enrolment nonce; the service requires it, with no transition period | rebuild the measured image from the current agent - its measurement moves, so compute and register the new one (step 2) |
 | 5 | agent log: `400`, `OCCAM_ERR_014`, `the enrolment nonce has expired` (or `was not issued by this service`, `is dated in the future`) | more than 300 s between asking the nonce and enrolling, or a guest clock more than 30 s off | the agent asks a new one on its next attempt; check the guest's clock if it recurs |
@@ -689,6 +689,37 @@ again, and re-sign each live enrolment credential (`occam-credential resign
 client as for `issue`). A credential the new key does not sign is refused
 at its node's next enrolment (the agent exits 79).
 
+### If your key is lost
+
+**Your tenant key cannot be replaced without itself, by design.** Once
+registered, every policy set, whitelist, rotation and enrolment credential
+of your tenant is accepted only under that key's signature, and nothing
+resets it: no route removes a key, a rotation needs the outgoing key's
+signature, and the operator cannot do either for you. That is what keeps
+anyone but you, oCCAM included, from widening what you approved.
+
+So a tenant whose key (or its password) is lost:
+
+- keeps running what it already approved: enrolled nodes keep attesting and
+  renewing, secrets keep being released to them;
+- can never again add or change a policy (`409 OCCAM_ERR_009`), sign a
+  whitelist, issue an enrolment credential (`400 OCCAM_ERR_014`, `This
+  tenant signs: tenant_signature is required`) or rotate the key (`This
+  tenant already has a whitelist key, so the new one must be authorised by
+  the outgoing key`). With no new credential, no new node can enrol.
+
+**The recovery is a new tenant**, not a support request. Ask your operator
+to create one; the old tenant is purged on your written request. Then start
+over as on a first day: a new key (backed up twice this time), your
+policies and whitelist signed, a credential issued for each node, each node
+enrolled again, each secret and share stored again, and your Relying
+Parties given the new tenant id and signer thumbprint. Nothing of the old
+tenant carries over.
+
+Before concluding it is lost, check the file you have:
+`occam-doctor --key tenant.pem --key-password-file tenant.pass` says whether
+it is the registered key.
+
 ## After the full-length cutover
 
 **Only for a tenant registered before the service moved to full-length
@@ -756,6 +787,9 @@ file and the service before running it.
 - **Only measured direct boot constrains the agent.** A firmware-only value
   (`covers: OVMF and VMSA only…`, or an MRTD alone) approves any kernel and
   any agent booted on that firmware.
+- **Back your key up before you register it.** Once registered it is
+  write-once: lost, the recovery is a new tenant
+  ([If your key is lost](#if-your-key-is-lost)).
 - **Register before you sign, sign before you require.** Registering your
   key switches the tenant to signed policies at once; `enable_signed_policies`
   does every check that can fail before that call.

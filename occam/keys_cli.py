@@ -40,7 +40,10 @@ IMPORTANT - back this key up now.
   Keep a copy of each, apart from each other, somewhere that survives this
   machine. Once the public key is registered, losing the file or its password
   locks the tenant out of new whitelists, policy sets and enrolment credentials
-  (what runs keeps running): no route resets the key, only the operator can.
+  (what runs keeps running). Nobody can reset or replace it, the operator
+  included: a lost key means a new tenant, and nothing of this one carries
+  over. So never create it on a machine you will not keep (a throwaway VM,
+  a CI runner without secret storage).
   Register it from the file (enable_signed_policies(..., key_file=...) or
   OccamClient.register_whitelist_key_from_private), which proves it signs first.
   Write the signer thumbprint down: your Relying Parties pin it."""

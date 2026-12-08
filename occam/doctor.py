@@ -394,7 +394,8 @@ def _local_key(ts: Any, key_file: str | os.PathLike[str], password: bytes | str 
         "local_key", FAIL,
         f"{os.fspath(key_file)} (signer {mine}) is not the registered key ({ts.signer_thumbprint(held)})",
         f"Find the key file whose signer is {ts.signer_thumbprint(held)}. If it is lost, the tenant can sign no "
-        "new whitelist, policy set or enrolment credential: no route resets the key, ask the operator.",
+        "new whitelist, policy set or enrolment credential, and nobody can reset or replace the key, the "
+        "operator included: the recovery is a new tenant, which your operator creates.",
         "key_not_registered_one")
 
 

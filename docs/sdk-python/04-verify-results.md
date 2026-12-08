@@ -194,7 +194,9 @@ Each step, and why:
   which this SDK ships, and a result names the platform's posture against it,
   `cpu_claims.tcb_posture`: `current`, `behind` or `unknown` (a generation a
   bulletin gives no value for is never `current`), and per bulletin `met`,
-  `behind` with the components it misses, or `no_value`. On SEV-SNP the
+  `behind` with the components it misses, or `no_value`. A bulletin that
+  leaves a generation out, AMD believing it not affected, says so in the
+  baseline (`not_affected`), and that generation is `met` on it. On SEV-SNP the
   level judged is the lowest of `committed`, `launch` and `signing`, so a
   guest started before a firmware update stays `behind` until relaunched. On
   TDX, the service judges exactly as SEV-SNP,

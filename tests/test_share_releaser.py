@@ -332,11 +332,12 @@ def test_posture_refusal_names_the_bulletin_and_what_it_misses():
 
 
 def test_advisories_text_says_each_bulletin():
-    assert sr.advisories_text(_turin(6)) == "AMD-SB-3059 behind (snp>=8)"
-    assert sr.advisories_text(_turin(8)) == "AMD-SB-3059 met"
+    others = ", AMD-SB-3037 met, AMD-SB-3054 met, AMD-SB-3058 met"
+    assert sr.advisories_text(_turin(6)) == "AMD-SB-3059 behind (snp>=8)" + others
+    assert sr.advisories_text(_turin(8)) == "AMD-SB-3059 met" + others
     lying = _turin(6)
     lying["cpu_claims"]["tcb_posture"] = _turin(8)["cpu_claims"]["tcb_posture"]
-    assert sr.advisories_text(lying) == "AMD-SB-3059 behind (snp>=8) [the claim says met]"
+    assert sr.advisories_text(lying) == "AMD-SB-3059 behind (snp>=8) [the claim says met]" + others
 
 
 def test_the_posture_options_are_in_the_banner(tmp_path, monkeypatch, capsys):

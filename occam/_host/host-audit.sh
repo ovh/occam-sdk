@@ -1785,6 +1785,8 @@ audit_amd_tcb_posture() {
                         check_pass "TCB posture ${a}: met - the platform TCB meets the bulletin${cves}" ;;
                     behind)
                         check_warn "TCB posture ${a}: behind (${c}) - install ${fw:-the firmware the bulletin names} or later${sev:+ (SEV firmware ${sev})}, ${f}${cves}; $(tcb_posture_remedy)" ;;
+                    not_affected)
+                        check_pass "TCB posture ${a}: not affected - the bulletin leaves ${gen} out of the products it names, which AMD believes not affected${cves}" ;;
                     no_value)
                         check_info "TCB posture ${a}: no_value - the bulletin gives no TCB value for ${gen}${sev:+; its CVE record names SEV firmware ${sev}}, ${f}${cves}" ;;
                     unread)
@@ -2831,7 +2833,7 @@ audit_control_plane_health() {
             && [[ -n "$b64" ]] && printf '%s' "$b64" | base64 -d > "$tmp" 2>/dev/null; then
         secret_sha=$(sha256sum "$tmp" | cut -d' ' -f1)
         na=$(cert_not_after_epoch "$tmp" || true)
-        read -r word days <<< "$(cert_expiry_verdict "$na" "$(date +%s)")"
+        IFS=' ' read -r word days <<< "$(cert_expiry_verdict "$na" "$(date +%s)")"
         end=$(date -u -d "@${na:-0}" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
         case "$word" in
             ok)      check_pass "OKMS client certificate (Secret ${ns}/occam-okms-mtls): ends ${end}, ${days} days left" ;;
@@ -2855,7 +2857,7 @@ audit_control_plane_health() {
         fi
         gsha=$(sed -n 's/^DP_KMS_CERT_SHA256=//p' "$st" | head -n 1)
         gna=$(sed -n 's/^DP_KMS_CERT_NOT_AFTER=//p' "$st" | head -n 1)
-        read -r word days <<< "$(cert_expiry_verdict "$gna" "$(date +%s)")"
+        IFS=' ' read -r word days <<< "$(cert_expiry_verdict "$gna" "$(date +%s)")"
         if [[ -z "$gsha" ]]; then
             check_info "${name}: launched before its OKMS certificate was recorded (relaunch to compare it)"
         elif [[ "$word" == expired ]]; then

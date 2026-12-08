@@ -1,7 +1,7 @@
 ---
 title: "oCCAM - Statuses"
 excerpt: "Every status a caller can see, and what to do about it"
-updated: 2026-12-01
+updated: 2026-12-08
 status: built
 ---
 
@@ -361,7 +361,7 @@ appear under several statuses.
 | `OCCAM_ERR_005` | `EnclaveNotFound` | An enclave - including `404` on `/v1/attest` for an enclave that is unknown or revoked. **⚠** Also the `404` of things that are not enclaves: `GET /attestations/{id}` and its `/jwt`, `GET /pki/ca` before the tenant's first enrolment, `DELETE /pki/certs/{certId}`, `POST /pki/certificates/{serial}/revoke` and `DELETE /secrets/{name}` |
 | `OCCAM_ERR_006` | `AlreadyEnrolled` | `409` from `enrollment-svc` |
 | `OCCAM_ERR_007` | `MrenclaveNotWhitelisted` | `403` from `enrollment-svc`: the measurement is not approved for the tenant, or gate 2 is required and the signature no longer matches the set |
-| `OCCAM_ERR_008` | `TcbNonCompliant` | A TCB status the verifier refuses (`verifier-svc`, internal); reaches a tenant as prose in `fail_reason` and as `fail_code` `platform_tcb_rejected`. Also `400` from `enrollment-svc` at `/v1/enroll` and `/v1/enroll/renew`, with the one sentence "The platform's TCB was refused: on Intel TDX, Intel's TCB status for this platform or its TDX module is neither UpToDate nor SwHardeningNeeded, or none could be obtained; on AMD SEV-SNP, the platform's TCB is below the operator's floor (OCCAM_SNP_MIN_TCB), or AMD revoked its VCEK. Update the platform's firmware, or ask the operator" |
+| `OCCAM_ERR_008` | `TcbNonCompliant` | A TCB status the verifier refuses (`verifier-svc`, internal); reaches a tenant as prose in `fail_reason` and as `fail_code` `platform_tcb_rejected`. Also `400` from `enrollment-svc` at `/v1/enroll` and `/v1/enroll/renew`, with a sentence that names the status and its cause (Intel's verdict on the platform level, the TDX module and the Quoting Enclave with the advisories, Intel's collateral not obtained, the SEV-SNP level against the floor, a revoked key) and that no policy admits it: [every sentence](api-reference.md#when-the-platforms-tcb-is-refused). An attestation's `fail_reason` carries the same sentence behind `Verification failed (OCCAM_ERR_008): ` |
 | `OCCAM_ERR_009` | `PolicyViolation` | An attestation failed a policy. **⚠** Also the `404` of a missing policy and the `409` of a duplicate policy name in `rest/policies.rs` |
 | `OCCAM_ERR_010` | `EnclaveRevoked` | `403` from `enrollment-svc`: a revoked enclave's re-enrolment or renewal, and an enrolment under a revoked node id until `POST /enclaves/{id}/reinstate`. An agent request on the mTLS path from a revoked enclave gets an opaque `401` (`OCCAM_ERR_002`), by design. Final for the agent at an enrolment or a renewal: it exits `79`, which its unit does not restart, read by the code - `OCCAM_ERR_002`, whose message is the same "Enclave revoked", is not final |
 | `OCCAM_ERR_011` | `RateLimited` | `429` |

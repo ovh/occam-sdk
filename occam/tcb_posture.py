@@ -43,8 +43,11 @@ The rules, as both halves read them:
   which levels: ``lowest_of_committed_launch_signing`` or
   ``lowest_of_committed_launch``. ``generation`` (``Milan``, ``Genoa``,
   ``Turin``) is named when known;
-- per bulletin: ``no_value`` when the generation is unknown, absent from the
-  bulletin or its ``min`` is ``null``; else ``behind`` with ``missing``, each
+- per bulletin: ``met`` when the generation is known and the bulletin names
+  it ``not_affected`` (AMD's table leaves out the products it believes not
+  affected; the baseline says so per entry); ``no_value`` when the generation
+  is unknown, absent from the bulletin or its ``min`` is ``null``; else
+  ``behind`` with ``missing``, each
   component the bulletin's ``min`` names that the level lacks or holds below,
   with the value required; else ``met``. A component the ``min`` does not
   name is not compared;
@@ -176,6 +179,9 @@ class BaselineEntry:
     source: str
     #: Per generation named by the bulletin.
     fixed: dict[str, Fix]
+    #: The generations the bulletin does not affect, never one of
+    #: :attr:`fixed`'s; a platform of one meets it.
+    not_affected: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -297,7 +303,8 @@ def load_baseline(data: bytes | str) -> Baseline:
     entries, seen = [], set()
     for i, e in enumerate(top["amd"]):
         what = f"amd[{i}]"
-        o = _keys(e, {"id", "cves", "published", "summary", "source", "fixed"}, what)
+        o = _keys(e, {"id", "cves", "published", "summary", "source", "fixed"}
+                  | ({"not_affected"} if isinstance(e, dict) and "not_affected" in e else set()), what)
         if not _nonempty(o["id"]):
             raise BaselineRefused("entry_id", f"{what}.id is not a non-empty string")
         if o["id"] in seen:
@@ -320,7 +327,23 @@ def load_baseline(data: bytes | str) -> Baseline:
             if gen not in GENERATIONS:
                 raise BaselineRefused("generation", f"{what}.fixed names {gen!r}, not one of {', '.join(GENERATIONS)}")
             fixed[gen] = _fix(fx, gen, f"{what}.fixed.{gen}")
-        entries.append(BaselineEntry(o["id"], tuple(o["cves"]), pub, o["summary"], o["source"], fixed))
+        unaffected: list[str] = []
+        if "not_affected" in o:
+            na = o["not_affected"]
+            if not isinstance(na, list) or not na:
+                raise BaselineRefused("not_affected", f"{what}.not_affected is not a non-empty list of generations")
+            for gen in na:
+                if not isinstance(gen, str):
+                    raise BaselineRefused("not_affected", f"{what}.not_affected holds {gen!r}, not a generation")
+                if gen not in GENERATIONS:
+                    raise BaselineRefused("generation",
+                                          f"{what}.not_affected names {gen!r}, not one of {', '.join(GENERATIONS)}")
+                if gen in unaffected or gen in fixed:
+                    raise BaselineRefused("not_affected", f"{what}.not_affected names {gen} twice, or a generation "
+                                                          "the bulletin also fixes")
+                unaffected.append(gen)
+        entries.append(BaselineEntry(o["id"], tuple(o["cves"]), pub, o["summary"], o["source"], fixed,
+                                     tuple(unaffected)))
     intel = top["intel"]
     if not isinstance(intel, dict) or "advisories_of_interest" not in intel or not set(intel) <= _INTEL_KEYS:
         raise BaselineRefused("keys", "the baseline's intel holds advisories_of_interest, and only "
@@ -465,19 +488,26 @@ def generation_baseline(baseline: Baseline, generation: str) -> dict[str, int] |
 def required_tcb(baseline: Baseline, generation: str) -> tuple[dict[str, int], list[str]]:
     """``(components, ids without a value)``: :func:`generation_baseline` (``{}``
     for none), and the bulletins that give no value for the generation,
-    under which no platform of it can be called current."""
-    none = [e.id for e in baseline.amd if e.fixed.get(generation) is None or e.fixed[generation].min is None]
+    under which no platform of it can be called current. A bulletin that
+    does not affect the generation is in neither."""
+    none = [e.id for e in baseline.amd if generation not in e.not_affected
+            and (e.fixed.get(generation) is None or e.fixed[generation].min is None)]
     return generation_baseline(baseline, generation) or {}, none
 
 
 def right_firmware(baseline: Baseline) -> list[dict[str, Any]]:
     """The "right firmware" row of each generation: its baseline, the
     distinct firmware (PI) and SEV firmware names its bulletins give (in
-    file order), the bulletins naming it, and those of them without a value."""
+    file order), the bulletins naming it, and those of them without a value;
+    ``bulletins_not_affected``, the bulletins that do not affect it, only
+    when there is one."""
     rows = []
     for gen in GENERATIONS:
-        fws, sevs, bulletins, without = [], [], [], []
+        fws, sevs, bulletins, without, unaffected = [], [], [], [], []
         for e in baseline.amd:
+            if gen in e.not_affected:
+                unaffected.append(e.id)
+                continue
             fx = e.fixed.get(gen)
             if fx is None:
                 continue
@@ -488,8 +518,11 @@ def right_firmware(baseline: Baseline) -> list[dict[str, Any]]:
                 fws.append(fx.firmware)
             if fx.sev_firmware is not None and fx.sev_firmware not in sevs:
                 sevs.append(fx.sev_firmware)
-        rows.append({"generation": gen, "min": generation_baseline(baseline, gen), "firmware": fws,
-                     "sev_firmware": sevs, "bulletins": bulletins, "bulletins_without_value": without})
+        row: dict[str, Any] = {"generation": gen, "min": generation_baseline(baseline, gen), "firmware": fws,
+                               "sev_firmware": sevs, "bulletins": bulletins, "bulletins_without_value": without}
+        if unaffected:
+            row["bulletins_not_affected"] = unaffected
+        rows.append(row)
     return rows
 
 
@@ -609,6 +642,9 @@ def snp_posture(baseline: Baseline | None, generation: str | None, levels: Mappi
         return unknown_posture(label, generation)
     advisories = []
     for e in baseline.amd:
+        if generation is not None and generation in e.not_affected:
+            advisories.append({"id": e.id, "status": "met"})
+            continue
         fx = e.fixed.get(generation) if generation is not None else None
         if fx is None or fx.min is None:
             advisories.append({"id": e.id, "status": "no_value"})
@@ -1075,7 +1111,8 @@ def host_report_lines(baseline: Baseline, generation: str | None, tcb: Mapping[s
 
     - ``baseline|<revision>|<sha256>|<issued>``;
     - ``verdict|<current|behind|unknown>`` (``unknown`` without a TCB);
-    - per bulletin ``advisory|<id>|<met|behind|no_value>|<missing>|<firmware>|<sev_firmware>|<source>|<cves>``,
+    - per bulletin ``advisory|<id>|<met|behind|no_value|unread|not_affected>|<missing>|<firmware>|<sev_firmware>|<source>|<cves>``
+      (``not_affected``: the bulletin does not affect the generation, whatever the TCB),
       ``missing`` as ``snp=6<8`` (the platform's value, then the one required).
     """
     out = [f"baseline|{baseline.revision}|{baseline.digest}|{baseline.issued}"]
@@ -1089,7 +1126,9 @@ def host_report_lines(baseline: Baseline, generation: str | None, tcb: Mapping[s
     for e in baseline.amd:
         fx = e.fixed.get(generation) if generation else None
         a = statuses.get(e.id)
-        if a is None:
+        if generation and generation in e.not_affected:
+            status, a = "not_affected", None
+        elif a is None:
             status = "no_value" if fx is None or fx.min is None else "unread"
         else:
             status = a["status"]
@@ -1122,8 +1161,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 need = ", ".join(f"{c}>={v}" for c, v in (row["min"] or {}).items()) or "no value"
                 fws = row["firmware"]
                 none = row["bulletins_without_value"]
+                unaffected = row.get("bulletins_not_affected") or []
                 print(f"{row['generation']}: {need}" + (f"; firmware {', '.join(fws)}" if fws else "") +
-                      (f"; no value from {', '.join(none)}" if none else ""))
+                      (f"; no value from {', '.join(none)}" if none else "") +
+                      (f"; not affected by {', '.join(unaffected)}" if unaffected else ""))
             for row in right_tdx(base):
                 need = missing_text(row["min"]) if row["min"] else "no value"
                 none = row["advisories_without_value"]
