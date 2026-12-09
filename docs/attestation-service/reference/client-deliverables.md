@@ -25,11 +25,11 @@ to get it, and how far it has been tested. Start with the
 
 ## Before you start
 
-- **None of these deliverables is on a package index yet.** The SDK is not
-  on PyPI, `occam-verify` is not on crates.io, the Terraform provider is not
-  on the Terraform Registry. The SDK is published in its public repository,
-  `https://github.com/ovh/occam-sdk`; the others are handed to you by the
-  operator.
+- **Only the SDK is on a package index.** The SDK is on PyPI as
+  `ovhcloud-occam`, and in its public repository,
+  `https://github.com/ovh/occam-sdk`. `occam-verify` is not on crates.io, the
+  Terraform provider is not on the Terraform Registry: they are handed to you
+  by the operator.
 - "Observed against the live service" below means run against a deployed
   control plane on real hardware (AMD SEV-SNP, EPYC 9135 Turin; Intel TDX).
   "Tested" alone means tested against fixtures or a stub of the service.
@@ -112,12 +112,12 @@ for `occam-image verify`'s SEV-SNP recomputation.
 
 **How you get it.** From the public repository,
 `https://github.com/ovh/occam-sdk`: the release `occam-sdk-v1.1.0` holds the
-wheel `occam_sdk-1.1.0-py3-none-any.whl`, the sdist `occam_sdk-1.1.0.tar.gz`
+wheel `ovhcloud_occam-1.1.0-py3-none-any.whl`, the sdist `ovhcloud_occam-1.1.0.tar.gz`
 (which carries the examples) and a `SHA256SUMS` file naming both, which you
 check them against before installing
 ([chapter 2](../../sdk-python/02-install-and-authenticate.md)); or
-`pip install .` in a checkout at the signed tag `occam-sdk-v1.1.0`. The name
-`occam-sdk` is not published on PyPI yet.
+`pip install .` in a checkout at the signed tag `occam-sdk-v1.1.0`. Or from
+PyPI: `pip install ovhcloud-occam`.
 
 **Maturity.**
 
@@ -301,8 +301,9 @@ Not deliverables you integrate, named here to place them.
 
 ## Not yet available
 
-- **A release on a public package index.** The SDK, `occam-verify` and the
-  provider are on no public index yet. See each one's README.
+- **A release on a public package index.** `occam-verify` and the provider
+  are on no public index yet (the SDK is on PyPI, as `ovhcloud-occam`). See
+  each one's README.
 - **The signer-evidence check in Rust.** `occam-verify` does not verify the
   `tee` signer's SEV-SNP evidence; a Rust Relying Party uses the SDK for it.
   Tracked in [Consume an attestation result](../how-to/consume-an-attestation-result.md#not-yet-available).

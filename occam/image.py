@@ -806,13 +806,13 @@ class ImageSources:
     def describe(self) -> str:
         if self.kind == "checkout":
             return f"the checkout at {self.root}"
-        return f"the copy packaged in occam-sdk {_sdk_version()} ({self.root})"
+        return f"the copy packaged in ovhcloud-occam {_sdk_version()} ({self.root})"
 
 
 def _sdk_version() -> str:
     try:
         from importlib.metadata import PackageNotFoundError, version
-        return version("occam-sdk")
+        return version("ovhcloud-occam")
     except (ImportError, PackageNotFoundError):
         return "(not installed)"
 
@@ -3286,7 +3286,7 @@ def verify(out: str | os.PathLike[str], *, ovmf: str | os.PathLike[str] | None =
         base = measure_cmd if measure_cmd is not None else sev_snp_measure_command()
         if measure is None and base is None:
             res.append(("SKIP", "expected measurement",
-                        "sev-snp-measure is not installed: pip install 'occam-sdk[image]' to recompute it here"))
+                        "sev-snp-measure is not installed: pip install 'ovhcloud-occam[image]' to recompute it here"))
             return res
         compute = measure or (lambda o, d, mm: snp_measure(base or [], o, d, mm))
     try:

@@ -7,7 +7,7 @@ guests. Without the bytes it is the digest of, that value is a number the
 operator publishes. The bundle carries them, the firmware, the kernel, the
 initramfs and the command line the guests were launched with, with their
 SHA-256 and the launch's shape, and :func:`verify` recomputes the measurement
-with virtee's ``sev-snp-measure`` (``pip install 'occam-sdk[image]'``), not
+with virtee's ``sev-snp-measure`` (``pip install 'ovhcloud-occam[image]'``), not
 with oCCAM's code.
 
 Where it comes from does not matter for its integrity: a byte changed gives
@@ -272,7 +272,7 @@ def verify(d: pathlib.Path, pinned: str | None, tool: str = "sev-snp-measure",
     try:
         r = run(argv, capture_output=True, text=True, check=False)
     except OSError as e:
-        raise BundleError(f"{tool}: {e.strerror}; pip install 'occam-sdk[image]'") from None
+        raise BundleError(f"{tool}: {e.strerror}; pip install 'ovhcloud-occam[image]'") from None
     if r.returncode != 0:
         raise BundleError(f"sev-snp-measure failed: {r.stderr.strip()}")
     computed = r.stdout.strip().lower()
@@ -421,7 +421,7 @@ def record_body(d: pathlib.Path, url: str) -> tuple[str, dict[str, Any]]:
 
 
 _TOOL_HELP = ("the sev-snp-measure to run (default: the one beside this Python, else on PATH; "
-              "pip install 'occam-sdk[image]')")
+              "pip install 'ovhcloud-occam[image]')")
 
 
 #: What ``occam-dp-bundle --help`` says first.

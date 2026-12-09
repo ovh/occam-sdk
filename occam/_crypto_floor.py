@@ -35,7 +35,7 @@ def refusal(installed: str, minimum: str = MINIMUM, executable: str | None = Non
         return None
     where = executable or sys.executable
     return (
-        f"occam-sdk requires cryptography>={minimum}, and {where} has cryptography {installed}: "
+        f"ovhcloud-occam requires cryptography>={minimum}, and {where} has cryptography {installed}: "
         f"below it a verification can fail on a valid certificate. Install a conforming one "
         f"(pip install 'cryptography>={minimum}') or run with a virtual environment's Python"
     )

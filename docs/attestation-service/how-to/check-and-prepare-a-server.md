@@ -20,16 +20,16 @@ kernel that hosts confidential guests, the right kernel command line, and on
 Intel the quote service. `occam-host` says what is missing, and on request
 does the part that belongs to the operating system.
 
-`occam-sdk` is not published on PyPI yet: install it on the server from the
-public repository, `https://github.com/ovh/occam-sdk`, as the release's
-wheel checked against the `SHA256SUMS` file published beside it, or with
-`pip install .` in a checkout
+Install the SDK on the server from PyPI (`pip install ovhcloud-occam`), or
+from the public repository, `https://github.com/ovh/occam-sdk`, as the
+release's wheel checked against the `SHA256SUMS` file published beside it,
+or with `pip install .` in a checkout
 ([Install](../../sdk-python/02-install-and-authenticate.md)).
 
 ```bash
 # the TEE server, as root, in the directory holding the wheel and SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing     # occam_sdk-1.1.0-py3-none-any.whl: OK
-python3 -m venv /opt/occam-sdk && /opt/occam-sdk/bin/pip install occam_sdk-1.1.0-py3-none-any.whl
+sha256sum -c SHA256SUMS --ignore-missing     # ovhcloud_occam-1.1.0-py3-none-any.whl: OK
+python3 -m venv /opt/occam-sdk && /opt/occam-sdk/bin/pip install ovhcloud_occam-1.1.0-py3-none-any.whl
 ln -s /opt/occam-sdk/bin/occam-host /usr/local/bin/occam-host
 sudo occam-host audit                  # read-only
 sudo occam-host configure --dry-run    # the plan, nothing changed

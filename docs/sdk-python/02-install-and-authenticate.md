@@ -31,31 +31,39 @@ never leaves your machine.
   endpoint `https://<domain>` throughout: replace it with the one you were
   given.
 - The SDK, from the public repository `https://github.com/ovh/occam-sdk`:
-  the wheel `occam_sdk-1.1.0-py3-none-any.whl` of the release
+  the wheel `ovhcloud_occam-1.1.0-py3-none-any.whl` of the release
   `occam-sdk-v1.1.0`, with the `SHA256SUMS` file published beside it, or a
-  checkout of that repository at that tag. The name `occam-sdk` is not
-  published on PyPI yet ([Not yet available](#not-yet-available)).
+  checkout of that repository at that tag. Or the package `ovhcloud-occam`
+  from PyPI.
 - For the example scripts the kit runs (`examples/onboard_tenant.py`,
   `examples/withdraw_measurement.py` and the others): the checkout, or the
-  release's sdist `occam_sdk-1.1.0.tar.gz`, named in the same `SHA256SUMS`.
+  release's sdist `ovhcloud_occam-1.1.0.tar.gz`, named in the same `SHA256SUMS`.
   The wheel does not carry them.
 
 ## 1. Install the SDK
 
 The SDK has one dependency, `cryptography>=50.0.1`; `OccamClient` uses the
-standard library only. The name `occam-sdk` is not published on PyPI yet:
-install it from the public repository, `https://github.com/ovh/occam-sdk`,
-one of these two ways, and from nowhere else.
+standard library only. It is published on PyPI as `ovhcloud-occam`, and in
+the public repository, `https://github.com/ovh/occam-sdk`. Install it one of
+these three ways, and from nowhere else.
+
+**From PyPI**:
+
+```bash
+# your machine
+python3 -m venv .venv && . .venv/bin/activate       # Windows: py -m venv .venv; .venv\Scripts\activate
+python -m pip install 'ovhcloud-occam[image]'
+```
 
 **From the release's wheel** - download it and the `SHA256SUMS` file
 published beside it, and check the wheel against that file first:
 
 ```bash
 # your machine, in the directory holding the wheel and SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing            # occam_sdk-1.1.0-py3-none-any.whl: OK
-# Windows: Get-FileHash occam_sdk-1.1.0-py3-none-any.whl, and compare with the wheel's line of SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing            # ovhcloud_occam-1.1.0-py3-none-any.whl: OK
+# Windows: Get-FileHash ovhcloud_occam-1.1.0-py3-none-any.whl, and compare with the wheel's line of SHA256SUMS
 python3 -m venv .venv && . .venv/bin/activate       # Windows: py -m venv .venv; .venv\Scripts\activate
-python -m pip install 'occam_sdk-1.1.0-py3-none-any.whl[image]'
+python -m pip install 'ovhcloud_occam-1.1.0-py3-none-any.whl[image]'
 ```
 
 The hash is written in no page of this guide: the release's `SHA256SUMS`
@@ -107,7 +115,7 @@ with the release; to build one from a checkout:
 # any machine with the checkout
 python -m pip install build
 python -m build --outdir dist .
-# dist/occam_sdk-<version>-py3-none-any.whl   dist/occam_sdk-<version>.tar.gz
+# dist/ovhcloud_occam-<version>-py3-none-any.whl   dist/ovhcloud_occam-<version>.tar.gz
 ```
 
 The wheel carries `LICENSE` and the image builder's assets
@@ -376,7 +384,7 @@ thumbprint down: your Relying Parties and your share releaser pin it.
 
 | What you see | Cause | Fix |
 |---|---|---|
-| `pip install occam-sdk` finds no package | the name is not published on PyPI yet | install from the release's wheel or a checkout of the public repository, as in step 1 |
+| `pip install occam-sdk` finds no package | the package is published on PyPI as `ovhcloud-occam` | `pip install ovhcloud-occam`, as in step 1 |
 | `python3 -m venv` fails on Debian or Ubuntu, naming `ensurepip` (the distribution's message) | the distribution's `venv` package is missing | `sudo apt install python3.<minor>-venv` |
 | `occam-image verify` says `SKIP expected measurement` on SEV-SNP | installed without the `image` extra | reinstall with `[image]` |
 | `AuthError: no client secret: pass client_secret (…) or set OCCAM_CLIENT_SECRET.` (`cause` `no_secret`) | no secret given | pass `client_secret=` read from your `0600` file |
@@ -415,10 +423,6 @@ Every message, with its source, is on [Troubleshooting](07-troubleshooting.md).
 
 ## Not yet available
 
-- **A package on PyPI.** The name `occam-sdk` is not published there yet:
-  1.1.0 is published in the public repository, as the signed tag
-  `occam-sdk-v1.1.0` and a release holding the wheel, the sdist and their
-  `SHA256SUMS`.
 - **Signing with a key held in your own KMS or HSM.** The SDK signs with a
   PEM file only. Recorded in [Known gaps](../as-built/known-gaps.md), not
   scheduled.

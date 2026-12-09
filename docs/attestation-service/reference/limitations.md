@@ -858,11 +858,10 @@ served and deliberately not in the document. See
 
 **There is no gRPC.** The agent speaks HTTP and JSON only.
 
-**No client is published to a registry.** The independent verifier
-`occam-verify` (Rust), the Python SDK `occam-sdk` (1.1.0, installed from its
-public repository's release or checkout) and the Terraform provider exist
-and are tested; none is on
-crates.io, PyPI or the Terraform registry yet. The SDK's installed wheel
+**Only the Python SDK is published to a registry.** The Python SDK is on
+PyPI as `ovhcloud-occam`. The independent verifier `occam-verify` (Rust) and
+the Terraform provider exist and are tested; neither is on crates.io or the
+Terraform registry yet. The SDK's installed wheel
 passes its live checks against a deployed control plane; the Terraform
 provider's acceptance test (one enrolment credential registered, read back,
 then revoked) passed against a live control plane (`run-acceptance.sh`).

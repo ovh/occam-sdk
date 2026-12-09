@@ -134,11 +134,11 @@ on its own.
 
 - nothing for the **SDK** itself: you take it from the public repository,
   `https://github.com/ovh/occam-sdk`, as the release's wheel
-  `occam_sdk-1.1.0-py3-none-any.whl`, checked against the `SHA256SUMS` file
+  `ovhcloud_occam-1.1.0-py3-none-any.whl`, checked against the `SHA256SUMS` file
   published beside it, or as a checkout ([Install](02-install-and-authenticate.md)).
   The example scripts the kit runs (`examples/onboard_tenant.py` and the
   others) are not in the wheel: they are in the checkout and in the
-  release's sdist `occam_sdk-1.1.0.tar.gz`;
+  release's sdist `ovhcloud_occam-1.1.0.tar.gz`;
 - the **endpoint**, for example `https://<domain>`: the address of each
   region is published in [What you pin](trust-anchors.md), beside the other
   values you check the service against;
@@ -239,10 +239,6 @@ under `tee_types_refused`. See
 
 ## Not yet available
 
-- **A package on PyPI.** The name `occam-sdk` is not published there yet;
-  its releases are signed git tags of the public repository, the latest
-  `occam-sdk-v1.1.0`. Install from the release's wheel or from a checkout
-  ([Install](02-install-and-authenticate.md)).
 - **The `examples/` scripts other than `onboard_tenant.py`,
   `withdraw_measurement.py`, `retire_policy.py`, `resign_policies.py`,
   `occam_image.py`, `relying_party_verify.py`, `verify_decision_plane.py`

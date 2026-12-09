@@ -379,7 +379,7 @@ not with oCCAM's code:
 
 ```
 # the SDK with its image extra, from the release's wheel (or: pip install '.[image]' in a checkout)
-pip install 'occam_sdk-1.1.0-py3-none-any.whl[image]'
+pip install 'ovhcloud_occam-1.1.0-py3-none-any.whl[image]'
 # https://<storage-host>/decision-plane: the base of the address GET /.well-known/decision-plane-bundle
 # records for the bundle (or: occam-dp-bundle fetch --cp https://<domain>, which reads it there)
 occam-dp-bundle fetch --base-url https://<storage-host>/decision-plane \

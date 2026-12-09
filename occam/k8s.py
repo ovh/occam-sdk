@@ -735,7 +735,7 @@ def cmd_node_image_build(a: argparse.Namespace, *, apply: Callable[..., Any] | N
         raise K8sError(f"occam-image verify: {len(fails)} FAIL ({fails[0][1]}): no pool.json written")
     if any(s == "SKIP" and n == "expected measurement" for s, n, _ in res):
         log("WARNING: the expected measurement was not recomputed here (a pool wants verify 0 FAIL with it): "
-            "pip install 'occam-sdk[image]', then occam-image verify " + str(out))
+            "pip install 'ovhcloud-occam[image]', then occam-image verify " + str(out))
     rmanifest = k8s_node.manifest_path(pool / RECIPE_QCOW2)
     rsha = image.sha256_file(rmanifest) if rmanifest.is_file() else None
     doc = new_pool(m, net=a.net, tenant=a.tenant, recipe_manifest_sha256=rsha,

@@ -37,7 +37,7 @@ confidential VM without the operator, or anything on the way, reading them.
    every wheel of the SDK's floor has):
 
    ```
-   pip install 'occam_sdk-<version>-py3-none-any.whl[ci]'     # the release's wheel; or '.[ci]' in a checkout
+   pip install 'ovhcloud_occam-<version>-py3-none-any.whl[ci]'     # the release's wheel; or '.[ci]' in a checkout
    ```
 
 2. Start the proxy on your own machine, with the values you pin (below):

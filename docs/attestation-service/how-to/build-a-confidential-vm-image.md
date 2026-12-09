@@ -134,7 +134,7 @@ passphrase: the serial line belongs to the host.
   SEV-SNP measurement with a tool that is not oCCAM's - from a checkout of
   the public repository, `python -m pip install ".[image]"`, from the
   release's wheel
-  `python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"`. Without
+  `python -m pip install "ovhcloud_occam-1.1.0-py3-none-any.whl[image]"`. Without
   it that check is `SKIP`.
 - **A tenant with signed policies**, and on the machine that registers: your
   OAuth client secret (`client_secret`), your tenant key (`tenant.pem`, with
@@ -271,7 +271,7 @@ occam-image profiles
 ```
 
 ```text
-profiles of the copy packaged in occam-sdk 1.1.0 (…/site-packages/occam/_image_assets):
+profiles of the copy packaged in ovhcloud-occam 1.1.0 (…/site-packages/occam/_image_assets):
 snp-ch-stage0-2c-2g  SEV_SNP  2 vCPU  2G  firmware sha256 4b4c2a3c877cdae6eb4c4a8642288d28155ec4df0fbbe5bd168d65951d6e25d9
     firmware from: Oak's stage0 (project-oak/oak 51814eefcdd50d58866a1f13268e162718b82a54, built in Oak's development container) with oCCAM's two stage0 patches (the kernel hashes table checked, VMPCK0 left to the kernel), the raw firmware, never the IGVM file; published by the control plane as oak-stage0-51814eef-occam-4b4c2a3c: occam-firmware fetch, or occam-image register --firmware, fetches it and checks its SHA-256
 snp-epyc-v4-2c-2g  SEV_SNP  2 vCPU  2G  firmware sha256 9bc9ce1f1ad3769325f6fead0d391be002708e3353e01b3b3a886925232c28e6
@@ -907,7 +907,7 @@ The commands are the SEV-SNP ones with the TDX profile, in order:
 # <region-name>: your oCCAM region, e.g. eu-west-gra
 sudo apt install python3.13-venv          # python3 -m venv fails without it
 python3 -m venv .venv && . .venv/bin/activate
-python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"   # or ".[image]" in a checkout of the public repository
+python -m pip install "ovhcloud_occam-1.1.0-py3-none-any.whl[image]"   # or ".[image]" in a checkout of the public repository
 # the agent package, fetched and checked as in "Before you start" (signing key, CHECKSUMS.sig, the .deb's hash)
 dpkg-deb -x occam-agent_<version>_amd64.deb agent-pkg
 sha256sum OVMF.fd      # 83e3549c…d2be: Ubuntu 25.10's ovmf 2025.02-8ubuntu3.2, /usr/share/ovmf/OVMF.fd

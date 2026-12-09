@@ -6,7 +6,7 @@
 #   vars.OCCAM_CP           the control plane your operator named, https://<domain>
 #   vars.OCCAM_DP_MEASUREMENT  the decision-plane measurement you accept (96 hex)
 #   secrets.OCCAM_RESULT    a result your workload handed you (a JWT), or fetch it in a step of yours
-#   the wheel               occam_sdk-<version>-py3-none-any.whl and its SHA-256, as your operator gave them
+#   the wheel               ovhcloud_occam-<version>-py3-none-any.whl and its SHA-256, as your operator gave them
 #   examples/               relying_party_verify.py and verify_decision_plane.py, copied from the SDK's sdist
 #
 # The image itself is built on a machine with Docker and the firmware
@@ -33,8 +33,8 @@ jobs:
 
       - name: Install the SDK from the wheel your operator gave you
         run: |
-          echo "<sha256 of the wheel>  occam_sdk-1.1.0-py3-none-any.whl" | sha256sum -c -
-          python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"
+          echo "<sha256 of the wheel>  ovhcloud_occam-1.1.0-py3-none-any.whl" | sha256sum -c -
+          python -m pip install "ovhcloud_occam-1.1.0-py3-none-any.whl[image]"
           occam-image --version
 
       - name: Download the built image

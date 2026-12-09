@@ -49,5 +49,5 @@ def test_importing_occam_under_an_older_cryptography_raises_import_error():
             print("IMPORTED")
     """)
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
-    assert out.startswith("REFUSED occam-sdk requires cryptography>="), out
+    assert out.startswith("REFUSED ovhcloud-occam requires cryptography>="), out
     assert "cryptography 41.0.7" in out

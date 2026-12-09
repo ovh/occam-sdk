@@ -4,6 +4,18 @@ All notable changes to `occam-sdk`. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Packaging
+
+- **Published on PyPI as `ovhcloud-occam`.** The distribution is renamed
+  from `occam-sdk` to `ovhcloud-occam`: `pip install ovhcloud-occam`, and
+  `pip install 'ovhcloud-occam[image]'` for the `image` extra. The wheel and
+  the sdist are named `ovhcloud_occam-<version>-…`. The import name stays
+  `occam`, and the repository and its tags stay `occam-sdk`. An environment
+  that installed `occam-sdk` from a wheel uninstalls it before installing
+  `ovhcloud-occam`: both carry the `occam` package.
+
 ## 1.1.0
 
 The first public release.

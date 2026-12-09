@@ -850,7 +850,7 @@ def test_the_entry_point_and_the_extra_are_declared():
     doc = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
     assert doc["project"]["scripts"]["occam-ci-proxy"] == "occam.ci_proxy:main"
     # HPKE is the SDK's own over cryptography (occam.hpke_mlkem1024p384); the
-    # extra stays, empty, so that `pip install 'occam-sdk[ci]'` still works.
+    # extra stays, empty, so that `pip install 'ovhcloud-occam[ci]'` still works.
     assert doc["project"]["optional-dependencies"]["ci"] == []
     assert doc["project"]["dependencies"] == ["cryptography>=50.0.1"]
 

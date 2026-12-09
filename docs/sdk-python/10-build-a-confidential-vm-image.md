@@ -94,7 +94,7 @@ New for this chapter:
   # your Linux machine (stock Ubuntu: sudo apt install python3-venv first,
   # python3.13-venv on 25.10, or python3 -m venv fails)
   python3 -m venv .venv && . .venv/bin/activate
-  python -m pip install "occam_sdk-1.1.0-py3-none-any.whl[image]"   # or ".[image]" from a checkout of occam-sdk
+  python -m pip install "ovhcloud_occam-1.1.0-py3-none-any.whl[image]"   # or ".[image]" from a checkout of occam-sdk
   occam-image --version        # occam-image 1.1.0 (builder 0.3.0)
   ```
 

@@ -90,18 +90,27 @@ tenant's API, then build a confidential VM.
 
 ## Install
 
-`occam-sdk` is not published on PyPI yet. Install it from the public
-repository, [github.com/ovh/occam-sdk](https://github.com/ovh/occam-sdk), one
-of two ways.
+The SDK is published on PyPI as
+[`ovhcloud-occam`](https://pypi.org/project/ovhcloud-occam/) (the import name
+stays `occam`):
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+python -m pip install ovhcloud-occam              # verification, signing, the API client
+python -m pip install 'ovhcloud-occam[image]'     # adds sev-snp-measure, to recompute SEV-SNP measurements
+```
+
+It can also be installed from the public repository,
+[github.com/ovh/occam-sdk](https://github.com/ovh/occam-sdk), one of two ways.
 
 **From a release**: download the wheel and the `SHA256SUMS` file published
 beside it, check the wheel against that file, then install it:
 
 ```bash
-sha256sum -c SHA256SUMS --ignore-missing                             # occam_sdk-1.1.0-py3-none-any.whl: OK
+sha256sum -c SHA256SUMS --ignore-missing                             # ovhcloud_occam-1.1.0-py3-none-any.whl: OK
 python3 -m venv .venv && . .venv/bin/activate
-python -m pip install occam_sdk-1.1.0-py3-none-any.whl              # verification, signing, the API client
-python -m pip install 'occam_sdk-1.1.0-py3-none-any.whl[image]'     # adds sev-snp-measure, to recompute SEV-SNP measurements
+python -m pip install ovhcloud_occam-1.1.0-py3-none-any.whl              # verification, signing, the API client
+python -m pip install 'ovhcloud_occam-1.1.0-py3-none-any.whl[image]'     # adds sev-snp-measure, to recompute SEV-SNP measurements
 ```
 
 **From a checkout** of the public repository, at the release's signed tag:

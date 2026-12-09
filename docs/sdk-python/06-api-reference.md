@@ -1350,9 +1350,6 @@ calls it.
   and a releaser with `--release-log-min-index`, `--max-statement-age` or
   `--min-dp-snp-tcb` were tested against stubs in the service's shapes, not
   run against the service by a customer.
-- **A package on PyPI.** 1.1.0 is published in the public repository, not
-  on PyPI. See
-  [Install](02-install-and-authenticate.md#not-yet-available).
 - **`occam.firmware` and `occam-firmware`** (list, fetch and verify the
   firmware the control plane publishes; `--firmware` in `occam-image` and
   `onboard_tenant.py`): built and tested; the service side is

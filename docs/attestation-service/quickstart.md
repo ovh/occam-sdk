@@ -125,18 +125,19 @@ refused ones (`tee_types_refused`).
 
 ## 2. Install the SDK, authenticate, create your tenant key
 
-`occam-sdk` 1.1.0 is not published on PyPI yet: install it from the public
-repository, `https://github.com/ovh/occam-sdk`, as the release's wheel
-checked against the `SHA256SUMS` file published beside it, or with
-`pip install .` in a checkout. Its
+The SDK is published on PyPI as `ovhcloud-occam`
+(`pip install ovhcloud-occam`), and in the public repository,
+`https://github.com/ovh/occam-sdk`, as the release's wheel checked against
+the `SHA256SUMS` file published beside it, or with `pip install .` in a
+checkout. Its
 one dependency is `cryptography>=50.0.1`; Python 3.10 or later. Details in
 [Install and authenticate](../sdk-python/02-install-and-authenticate.md).
 
 ```bash
 # your machine
 python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
-sha256sum -c SHA256SUMS --ignore-missing                  # occam_sdk-1.1.0-py3-none-any.whl: OK
-python -m pip install occam_sdk-1.1.0-py3-none-any.whl    # or: python -m pip install . from a checkout of occam-sdk
+sha256sum -c SHA256SUMS --ignore-missing                  # ovhcloud_occam-1.1.0-py3-none-any.whl: OK
+python -m pip install ovhcloud_occam-1.1.0-py3-none-any.whl    # or: python -m pip install . from a checkout of occam-sdk
 python -c "import occam; print(occam.__version__)"  # 1.1.0
 ```
 
@@ -250,12 +251,12 @@ refused, a policy row changed behind your back is refused, and a measurement
 added behind your back refuses every enrolment (`403 OCCAM_ERR_007`) until
 you re-sign.
 
-`examples/onboard_tenant.py` (in the occam-sdk sdist) does steps 3 and 4 in
+`examples/onboard_tenant.py` (in the ovhcloud-occam sdist) does steps 3 and 4 in
 one command (`--cp`, `--client-secret-file`, `--client-id`, `--key`,
 `--key-password-file`, `--policies`, `--policy`, `--ovmf`, `--kernel`,
 `--initrd`, `--cmdline`, `--vcpus`, `--vcpu-type`,
 `--require-signed-whitelist`); it comes with the checkout or the sdist
-`occam_sdk-1.1.0.tar.gz`, not with the wheel. The same order with `curl` and
+`ovhcloud_occam-1.1.0.tar.gz`, not with the wheel. The same order with `curl` and
 `occam.tenant_signing` is in
 [Sign your policies - doing it by hand](how-to/sign-your-policies.md#doing-it-by-hand).
 
@@ -511,8 +512,7 @@ whose disks open only after it attests.
 
 ## Not yet available
 
-- **The SDK on PyPI.** The name `occam-sdk` is not published there yet:
-  the release's wheel or a checkout of the public repository.
+Nothing on this path: every step above is available.
 
 ---
 
