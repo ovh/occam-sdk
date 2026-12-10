@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/occam-logo.png" alt="oCCAM" width="132">
+  <img src="https://raw.githubusercontent.com/ovh/occam-sdk/main/assets/occam-logo.png" alt="oCCAM" width="132">
 </p>
 
 <h1 align="center">occam-sdk</h1>
