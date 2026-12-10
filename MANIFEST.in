@@ -1,4 +1,4 @@
-include README.md CHANGELOG.md LICENSE NOTICE SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md
+include README.md AGENTS.md CHANGELOG.md LICENSE NOTICE SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md
 recursive-include examples *.py *.yml
 # Files the package carries and reads at run time: the image builder, the
 # Kubernetes node recipe, the inference node recipe, the allowlist schema and

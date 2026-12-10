@@ -2641,14 +2641,40 @@
       "SecretList": {
         "type": "object",
         "required": [
-          "data"
+          "data",
+          "total",
+          "offset",
+          "limit"
         ],
+        "description": "One page of the stored secrets, by tenant then name: `total` counts them all, `offset` and `limit` say which page this is (500 rows by default, 500 at most).",
         "properties": {
           "data": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SecretSummary"
             }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "examples": [
+              1
+            ]
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "examples": [
+              0
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "default": 500,
+            "examples": [
+              500
+            ]
           }
         },
         "examples": [
@@ -2663,7 +2689,10 @@
                 "require_gpu_evidence": false,
                 "is_share": true
               }
-            ]
+            ],
+            "total": 1,
+            "offset": 0,
+            "limit": 500
           }
         ]
       },
@@ -13340,6 +13369,9 @@
         "required": [
           "row",
           "enclaves",
+          "enclaves_total",
+          "enclaves_offset",
+          "enclaves_limit",
           "record_history",
           "revisions",
           "status_history",
@@ -13353,7 +13385,25 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TcbExposedEnclave"
-            }
+            },
+            "description": "One page of the enclaves the bulletin concerns, vulnerable first: `enclaves_limit` of them after `enclaves_offset`. The row's exposure counts all of them, whatever the page."
+          },
+          "enclaves_total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many enclaves the bulletin concerns, over the whole fleet: more than `enclaves_offset` plus this page's length means another page."
+          },
+          "enclaves_offset": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "enclaves_limit": {
+            "type": "integer",
+            "format": "int64",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 500
           },
           "record_history": {
             "type": "array",
@@ -18639,7 +18689,7 @@
       "get": {
         "operationId": "getEnclaveHistory",
         "summary": "Its attestation records",
-        "description": "Newest first, as a **bare JSON array** - no `data`, no `total`: `offset` and `limit` (1 to 100) page it. An id that names no enclave of yours - unknown, or another tenant's - answers `200 []`, never 404, so this route says nothing of which enclaves exist. An administrator reads any tenant's.",
+        "description": "Newest first, as a **bare JSON array** - no `data`, no `total`: `offset` and `limit` (1 to 100) page it. An id that names no enclave of yours - unknown, or another tenant's - answers `200 []`, never 404, so this route says nothing of which enclaves exist. An administrator reads any tenant's. `from` and `to` bound the attestation time, and a fixed `to` keeps the pages still while the enclave goes on attesting.",
         "tags": [
           "Enclaves"
         ],
@@ -18684,6 +18734,21 @@
                     "posture_compliance": null
                   }
                 ]
+              }
+            }
+          },
+          "400": {
+            "description": "A `from` or a `to` that is not an RFC 3339 date-time, or a `from` that is not before `to` -- OCCAM_ERR_014.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
+                }
               }
             }
           },
@@ -18757,6 +18822,26 @@
               "default": 50,
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Only the records attested at or after this instant (inclusive): an RFC 3339 date-time with its offset, `2026-10-05T00:00:00Z` or `2026-10-05T02:00:00+02:00`, the `+` written `%2B`. Anything else is refused 400 `OCCAM_ERR_014`, its message naming the parameter.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Only the records attested before this instant (exclusive, so two periods that share a bound share no record): an RFC 3339 date-time as `from`. Anything else is refused 400 `OCCAM_ERR_014`, and so is a `from` that is not before `to`.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
             }
           }
         ]
@@ -22475,7 +22560,7 @@
             }
           },
           "400": {
-            "description": "A `fail_code` that is not a code, a `tcb_posture` that is not a verdict, an `advisory` that is not an identifier, or an `enclave_id` that is not a UUID -- OCCAM_ERR_014.",
+            "description": "A `fail_code` that is not a code, a `tcb_posture` that is not a verdict, an `advisory` that is not an identifier, an `enclave_id` that is not a UUID, a `from` or a `to` that is not an RFC 3339 date-time, or a `from` that is not before `to` -- OCCAM_ERR_014.",
             "content": {
               "application/json": {
                 "schema": {
@@ -22634,6 +22719,26 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Only the records attested at or after this instant (inclusive): an RFC 3339 date-time with its offset, `2026-10-05T00:00:00Z` or `2026-10-05T02:00:00+02:00`, the `+` written `%2B`. Anything else is refused 400 `OCCAM_ERR_014`, its message naming the parameter.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Only the records attested before this instant (exclusive, so two periods that share a bound share no record): an RFC 3339 date-time as `from`. Anything else is refused 400 `OCCAM_ERR_014`, and so is a `from` that is not before `to`.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
             }
           },
           {
@@ -23006,7 +23111,7 @@
       "get": {
         "operationId": "listSecrets",
         "summary": "List stored secret names",
-        "description": "Names, the policy each is bound to and its timestamps. Never a value and never the ciphertext: this is the inventory a console needs, not the material. Each names its `tenant_id`: an administrator lists every tenant's, or one with `tenant_id`.",
+        "description": "Names, the policy each is bound to and its timestamps. Never a value and never the ciphertext: this is the inventory a console needs, not the material. Each names its `tenant_id`: an administrator lists every tenant's, or one with `tenant_id`. By tenant then name, one page: `limit` rows (500 when absent, 500 at most) after `offset`, with `total`, so that every secret is reachable; it answered every row in one body before it paged. A list that cannot be read answers 503, never an empty list.",
         "tags": [
           "Secrets"
         ],
@@ -23029,7 +23134,25 @@
                       "require_gpu_evidence": false,
                       "is_share": true
                     }
-                  ]
+                  ],
+                  "total": 1,
+                  "offset": 0,
+                  "limit": 500
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The secrets could not be read -- OCCAM_ERR_012. Retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error_code": "OCCAM_ERR_002",
+                  "message": "Authentication required",
+                  "request_id": "3f2a9c14-7b58-4e21-9f0d-6c8b1a2d4e59"
                 }
               }
             }
@@ -23090,6 +23213,31 @@
               "format": "uuid"
             },
             "description": "Narrow an administrator's fleet-wide view to one tenant. Ignored for a token that is not an administrator."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Rows to skip.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows to return. Defaults to 500; a larger value is cut to 500 by the server.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 500,
+              "minimum": 1,
+              "maximum": 500
+            }
           }
         ]
       }
@@ -30972,7 +31120,7 @@
       "get": {
         "operationId": "tcbVulnerability",
         "summary": "One bulletin: its enclaves, records, clicks and captures",
-        "description": "**Administrators only** (403 otherwise): a platform id across tenants says which cVMs share a host. The row, each enclave it concerns with its level, what the bulletin requires and what is missing, every record stored (its revision history), every click, and its captures and its CVEs'.",
+        "description": "**Administrators only** (403 otherwise): a platform id across tenants says which cVMs share a host. The row, each enclave it concerns with its level, what the bulletin requires and what is missing, every record stored (its revision history), every click, and its captures and its CVEs'. The exposure judges every live enclave of the fleet; the enclaves the bulletin concerns come one page at a time, `limit` of them (100 when absent, 500 at most) after `offset`, with `enclaves_total`. Before paging, the route judged the first 5,000 live enclaves only and said nothing of the rest.",
         "tags": [
           "Operations"
         ],
@@ -31087,6 +31235,9 @@
                       "last_attested_at": "2026-09-07T09:14:02Z"
                     }
                   ],
+                  "enclaves_total": 1,
+                  "enclaves_offset": 0,
+                  "enclaves_limit": 100,
                   "record_history": [
                     {
                       "record_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -31222,7 +31373,34 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Rows to skip.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows to return. Defaults to 100; a larger value is cut to 500 by the server.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 100,
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ]
       },
       "parameters": [
         {
@@ -32079,7 +32257,7 @@
       "post": {
         "operationId": "purgeTcbCaptures",
         "summary": "Run the captures' retention",
-        "description": "**Administrators only**; the watch calls it at the end of each run. A capture older than 365 days goes, unless it is the newest of its subject and source for a bulletin the baseline in service names or whose status is not `archived` (and their CVEs), through the schema's `SECURITY DEFINER` function `tcb_watch_capture_purge`. **Audited first**: `tcb_watch.captures_purged`.",
+        "description": "**Administrators only**; the watch calls it at the end of each run. A capture older than 365 days goes, unless it is the newest of its subject and source for a bulletin the baseline in service names or whose status is not `archived` (and their CVEs), through the schema's `SECURITY DEFINER` function `tcb_watch_capture_purge`. **Audited first**: `tcb_watch.captures_purged`. The list of what to keep is built from the newest record of every bulletin: when that read left one out (more bulletins than the view reads, or a stored record that no longer hashes to its key or no longer parses), nothing is audited and nothing is deleted, and the answer is 503.",
         "tags": [
           "Operations"
         ],
@@ -32115,7 +32293,7 @@
             }
           },
           "503": {
-            "description": "No audit entry (OCCAM_ERR_016), or a read or the purge failed.",
+            "description": "No audit entry (OCCAM_ERR_016), a read that failed or that left a bulletin out (OCCAM_ERR_012, nothing purged), or the purge failed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -33926,7 +34104,7 @@
       "post": {
         "operationId": "testTcbWatchMail",
         "summary": "Send a test mail of the bulletin watch",
-        "description": "**Administrators only**. One message with the settings in force, over STARTTLS (required) or implicit TLS, the server's certificate and name verified against Mozilla's roots. At most one a minute across the replicas (429). **Audited first**: `tcb_watch.mail_test_requested`. 200 with whether the server took it, and its error's kind and text when not.",
+        "description": "**Administrators only**. One message with the settings in force, over STARTTLS (required) or implicit TLS, the server's certificate and name verified against Mozilla's roots. At most one a minute across the replicas (429). **Audited first**: `tcb_watch.mail_test_requested`. 200 with whether the server took it, and its error's kind and that kind's fixed sentence when not. The server's name is resolved once per mail and the connection goes to the address checked: a name with a loopback, private, shared, link-local or unspecified address among those it resolves to is not connected to and the test answers `connect`, unless the deployment admits an internal relay (`OCCAM_SMTP_INTERNAL_RELAY=yes` on api-gw, never set through this API).",
         "tags": [
           "Operations"
         ],

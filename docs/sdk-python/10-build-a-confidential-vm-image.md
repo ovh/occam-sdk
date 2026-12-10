@@ -869,7 +869,10 @@ system's agent after `switch_root`: its attestations, each application
 secret written (`secret written`), its refusals.
 
 `enclave_history(id)` reads every record (about 1440 a day for a cVM that
-attests every minute); `enclave_history(id, limit=3)` reads the newest three.
+attests every minute); `enclave_history(id, limit=3)` reads the newest three,
+and `enclave_history(id, since=..., until=...)` the records of one period
+(aware `datetime`s or RFC 3339 date-times, `since` included and `until`
+not), filtered by the service.
 
 ## 5b. Keep the credential alive
 

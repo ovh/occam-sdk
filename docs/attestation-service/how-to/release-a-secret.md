@@ -275,8 +275,9 @@ Its protocol, for an agent or your own client:
 For an image built with `occam-image`, `occam-image releaser OUT` starts the
 same program with the arguments computed from the image's registration -
 see [Build a cVM image](build-a-confidential-vm-image.md). For
-a disk-bound node, `disk-bound-releaser.sh` runs it with every
-guest's measurement computed rather than typed.
+a disk-bound node, `disk-bound-releaser.sh` runs it following the signed
+release log (`--release-key`, `--release-log`) and, with `--pin-reports`,
+with every guest's measurement computed rather than typed.
 
 There is no other mode. `--jwks` (which trusted every key the operator
 publishes, OKMS key included, and answered the share in the clear) was
@@ -580,7 +581,7 @@ code, apply the same rules - it is the shape the share releaser takes:
 
 | Call | Answer |
 |---|---|
-| `GET /api/v1/secrets[?tenant_id=]` | `200 {"data": [{tenant_id, name, policy_id, created_at, updated_at, require_gpu_evidence, is_share}]}` - never the value or the ciphertext. SDK: `list_secrets()` |
+| `GET /api/v1/secrets[?tenant_id=&limit=&offset=]` | `200 {"data": [{tenant_id, name, policy_id, created_at, updated_at, require_gpu_evidence, is_share}], "total", "offset", "limit"}` - never the value or the ciphertext. One page, by tenant then name: `limit` rows (500 when absent, 500 at most) after `offset`; `total` counts them all. SDK: `list_secrets()`, which reads every page |
 | `PUT /api/v1/secrets/{name}` | `204`; overwrites a secret of the same name. SDK: `put_secret(name, value_b64, policy_id, is_share=…, require_gpu_evidence=…, acknowledge_operator_access=…)`; a whole secret (`is_share` false) requires `acknowledge_operator_access: true`. The name: 1 to 192 characters of `A-Z a-z 0-9 . _ -`, the first a letter or a digit, else `400 OCCAM_ERR_014` before anything is read (occam-sdk 1.1.0's `put_secret` refuses it before sending). `require_gpu_evidence`: `true` releases the secret only on a result whose GPUs NVIDIA's NRAS verified (release condition 13); absent keeps what is stored; `false` over `true` is a `409` |
 | `DELETE /api/v1/secrets/{name}[?tenant_id=]` | `204`, audited `secret.deleted` first. `404` if no such secret; `409` for an administrator naming no tenant when several tenants hold that name. SDK: `delete_secret(name)` |
 | `GET /api/v1/cleanup[?tenant_id=]` | The secrets nothing can claim, beside the measurements and policies nothing uses: a secret is **orphan** when its policy is retired, or when none of its policy's measurements is whitelisted or used and no enclave is attached to its policy. A secret whose measurement is still whitelisted is kept (a cVM switched off claims its disk keys at its next boot). SDK: `cleanup_plan()` |

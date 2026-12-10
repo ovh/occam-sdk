@@ -26,7 +26,7 @@ in the shapes the service writes them:
 - ``GET /api/v1/revocations`` (paginated) and ``/api/v1/revocations/stream`` (an event
   stream: the hello, then each revocation made with :meth:`revoke`, then
   closed);
-- ``GET /api/v1/secrets``, ``PUT`` and ``DELETE /api/v1/secrets/{name}``, and
+- ``GET /api/v1/secrets`` (paginated), ``PUT`` and ``DELETE /api/v1/secrets/{name}``, and
   ``POST /api/v1/secrets/{name}/release``: released (``value_b64``, in the
   clear: the stub wraps nothing) only on a result it issued, not expired, not
   revoked, whose policy passed, else the same 403 the service gives;
@@ -380,8 +380,12 @@ class StubControlPlane:
                               headers={"X-Occam-Export-Truncated": "false", "X-Occam-Export-Details-Withheld": "0",
                                        "Content-Disposition": 'attachment; filename="audit.csv"'})
         if method == "GET" and rest == "secrets":
-            return self._send(h, 200, {"data": [{"name": n, "policy_id": s["policy_id"], "is_share": s["is_share"],
-                                                 "updated_at": s["updated_at"]} for n, s in self.secrets.items()]})
+            # One page, as the service answers it: by name, 500 rows by default and at most.
+            offset, limit = max(int(query.get("offset", 0)), 0), min(max(int(query.get("limit", 500)), 1), 500)
+            rows = [{"name": n, "policy_id": s["policy_id"], "is_share": s["is_share"],
+                     "updated_at": s["updated_at"]} for n, s in sorted(self.secrets.items())]
+            return self._send(h, 200, {"data": rows[offset:offset + limit], "total": len(rows), "offset": offset,
+                                       "limit": limit})
         if seg[0] == "secrets" and len(seg) >= 2:
             name = urllib.parse.unquote(seg[1])
             if method == "PUT" and len(seg) == 2:

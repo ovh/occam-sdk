@@ -110,10 +110,11 @@ otherwise): on a host someone else operates, they are that operator's to run.
 `build-disk-bound-guest.sh` copies its kernel and its agent configuration
 (control-plane endpoint, region, tenant) from the running guest at
 `192.168.100.2` (`snp-lab.sh`), and the agent binary from
-`/opt/occam/target/release`. `disk-bound-releaser.sh` reads the decision
-plane's reports that `decision-plane-guest.sh` saved on the SNP host
-(`/opt/AMDSEV/decision-plane-report.bin`, `decision-plane-1-report.bin`, …;
-all one measurement).
+`/opt/occam/target/release`. With `--pin-reports`, `disk-bound-releaser.sh`
+reads the decision plane's reports that `decision-plane-guest.sh` saved on
+the SNP host (`/opt/AMDSEV/decision-plane-report.bin`,
+`decision-plane-1-report.bin`, …; all one measurement); without it, it reads
+the signed release log and no report.
 
 ## Before you start
 
@@ -286,12 +287,21 @@ cd /opt/occam
 sudo OVMF=$OVMF ./disk-bound-releaser.sh start --policy-signer <thumbprint> --min-set-epoch <epoch> --key-dir <your --key-dir>
 ```
 
-`disk-bound-releaser.sh` computes the two measurements it pins instead of
-asking you for them:
+`disk-bound-releaser.sh` computes the node's measurement instead of asking
+you for it (recomputed from the artefacts), and decides which decision plane
+it trusts:
 
-- the decision plane's, from the report that `decision-plane-guest.sh` saved
-  after checking it;
-- the node's, recomputed from the artefacts.
+- by default (written and tested, not yet run on hardware), every decision plane the signed release log names: it passes
+  `--release-key` (the release key the host's checkout carries), `--release-log` (the address
+  the host's configuration names) and `--release-log-state`, and pins no
+  decision-plane measurement. A later deployment's decision plane is accepted
+  once its release statement is published, with no restart; the one in
+  service must be named by the log, or the releaser refuses to start;
+- with `--pin-reports`, also the decision plane's measurement read from the
+  report that `decision-plane-guest.sh` saved after checking it: what the
+  observed runs did (pinning alone), and what is needed between a deployment
+  and the publication of its release statement;
+- with `--pin-reports --no-release-log`, the reports alone, as before.
 
 The node's measurement reaches the releaser as `--measurement` (96 hex),
 compared whole with the result's `cpu_claims.measurement`.

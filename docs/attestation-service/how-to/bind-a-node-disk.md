@@ -263,11 +263,22 @@ sudo OVMF=$OVMF ./disk-bound-releaser.sh start --policy-signer <thumbprint> --mi
 sudo OVMF=$OVMF ./disk-bound-guest.sh
 ```
 
-`disk-bound-releaser.sh start` computes the measurements it pins rather than
-asking for them - every decision-plane guest's, from the reports
+`disk-bound-releaser.sh start` computes the node's measurement rather than
+asking for it (recomputed from the artefacts), and decides which decision
+plane it trusts. By default (written and tested, not yet run on
+hardware) it follows the signed release log: it passes the share releaser
+`--release-key` (the release key the host's checkout carries),
+`--release-log` (the address the host's configuration names) and
+`--release-log-state`, pins no decision-plane measurement, and so accepts a
+later deployment's decision plane once its release statement is published,
+with no restart. The decision plane in service must be named by the
+published log, or the releaser refuses to start. `--pin-reports` also pins,
+by value, every decision-plane guest's measurement read from the reports
 `decision-plane-guest.sh` saved after checking them (all guests run one
-measurement), and the node's, recomputed from
-the artefacts - and runs the SDK's share releaser (`occam.share_releaser`,
+measurement): what the observed runs below did, pinning alone, and what the
+operator's own sequence passes right after a deployment, before that
+deployment's statement exists. `--pin-reports --no-release-log` pins
+alone, as before. It runs the SDK's share releaser (`occam.share_releaser`,
 also `share-releaser.py`) with `--signer-evidence`, listening on
 `192.168.100.1:8099` (the `LISTEN` environment variable changes it). It reads
 your share from `--key-dir` (default `/root/occam-tenant-keys`) **on the SNP

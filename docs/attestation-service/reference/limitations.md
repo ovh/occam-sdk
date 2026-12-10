@@ -302,7 +302,11 @@ database superuser, so the role cannot drop
 a table there whatever the grants (`SELECT, INSERT` on the signature,
 key-chain and audit tables). It can still drop the database itself or change
 another of its settings: a denial, not a substitution, since every service
-pins its sessions' search path to `public`.
+pins its sessions' search path to `public`. No service logs in as that role
+any more (each has a role of its own, with its own grants), and a deploy
+written since retires it: the database then belongs to the database
+superuser and the role is dropped. Tested against a throwaway PostgreSQL,
+not deployed: until it is, this paragraph describes the running service.
 
 **Schema convergence is a replayed file, not a migration runner.** One schema
 file, `occam_database.sql`, copied into the chart's

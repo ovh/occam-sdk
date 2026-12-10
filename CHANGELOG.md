@@ -4,11 +4,16 @@ All notable changes to `occam-sdk`. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.1.0
+
+The first public release.
+
+**Alpha.** occam-sdk is in alpha, as the oCCAM service is: interfaces can
+still change between releases.
 
 ### Packaging
 
-- **Published on PyPI as `ovhcloud-occam`.** The distribution is renamed
+- **The PyPI distribution is `ovhcloud-occam`.** It is renamed
   from `occam-sdk` to `ovhcloud-occam`: `pip install ovhcloud-occam`, and
   `pip install 'ovhcloud-occam[image]'` for the `image` extra. The wheel and
   the sdist are named `ovhcloud_occam-<version>-…`. The import name stays
@@ -16,12 +21,13 @@ All notable changes to `occam-sdk`. The format follows
   that installed `occam-sdk` from a wheel uninstalls it before installing
   `ovhcloud-occam`: both carry the `occam` package.
 
-## 1.1.0
-
-The first public release.
-
-**Alpha.** occam-sdk is in alpha, as the oCCAM service is: interfaces can
-still change between releases.
+- **`AGENTS.md`, for an AI agent using the SDK.** At the repository's root
+  and in the sdist: what to install, what each task calls (verify a result,
+  call the API, read a refusal, approve images, secrets, confidential
+  inference), the rules an agent never breaks, how to run the commands
+  unattended, and the actions that wait for a human's yes.
+  `tests/test_agents_md.py` holds every name, keyword, command, flag and
+  chapter it cites to the code, and runs its offline recipes.
 
 ### Onboarding
 
@@ -308,6 +314,18 @@ What this release does not hand you:
   reads at most a node's newest 1000 records (ten requests a node, on a
   budget of 600 requests a minute per OAuth client) and then says `no passed
   attestation in the newest 1000 records`.
+- `OccamClient.enclave_history(..., since=, until=)` and
+  `OccamClient.list_attestations(..., since=, until=)`: the records of one
+  period, filtered by the service (`?from=`, `?to=` of `GET
+  /enclaves/{id}/history` and `GET /attestations`): attested from `since`
+  (included) and before `until` (not included), each an aware `datetime` or
+  an RFC 3339 date-time with its offset, either alone leaving the other
+  side open. A naive `datetime`, a date alone and a `since` that is not
+  before `until` are a `ValueError` before any request. Every record
+  returned is checked to lie in the period: a service that predates the
+  filter ignores it and answers its newest records, which raises `ApiError`
+  instead of passing for the period asked for. Not run against the live
+  service.
 - `OccamClient.provision_tenant_keys(tenant_id)` (`POST
   /tenants/{id}/provision-keys`, the tenant itself or an administrator)
   creates a tenant's missing OKMS keys, `OccamClient.kms_keys_failed(answer)`
@@ -321,6 +339,12 @@ What this release does not hand you:
   does not page these lists still answers its one window, read once. A
   certificate issued while `list_certificates` reads moves the rows down by
   one: the rows read twice are dropped and no older certificate is lost.
+- `list_secrets` reads every page too (`offset`, 100 rows a request): the
+  service now answers the stored secrets a page at a time, 500 rows at
+  most, by tenant then name, with `total`. A service that does not page
+  this list answers every row at once, read once. An SDK older than this
+  one reads the first 500 and nothing says the list was cut. The test
+  kit's `GET /api/v1/secrets` pages the same way.
 - `OccamClient.get_enclave_measurement(enclave_id)`: an enclave's
   measurement, the tenant's whitelist row of it and the published firmware
   it was computed with; `list_enclaves(key_mode=)`: the key mode declared

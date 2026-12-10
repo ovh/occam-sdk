@@ -231,6 +231,10 @@ command that calls the API requires `--client-id`, your OAuth client.
 
 ## Documentation
 
+**For an AI agent**: [AGENTS.md](https://github.com/ovh/occam-sdk/blob/main/AGENTS.md) says what to
+install, what each task calls, the rules never to break and the actions that wait for a human, every
+name in it held to the code by a test.
+
 The customer guide, from concepts to troubleshooting, with the full API
 reference:
 [the SDK guide](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/README.md).

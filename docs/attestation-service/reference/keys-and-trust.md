@@ -371,7 +371,9 @@ therefore pins its sessions' search path to `public` when it connects
 (`occam_shared::db_session`) - a client setting, which the role's own
 `ALTER ROLE` and `ALTER DATABASE` defaults rank below - so no table of such
 a schema is read. The ownership itself stays: the role can still drop the
-database or change another database-wide setting. The highest policy-set
+database or change another database-wide setting (a deploy written,
+tested against a throwaway PostgreSQL and not deployed, retires
+that role and gives the database to the database superuser). The highest policy-set
 epoch put in force is recorded in `policy_set_epoch_floor`, which the
 application's database role can only append to by its grants, and every
 load refuses an epoch below it, so the application role cannot roll a

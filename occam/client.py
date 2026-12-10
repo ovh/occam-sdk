@@ -34,6 +34,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import ssl
 import time
 import urllib.error
@@ -41,7 +42,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Callable
 
 from . import _https
@@ -164,6 +165,80 @@ def _json_body(body: bytes, method: str, path: str) -> Any:
 
 
 _PAGE = 100  # the ceiling of the paginated handlers (`limit.clamp(1, 100)`)
+
+#: An RFC 3339 date-time with its offset, as the service writes and reads one.
+_RFC3339 = re.compile(r"(\d{4}-\d\d-\d\d)[Tt](\d\d:\d\d:\d\d)(?:\.(\d+))?([Zz]|[+-]\d\d:\d\d)")
+
+
+def _instant(text: Any) -> datetime | None:
+    """The instant an RFC 3339 date-time names, in UTC and to the
+    microsecond (the precision the service stores), or ``None`` for anything
+    else: a date alone, a time without its offset."""
+    m = _RFC3339.fullmatch(text) if isinstance(text, str) else None
+    if m is None:
+        return None
+    fraction = (m.group(3) or "0")[:6].ljust(6, "0")
+    zone = "+00:00" if m.group(4) in ("Z", "z") else m.group(4)
+    try:
+        return datetime.fromisoformat(f"{m.group(1)}T{m.group(2)}.{fraction}{zone}").astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _bound(name: str, value: datetime | str | None) -> datetime | None:
+    """A period's bound as a UTC instant: an aware ``datetime``, or an RFC
+    3339 date-time with its offset. A naive ``datetime`` and a date alone
+    name no instant and are a ``ValueError``, here and not after a request."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.utcoffset() is None:
+            raise ValueError(f"{name} is a datetime without a time zone, which names no instant: "
+                             "pass an aware one (datetime.now(timezone.utc))")
+        return value.astimezone(timezone.utc)
+    at = _instant(value.strip()) if isinstance(value, str) else None
+    if at is None:
+        raise ValueError(f"{name} is an aware datetime or an RFC 3339 date-time with its offset "
+                         f"(2026-10-05T00:00:00Z), got {value!r}")
+    return at
+
+
+def _period(since: datetime | str | None, until: datetime | str | None) -> tuple[datetime | None, datetime | None]:
+    """``(since, until)`` as UTC instants; ``since`` must be before ``until``."""
+    start, end = _bound("since", since), _bound("until", until)
+    if start is not None and end is not None and start >= end:
+        raise ValueError("since must be before until (since is included, until is not)")
+    return start, end
+
+
+def _period_query(start: datetime | None, end: datetime | None) -> dict[str, str | None]:
+    """The period as the service reads it: ``from`` and ``to``, RFC 3339 in UTC."""
+    def sent(at: datetime | None) -> str | None:
+        return None if at is None else at.isoformat().replace("+00:00", "Z")
+    return {"from": sent(start), "to": sent(end)}
+
+
+def _held_to_period(
+    records: list[dict[str, Any]], start: datetime | None, end: datetime | None, method: str, path: str,
+) -> list[dict[str, Any]]:
+    """``records``, each checked to be attested in the period asked for: a
+    service that predates the period reads neither bound and answers its
+    newest records whatever their date, which is an :class:`ApiError` here
+    and never passes for the period."""
+    if start is None and end is None:
+        return records
+    for record in records:
+        at = _instant(record.get("created_at")) if isinstance(record, dict) else None
+        if at is None or (start is not None and at < start) or (end is not None and at >= end):
+            when = record.get("created_at") if isinstance(record, dict) else record
+            raise ApiError(
+                0,
+                f"asked for the records of a period and got one attested at {when!r}: the service "
+                "did not filter on from and to (an older service ignores them), so the list is "
+                "not what was asked",
+                method=method, path=path,
+            )
+    return records
 
 #: ``GET /audit`` caps ``limit`` at 200 (``query.limit.min(200)`` in api-gw's ``list_audit``).
 _AUDIT_PAGE_MAX = 200
@@ -2529,7 +2604,15 @@ class OccamClient:
         """
         return self._call("GET", f"/api/v1/enclaves/{enclave_id}/measurement")
 
-    def enclave_history(self, enclave_id: str, *, limit: int | None = None, offset: int = 0) -> list[dict[str, Any]]:
+    def enclave_history(
+        self,
+        enclave_id: str,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+        since: datetime | str | None = None,
+        until: datetime | str | None = None,
+    ) -> list[dict[str, Any]]:
         """An enclave's attestations, newest first: ``passed``, ``status``,
         ``tcb_status``, timestamps, ``latency_ms``, ``fail_reason`` - why an
         attestation failed (the policy's refusal, or the verifier's message with
@@ -2547,18 +2630,34 @@ class OccamClient:
         records a day: to find one record, read a page at a time with
         ``limit`` (1 to 100) and ``offset`` and stop when it is found, as
         ``occam-k8s status`` does for the newest passing one.
+
+        ``since`` and ``until`` read one period instead, filtered by the
+        service (``?from=``, ``?to=``): the records attested from ``since``
+        (included) and before ``until`` (not included), each an aware
+        ``datetime`` or an RFC 3339 date-time with its offset
+        (``2026-10-05T00:00:00Z``), read to the microsecond; either alone
+        leaves the other side open, and ``limit`` and ``offset`` then page
+        within the period. A naive ``datetime``, a date alone and a
+        ``since`` that is not before ``until`` are a ``ValueError``. Give
+        ``until`` to read a long history whole: without it, a record
+        attested while the pages are read moves the following ones by one.
+        Every record returned is checked to lie in the period: a service
+        that predates the filter ignores it and answers its newest records,
+        which raises :class:`ApiError` here rather than passing for the
+        period asked for.
         """
         if limit is not None and not (isinstance(limit, int) and 1 <= limit <= _PAGE):
             raise ValueError(f"limit is an integer from 1 to {_PAGE} (the service's ceiling)")
         if not (isinstance(offset, int) and offset >= 0):
             raise ValueError("offset is an integer from 0")
+        start, end = _period(since, until)
         path = f"/api/v1/enclaves/{enclave_id}/history"
 
         def page(at: int, size: int) -> list[dict[str, Any]]:
-            rows = self._call("GET", path, query={"limit": size, "offset": at})
+            rows = self._call("GET", path, query={"limit": size, "offset": at, **_period_query(start, end)})
             if not isinstance(rows, list):
                 raise ApiError(0, "the history is not a list", method="GET", path=path)
-            return rows
+            return _held_to_period(rows, start, end, "GET", path)
 
         if limit is not None:
             return page(offset, limit)
@@ -2917,6 +3016,8 @@ class OccamClient:
         tee_type: str | None = None,
         latest: int | None = None,
         fail_code: str | None = None,
+        since: datetime | str | None = None,
+        until: datetime | str | None = None,
     ) -> list[dict[str, Any]]:
         """The attestation records, all pages. ``status``: ``pass`` or ``fail``.
         Each carries ``fail_reason``, why it failed, and ``fail_code``, that
@@ -2942,8 +3043,17 @@ class OccamClient:
         ``sort_order=desc``, that is ``attested_at``). A fleet that attests
         every few minutes accumulates thousands of rows: reading them all to
         take the last one is not an option.
+
+        ``since`` and ``until`` list one period, filtered by the service
+        (``?from=``, ``?to=``) as :meth:`enclave_history` describes: attested
+        from ``since`` (included) and before ``until`` (not included), an
+        aware ``datetime`` or an RFC 3339 date-time with its offset. With
+        ``latest=n``, the ``n`` most recent of the period. Every record
+        returned is checked to lie in it; a service that predates the filter
+        raises :class:`ApiError`.
         """
         path = "/api/v1/attestations"
+        start, end = _period(since, until)
         if fail_code is not None:
             # The service trims it and reads an empty one as no filter, which
             # would answer every record: refused here instead.
@@ -2952,6 +3062,7 @@ class OccamClient:
                 raise ValueError("fail_code must name a code (see FAIL_CODES), not be empty")
         query: dict[str, Any] = {
             "tenant_id": tenant_id, "status": status, "tee_type": tee_type, "fail_code": fail_code,
+            **_period_query(start, end),
         }
         if latest is None:
             records = self._paged(path, query)
@@ -2970,7 +3081,7 @@ class OccamClient:
                     "(an older service ignores it), so the list is not what was asked",
                     method="GET", path=path,
                 )
-        return records
+        return _held_to_period(records, start, end, "GET", path)
 
     def get_attestation(self, attestation_id: str) -> dict[str, Any]:
         """One attestation record, with ``fail_reason`` and ``fail_code`` as
@@ -3379,13 +3490,17 @@ class OccamClient:
     def list_secrets(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
         """The names, each one's policy and the timestamps - never the values.
 
+        Every page, by tenant then name (100 rows a request). A service that
+        does not page this list answers every row in its one answer, read
+        once.
+
         Each row also says ``require_gpu_evidence``: whether a release requires a result whose GPUs NRAS
         verified. A row without the key comes from an older service, which
         holds no such requirement. And ``is_share`` (absent from an older
         service): whether the service holds
         one share of a split secret, the other being the customer's.
         """
-        return self._list("/api/v1/secrets", {"tenant_id": tenant_id})
+        return self._paged("/api/v1/secrets", {"tenant_id": tenant_id})
 
     def put_secret(
         self,
