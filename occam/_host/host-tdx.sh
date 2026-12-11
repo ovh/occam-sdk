@@ -139,7 +139,7 @@ readonly INTEL_KEYRING="/etc/apt/keyrings/intel-sgx-keyring.asc"
 # this one key. Read on the key the repository serves and on
 # keyserver.ubuntu.com, which agree. A key Intel extends keeps it; a key
 # Intel replaces is refused until this line moves.
-readonly INTEL_KEY_FPR="150434D1488BF80308B69398E5C7F0FA1C6C6C3C"
+readonly INTEL_KEY_FPR="150434D1488BF80308B69398E5C7F0FA1C6C6C3C"  # gitleaks:allow (a public key's fingerprint)
 readonly INTEL_LIST="/etc/apt/sources.list.d/intel-sgx.list"
 # msr-tools (Ubuntu's): status reads the seven TDX MSR fields
 # with its rdmsr; installed with Intel's packages, simulated with them.

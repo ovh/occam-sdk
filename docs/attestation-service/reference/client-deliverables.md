@@ -218,7 +218,7 @@ enclave resource: an enclave appears when an agent enrols, it is not
 declared. It never signs the whitelist or the policy set: that is done
 with a key oCCAM must never hold, by the SDK or `sign-whitelist.py`.
 
-**Language.** Go (`go 1.27.0`, toolchain `go1.27.4`).
+**Language.** Go (`go 1.27.0`, toolchain `go1.27.5`).
 
 **How you get it.** Not on the Terraform Registry, and its source is in
 no public repository: the operator hands it to you, a binary per platform

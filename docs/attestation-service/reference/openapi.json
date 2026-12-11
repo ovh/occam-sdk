@@ -629,6 +629,11 @@
             "type": "boolean",
             "default": false,
             "description": "Purge although an enclave attested within the last hour."
+          },
+          "acknowledge_keys_lost": {
+            "type": "boolean",
+            "default": false,
+            "description": "Mode `delete` only: the tenant's OKMS keys are gone, so its audit trail, which nothing can open, is deleted instead of archived, once OKMS confirms every key absent. A running job keeps the value it was started with (409 otherwise)."
           }
         },
         "examples": [
@@ -653,7 +658,8 @@
           "requested_by",
           "created_at",
           "updated_at",
-          "finished_at"
+          "finished_at",
+          "keys_lost_acknowledged"
         ],
         "properties": {
           "id": {
@@ -779,6 +785,10 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "keys_lost_acknowledged": {
+            "type": "boolean",
+            "description": "The job was started with `acknowledge_keys_lost`."
           }
         }
       },
@@ -15398,7 +15408,8 @@
                   "requested_by": "op",
                   "created_at": "2026-11-02T10:00:00+00:00",
                   "updated_at": "2026-11-02T10:00:05+00:00",
-                  "finished_at": null
+                  "finished_at": null,
+                  "keys_lost_acknowledged": false
                 }
               }
             }
@@ -15520,7 +15531,8 @@
                   "requested_by": "op",
                   "created_at": "2026-11-02T10:00:00+00:00",
                   "updated_at": "2026-11-02T10:00:05+00:00",
-                  "finished_at": null
+                  "finished_at": null,
+                  "keys_lost_acknowledged": false
                 }
               }
             }

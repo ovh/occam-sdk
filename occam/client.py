@@ -957,7 +957,13 @@ class OccamClient:
         return self._call("GET", f"/api/v1/tenants/{tenant_id}/inventory")
 
     def purge_tenant(
-        self, tenant_id: str, mode: str, confirm_name: str, *, force_recent: bool = False
+        self,
+        tenant_id: str,
+        mode: str,
+        confirm_name: str,
+        *,
+        force_recent: bool = False,
+        acknowledge_keys_lost: bool = False,
     ) -> dict[str, Any]:
         """Starts (or resumes) a purge of a tenant - ``POST
         /tenants/{id}/purge``. **Administrator only**, irreversible.
@@ -968,7 +974,11 @@ class OccamClient:
         ``delete`` (the same, then its rows deleted but its audit log).
         ``confirm_name`` must be the tenant's name, typed exactly.
         ``force_recent`` purges a tenant one of whose enclaves attested in
-        the last hour. Returns the job (``id``, ``mode``, ``state``,
+        the last hour. ``acknowledge_keys_lost`` (``delete`` only) purges a
+        tenant whose OKMS keys are gone: its audit trail, which nothing can
+        open, is deleted instead of archived, once OKMS confirms every key
+        absent (400 with ``archive``, 409 against a running job started
+        otherwise). Returns the job (``id``, ``mode``, ``state``,
         ``step``, ``steps``, ``last_error``, ...): the purge runs in the
         background, read it with :meth:`tenant_purge_status`. Refused 409
         (the system, deployment or demo tenant, purged already, another mode
@@ -977,7 +987,11 @@ class OccamClient:
         """
         if mode not in ("archive", "delete"):
             raise ValueError(f"mode must be 'archive' or 'delete', not {mode!r}")
+        if acknowledge_keys_lost and mode != "delete":
+            raise ValueError("acknowledge_keys_lost is accepted with mode 'delete' only")
         body = {"mode": mode, "confirm_name": confirm_name, "force_recent": bool(force_recent)}
+        if acknowledge_keys_lost:
+            body["acknowledge_keys_lost"] = True
         return self._call("POST", f"/api/v1/tenants/{tenant_id}/purge", body)
 
     def tenant_purge_status(self, tenant_id: str) -> dict[str, Any]:

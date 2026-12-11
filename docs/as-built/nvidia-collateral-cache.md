@@ -78,7 +78,8 @@ once they lapse.
 
 ## Where it lives
 
-- The table and its grant: `occam_database.sql`
-  (`nvidia_collateral_cache`, `SELECT, INSERT, UPDATE, DELETE` for `occam`).
+- The table and its grant: `migrations/v0001.sql`
+  (`nvidia_collateral_cache`, `SELECT, INSERT, UPDATE, DELETE` for
+  verifier-svc's role `occam_verifier`).
 - The fetch, the audit entry before use, the cache: verifier-svc's
   `nvidia_collateral.rs`; the route: `local_route.rs`.

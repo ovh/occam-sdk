@@ -165,7 +165,7 @@ def acpi_digests(acpi_dir: str | os.PathLike[str]) -> dict[str, str]:
     return out
 
 
-_HEX96 = ("kernel_authenticode_sha384", "initrd_sha384", *ACPI_FILES)
+_HEX96 = ("kernel_authenticode_sha384", "initrd_sha384", *ACPI_FILES)  # gitleaks:allow (field names)
 
 
 def _root_hash(value) -> str:

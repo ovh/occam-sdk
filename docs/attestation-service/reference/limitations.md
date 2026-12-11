@@ -284,8 +284,8 @@ leaves none.
 ## Multi-tenancy
 
 **There is no Row Level Security, by written decision.** The role holds
-`BYPASSRLS`; the TENANT ISOLATION block in `database/occam_database.sql` states
-the decision and what turning RLS on would require. Isolation rests on
+`BYPASSRLS`; the architecture's security model states the decision and what
+turning RLS on would require. Isolation rests on
 hand-written `WHERE tenant_id = $n` clauses with no backstop, and three
 omissions of exactly the kind that model makes inevitable remain: `/kms/info`
 and `/region/keys` are unscoped, as is the dashboard's cache-hit ratio.
@@ -308,13 +308,14 @@ written since retires it: the database then belongs to the database
 superuser and the role is dropped. Tested against a throwaway PostgreSQL,
 not deployed: until it is, this paragraph describes the running service.
 
-**Schema convergence is a replayed file, not a migration runner.** One schema
-file, `occam_database.sql`, copied into the chart's
-ConfigMap and replayed by `06-deploy.sh` after the database is healthy.
+**Schema migrations, deployed.** The schema is a sequence
+of versioned migrations (sql-migrate), each applied once and recorded by
+the deploy, and a database built before them is adopted only when its
+schema equals theirs. Before that deploy, the running service's schema was
+one file replayed by `06-deploy.sh` after the database was healthy:
 `CREATE TABLE IF NOT EXISTS` does nothing to a table that exists, so every
-column added later needs its own `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, and
-an index predicate naming a column only an `ALTER` further down adds stops the
-whole replay on a live database; the project checks both before a release.
+column added later had its own `ALTER TABLE … ADD COLUMN IF NOT EXISTS`,
+which the project checked before a release.
 
 **An enrolment needs a credential the tenant issued - for a tenant that
 requires one.** Without one, the tenant an agent enrols into is the one its

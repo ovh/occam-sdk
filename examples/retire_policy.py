@@ -87,8 +87,9 @@ def main() -> int:
                          "epoch (default %(default)s, about a minute; 0 turns it off)")
     a = ap.parse_args()
 
-    secret = first_line(a.client_secret_file, "--client-secret-file") if a.client_secret_file else None
-    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure,
+    secret = first_line(a.client_secret_file, "--client-secret-file") if a.client_secret_file else None  # gitleaks:allow
+    # The client credential comes from the file named above, never from this source.
+    client = OccamClient(a.cp, client_id=a.client_id, client_secret=secret, verify_tls=not a.insecure,  # gitleaks:allow
                          retries=a.retries)
     password = first_line(a.key_password_file, "--key-password-file").encode() if a.key_password_file else None
     try:

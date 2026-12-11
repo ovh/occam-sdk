@@ -34,14 +34,13 @@
 # by build.py: give the container memory for about 2.5x the used size of the
 # customer's root partition.
 
-# A digest of the right form that names no image: the base is
-# pinned by --build-arg BASE_DIGEST=<pins.env's>, which `occam-image build
-# --build-container` passes, and a build without it now fails at the pull,
-# naming this digest. With no default, BuildKit printed at every build
-# "InvalidDefaultArgInFrom: Default value for ARG ubuntu:24.04@${BASE_DIGEST}
-# results in empty or invalid base image name".
-# pins.env stays the one place the real digest lives.
-ARG BASE_DIGEST=sha256:0000000000000000000000000000000000000000000000000000000000000000
+# The default is pins.env's BASE_DIGEST, the same value `occam-image build
+# --build-container` passes with --build-arg (pins.env stays the source:
+# test_dockerfile_default_base_is_the_pinned_one holds the two equal). A
+# digest of zeros, naming no image, was reported by image scanners as a base
+# they could not scan; with no default at all, BuildKit printed at every
+# build "InvalidDefaultArgInFrom".
+ARG BASE_DIGEST=sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 FROM ubuntu:24.04@${BASE_DIGEST}
 
 ARG SNAPSHOT
@@ -80,4 +79,12 @@ RUN chmod 0755 /opt/occam-image/build.py /opt/occam-image/image-init.sh \
  && cpio --help | grep -q -- --reproducible \
  && ! ldd /bin/busybox >/dev/null 2>&1
 
+# Root on purpose: the builder runs `docker run --privileged -v /dev:/dev`
+# because LUKS2 and dm-verity need device-mapper, loop devices and mounts,
+# which a non-root user cannot set up even in a privileged container. It runs
+# on the customer's machine, on the customer's own image, and exits. Scanner
+# rules DS002 (trivy) and missing-user-entrypoint (semgrep) are accepted for
+# that reason.
+# trivy:ignore:DS002
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
 ENTRYPOINT ["python3", "/opt/occam-image/build.py"]

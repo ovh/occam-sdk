@@ -214,20 +214,20 @@ BASE = Pin("ubuntu-24.04-server-cloudimg-amd64-20261017.img",
 # without --write fails the SDK's tests.
 # The source repository's build tool rebuilds and compares.
 # BEGIN node binaries (written by build-k8s-node-binaries.py --write, the source repository's build tool; never by hand)
-NODE_BINARIES_GO = "go1.27.4"
+NODE_BINARIES_GO = "go1.27.5"
 OCCAM_K8S_WG = Pin("occam-k8s-wg", "",
-                   "efe256b82ee87f5678906531c08e4687c7cc41660fc0cfc9dbd4342d38c9952a", 7536764)
+                   "7cf7dcb4790a2966ec86335b5218b13a7216d695bc1fe1ad96545455cc8f79ab", 7553148)
 OCCAM_CSI_PROVIDER = Pin("occam-csi-provider", "",
-                         "2d2bab58ff9b81f0000989b76e900af70511778b347f8ef776007365432dc6e7", 12304508)
+                         "846ed194c8d50e13cdf4d04b03399ea2bbf7e5fc3eca8221551f692f21eeb4b9", 12324988)
 OCCAM_NRI = Pin("occam-nri", "",
-                "b1c627a6e7eee7fb751940b6bc0dc031c098a7faefb85c3b7485b3d8d5a0fe53", 6389884)
+                "90a12a23c28b8ac23327f8e34d8dc445b9e60a3c00a184ba8e5e339faa17995e", 6393980)
 OCCAM_CSI_DRIVER = Pin("occam-csi-driver", "",
-                       "b4ec0c1556c7966d2fce487a03d20d273954f65158a3b2207dd80eb33dd9091c", 12091516)
+                       "4e90f663943a4aa02bfdb4c4fb13d01ea9ec5990f0437c14cbc63aa61f964ad5", 12103804)
 NODE_BINARY_SOURCES = {
-    "occam-k8s-wg": "e7b42ee2433059b3dcbf1ca1c1fa7ce9de623cf9bf104c41db708c88b23c9965",
-    "occam-csi-provider": "d62a263d4f293e72523ccc106180fecac49caa9362095135cb625c7ccfe1f30d",
-    "occam-nri": "d62a263d4f293e72523ccc106180fecac49caa9362095135cb625c7ccfe1f30d",
-    "occam-csi-driver": "d62a263d4f293e72523ccc106180fecac49caa9362095135cb625c7ccfe1f30d",
+    "occam-k8s-wg": "9942a8418dd99090046aedf698f39a76e5fd9aa8215d13dd4bbe3a9d778fe9d0",
+    "occam-csi-provider": "f1493eefbd329732129c962759da3216f937f6457d37050bbc6676c210d2b3d7",
+    "occam-nri": "f1493eefbd329732129c962759da3216f937f6457d37050bbc6676c210d2b3d7",
+    "occam-csi-driver": "f1493eefbd329732129c962759da3216f937f6457d37050bbc6676c210d2b3d7",
 }
 # END node binaries
 WG_PATH = "/usr/lib/occam-k8s/occam-k8s-wg"
@@ -293,8 +293,10 @@ GROUPADD = f"getent group {NODE_GROUP} >/dev/null || groupadd --system {NODE_GRO
 #: drop-in that reads it.
 POLICY_ENV = "/etc/occam-k8s/k8s-policy.env"
 POLICY_DROPIN = f"{DROPIN_DIR}/51-occam-k8s-policy.conf"
-POLICY_SIGNER_KEY = "OCCAM_K8S_POLICY_SIGNER"
-POLICY_MIN_EPOCH_KEY = "OCCAM_K8S_POLICY_MIN_EPOCH"
+# The two names below are environment variable names, not secrets (a
+# scanner reads `_KEY = "..."` as one).
+POLICY_SIGNER_KEY = "OCCAM_K8S_POLICY_SIGNER"  # gitleaks:allow
+POLICY_MIN_EPOCH_KEY = "OCCAM_K8S_POLICY_MIN_EPOCH"  # gitleaks:allow
 _THUMBPRINT = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
