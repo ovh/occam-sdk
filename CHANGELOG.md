@@ -466,6 +466,12 @@ What this release does not hand you:
 
 ### Confidential VM images
 
+- The builder container's base moved to a newer `ubuntu:24.04` and its apt
+  snapshot forward, and the container upgrades its packages from that
+  snapshot before installing its tools, so it no longer carries the glibc,
+  OpenSSL, util-linux, tar and zstd versions with published fixes. The build
+  stays reproducible (the snapshot is fixed); the builder is `occam-image
+  0.4.0`, and images built with it get new ids and measurements.
 - `image-guest.sh --stop` recognises a running cVM whichever path form of
   its `out/` directory launched it (a symbolic link or the real directory),
   and finds it even when its `guest.pid` is missing. It removes the

@@ -93,7 +93,7 @@ tdx_measurement = _load_beside("tdx_measurement", "clients/occam-sdk-python/occa
 # build encrypts the image's keys with. Standard library only.
 okms_release = _load_beside("okms_release", "clients/occam-sdk-python/occam/okms_release.py")
 
-TOOL_VERSION = "occam-image 0.3.0"
+TOOL_VERSION = "occam-image 0.4.0"
 INIT_SOURCE = Path("/opt/occam-image/image-init.sh")
 BUSYBOX = "/bin/busybox"
 

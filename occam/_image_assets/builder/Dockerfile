@@ -40,7 +40,7 @@
 # digest of zeros, naming no image, was reported by image scanners as a base
 # they could not scan; with no default at all, BuildKit printed at every
 # build "InvalidDefaultArgInFrom".
-ARG BASE_DIGEST=sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+ARG BASE_DIGEST=sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 FROM ubuntu:24.04@${BASE_DIGEST}
 
 ARG SNAPSHOT
@@ -54,6 +54,7 @@ RUN test -n "${SNAPSHOT}" || { echo "--build-arg SNAPSHOT=YYYYMMDDTHHMMSSZ is re
  && grep -q "snapshot.ubuntu.com/ubuntu/${SNAPSHOT}/" /etc/apt/sources.list.d/ubuntu.sources \
  && rm -rf /var/lib/apt/lists/* \
  && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       qemu-utils cryptsetup-bin e2fsprogs busybox-static cpio kmod zstd xz-utils gzip \
       python3 python3-venv ca-certificates util-linux mount fdisk coreutils \
