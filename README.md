@@ -170,7 +170,9 @@ checks) accepts ES256 only, checks your issuer, your audience, the expiry and
 your nonce, and refuses a result whose `policy_result` is not `pass`
 (`occam.verify.PolicyNotPassed`; `VerifyOptions(..., allow_failed=True)`
 returns it, to inspect a refusal). Every refusal is a `VerificationError`
-naming the rule that failed. `verify_signer_evidence` checks the AMD
+naming the rule that failed. `VerifyOptions(..., require_bound_nonce=True)`
+also requires `eat_nonce_bound: true`: the enclave's quote committed to
+your nonce, not only the service's echo of it. `verify_signer_evidence` checks the AMD
 certificate chain to its pinned root, the report's signature and policy, that
 the measurement is one you trust and that the report binds the key.
 

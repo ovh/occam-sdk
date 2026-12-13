@@ -1,0 +1,163 @@
+{
+  "domain": "occam/attest-binding/v2\u0000",
+  "binding_version": 2,
+  "heads": [
+    {
+      "server_nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+      "rp_nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "head_v1": "bd7c7b6e44d9927d9f76755960fa5a81a1f7a4ac47c19ecf136c02c987c28b03",
+      "head_v2": "3c4202e58cebc79038efc345c348dcffaa039edc8336c90edab0c06ccd17e472",
+      "why": "the fixtures' server nonce, enclave and Relying Party nonce"
+    },
+    {
+      "server_nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+      "rp_nonce": "AAAAAAAAAAA",
+      "head_v1": "bd7c7b6e44d9927d9f76755960fa5a81a1f7a4ac47c19ecf136c02c987c28b03",
+      "head_v2": "45ab598fbb8a47908e7fbc52cb6af28572a374dd95e5338281768afec332271e",
+      "why": "the shortest Relying Party nonce, 11 characters"
+    },
+    {
+      "server_nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+      "rp_nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "head_v1": "bd7c7b6e44d9927d9f76755960fa5a81a1f7a4ac47c19ecf136c02c987c28b03",
+      "head_v2": "fb5353ea8464e4e30b208b09db3aa51b332cb7d87a8103fc50b8fff4c5853e10",
+      "why": "the longest Relying Party nonce, 86 characters"
+    },
+    {
+      "server_nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "enclave_id": "00000000-0000-0000-0000-000000000001",
+      "rp_nonce": "cnAtbm9uY2UtcmVseWluZy1wYXJ0eS0zMi1ieXRlcw",
+      "head_v1": "e700ebf65f2d55b59ddda0f44caa4112f09203f6b785e6cd1ce02814d0af8712",
+      "head_v2": "c9dd67d84654710d5d32b6388826aefb18afd5f21cca88eb6ff5c567ee9cf5b3",
+      "why": "another server nonce, enclave and Relying Party nonce"
+    },
+    {
+      "server_nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+      "rp_nonce": "cnAtbm9uY2UtcmVseWluZy1wYXJ0eS0zMi1ieXRlcw",
+      "head_v1": "dddf3fb8a7de16c1f63f1c6717f78412bf32100ad5605a889809197709b7c50b",
+      "head_v2": "ebe318b621f0ca52d8cf20b44830a01aeafe6683d55435fe5f68cbc795913a2b",
+      "why": "the same nonces, another enclave"
+    }
+  ],
+  "blocks": [
+    {
+      "tail": "zeros",
+      "server_nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+      "rp_nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "user_data_v1": "bd7c7b6e44d9927d9f76755960fa5a81a1f7a4ac47c19ecf136c02c987c28b030000000000000000000000000000000000000000000000000000000000000000",
+      "user_data_v2": "3c4202e58cebc79038efc345c348dcffaa039edc8336c90edab0c06ccd17e4720000000000000000000000000000000000000000000000000000000000000000",
+      "report_data_v2": "2a649a9c89c5d8eb57273be17de96c467c45e5032618f37e32125b324145fb830000000000000000000000000000000000000000000000000000000000000000",
+      "why": "no key: the zero tail"
+    },
+    {
+      "tail": "key",
+      "server_nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+      "rp_nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "encryption_pubkey": "BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
+      "user_data_v1": "bd7c7b6e44d9927d9f76755960fa5a81a1f7a4ac47c19ecf136c02c987c28b03698bea63dc44a344663ff1429aea10842df27b6b991ef25866b2c6c02cdcc5be",
+      "user_data_v2": "3c4202e58cebc79038efc345c348dcffaa039edc8336c90edab0c06ccd17e472698bea63dc44a344663ff1429aea10842df27b6b991ef25866b2c6c02cdcc5be",
+      "report_data_v2": "23f11260749367623e142fc5b0107c2fc47c88953b4ea21d2e359bf3a3c019d50000000000000000000000000000000000000000000000000000000000000000",
+      "why": "a P-256 key: SHA256(key) as the tail"
+    },
+    {
+      "tail": "gpu",
+      "server_nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+      "rp_nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "encryption_pubkey": "BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
+      "evidence_digest": "a02772a4213dc4a3db901a015f1fb9631014707fa7d79bd7d74b7631fad59d99",
+      "user_data_v1": "bd7c7b6e44d9927d9f76755960fa5a81a1f7a4ac47c19ecf136c02c987c28b0376b5755c58f7b266eee723e5111cd4737b3a98efd71c2e1af7c3107767c96136",
+      "user_data_v2": "3c4202e58cebc79038efc345c348dcffaa039edc8336c90edab0c06ccd17e47276b5755c58f7b266eee723e5111cd4737b3a98efd71c2e1af7c3107767c96136",
+      "report_data_v2": "ad9b7a36a041d62dec21d4ee4110a6333e8e1f627824b8bae91533e39f0651140000000000000000000000000000000000000000000000000000000000000000",
+      "why": "GPU evidence: gpu_binding.json's first digest as the GPU tail"
+    }
+  ],
+  "attest_request": {
+    "body": {
+      "enclave_id": "0192f3a1-7c2e-7d40-9b1a-3c5d7e9f1a2b",
+      "quote": [
+        2,
+        0,
+        0,
+        0
+      ],
+      "tee_type": "SEV_SNP",
+      "server_nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "user_data": [
+        60,
+        66,
+        2,
+        229,
+        140,
+        235,
+        199,
+        144,
+        56,
+        239,
+        195,
+        69,
+        195,
+        72,
+        220,
+        255,
+        170,
+        3,
+        158,
+        220,
+        131,
+        54,
+        201,
+        14,
+        218,
+        176,
+        192,
+        108,
+        205,
+        23,
+        228,
+        114,
+        105,
+        139,
+        234,
+        99,
+        220,
+        68,
+        163,
+        68,
+        102,
+        63,
+        241,
+        66,
+        154,
+        234,
+        16,
+        132,
+        45,
+        242,
+        123,
+        107,
+        153,
+        30,
+        242,
+        88,
+        102,
+        178,
+        198,
+        192,
+        44,
+        220,
+        197,
+        190
+      ],
+      "encryption_pubkey": "BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
+      "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "binding_version": 2
+    }
+  }
+}

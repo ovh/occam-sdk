@@ -517,6 +517,13 @@ def validate_manifest(m: Any) -> dict[str, Any]:
         _require(isinstance(un, list) and all(isinstance(s, str) and s.startswith(f"{iid}-") for s in un)
                  and not set(un) & set(sc),
                  "manifest uncommitted_secrets: a list of <image id>-name, none of them committed")
+    # The tenant key a split image's agent holds every
+    # uncommitted value to. Absent from every other manifest.
+    if "split_signer" in m:
+        _require(m["key_mode"] == "split" and isinstance(m["split_signer"], str)
+                 and re.fullmatch(r"[A-Za-z0-9_-]{43}", m["split_signer"]) is not None,
+                 f"manifest split_signer {m['split_signer']!r}: a split image's RFC 7638 thumbprint, 43 base64url "
+                 "characters")
     # Absent when the image has no plain volume. The
     # disks the launcher attaches besides data.img, NOT encrypted, of a
     # SEV-SNP image without GPU or weights volume.
@@ -939,8 +946,13 @@ def docker_run_command(
     okms_client_key: str | os.PathLike[str] | None = None,
     okms_ca_cert: str | os.PathLike[str] | None = None,
     okms_insecure_http: bool = False,
+    split_signer: str | None = None,
 ) -> list[str]:
     """The ``docker run`` that builds the image, as an argument list.
+
+    ``split_signer``: the RFC 7638 thumbprint of the
+    tenant's policy key, handed to the builder as ``--split-signer``; None
+    (the default) gives the command it gave before.
 
     ``okms_*`` (the key mode ``okms``): the customer's OKMS and
     its key, and the owner's client certificate, its key and the OKMS's CA,
@@ -1025,6 +1037,8 @@ def docker_run_command(
         cmd += ["--target", target]
     if nova_custom_cpu:
         cmd += ["--nova-custom-cpu"]
+    if split_signer is not None:
+        cmd += ["--split-signer", split_signer]
     if okms_url is not None:
         cmd += ["--okms-url", okms_url]
     if okms_key_id is not None:
@@ -1203,6 +1217,15 @@ def build(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.run, lo
     # `weights` is its weights key's name).
     app_secrets = check_app_secrets(getattr(a, "secret", None), gpu=weights_kind is not None, sources=sources)
     secret_values = build_secret_values(app_secrets, getattr(a, "secret_value", None), sources=sources)
+    # A split value no commitment names is held to the
+    # tenant's signature, by the builder's own rule, before a container runs.
+    split_signer = getattr(a, "split_signer", None)
+    if split_signer is not None or (a.key_mode == "split" and app_secrets):
+        bld = load_builder(sources)
+        try:
+            bld.check_split_signer(a.key_mode, split_signer, [n for n, _, _ in app_secrets if n not in secret_values])
+        except bld.BuildError as e:
+            raise ImageError(str(e)) from None
     # The plain volumes, by the builder's own rules,
     # before a container is built or started.
     plain = list(getattr(a, "plain_volume", None) or [])
@@ -1264,7 +1287,7 @@ def build(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.run, lo
         secrets=[app_secret_entry({"name": n, "path": p, "optional": o}) for n, p, o in app_secrets],
         weights_size=weights_size, weights_image=weights_image, weights_root_hash=weights_root_hash,
         weights_cpu_dev=weights_cpu_dev, secret_values=secret_values, plain_volumes=plain,
-        target=target, nova_custom_cpu=bool(getattr(a, "nova_custom_cpu", False)),
+        target=target, nova_custom_cpu=bool(getattr(a, "nova_custom_cpu", False)), split_signer=split_signer,
         **{o: v for o, v in okms_options.items() if v})
     log(shlex.join(cmd))
     if a.dry_run:
@@ -1759,6 +1782,10 @@ def register(
                              "Nothing was written") from None
         log(f"secret {stored_ci!r}: the API key list signed by your tenant key for image {m['image_id']} at epoch "
             f"{signed_epochs[stored_ci]}")
+    # An image built with --split-signer takes a value no
+    # commitment names only signed by that key for its stored name; each
+    # such value is signed here, before anything is written.
+    _sign_split_values(m, key, app_values, signed_values, signed_epochs, log)
 
     # Who signs, before anything is written.
     state = api.get_policy_signature(tenant_id)
@@ -2303,6 +2330,41 @@ def _previous_signed_epochs(out: str | os.PathLike[str]) -> dict[str, int]:
         return {}
     return {k: v for k, v in got.items() if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool)
             and v >= 1}
+
+
+def _sign_split_values(m: dict[str, Any], key: Any, app_values: dict[str, pathlib.Path],
+                       signed_values: dict[str, bytes], signed_epochs: dict[str, int],
+                       log: Callable[[str], None]) -> None:
+    """On an image whose manifest names a ``split_signer``,
+    every application secret value given that no commitment names is signed
+    with ``key`` for its stored name (:func:`occam.split_signature.sign`), at
+    an epoch above the last ``registration.json`` records; the join and
+    network secrets and an API key list already signed in their own format
+    are not. :class:`ImageError` when ``key`` is not the key the image pins,
+    or a value is too long to sign and split, before anything is written."""
+    from . import k8s_secret_signature as kss
+    from . import split_signature as sps
+    from . import tenant_signing as ts
+
+    signer = m.get("split_signer")
+    if signer is None or not app_values:
+        return
+    if ts.signer_thumbprint(key) != signer:
+        raise ImageError(f"image {m['image_id']} pins the split signer {signer} and --key is "
+                         f"{ts.signer_thumbprint(key)}: its cVMs would refuse every value signed by it. "
+                         "Nothing was written")
+    committed = set(m.get("secret_commitments") or {})
+    for name, path in sorted(app_values.items()):
+        stored = f"{m['image_id']}-{name}"
+        if stored in committed or name in ("k8s-join", "k8s-net") or name in signed_values:
+            continue
+        try:
+            epoch = kss.next_epoch(signed_epochs.get(stored))
+            signed_values[name] = sps.sign(key, stored, epoch, path.read_bytes())
+        except ValueError as e:
+            raise ImageError(f"--secret-value {name}={path}: {e}. Nothing was written") from None
+        signed_epochs[stored] = epoch
+        log(f"secret {stored!r}: signed by your tenant key for its name at epoch {epoch} (the image pins it)")
 
 
 def write_registration(out: str | os.PathLike[str], doc: dict[str, Any]) -> pathlib.Path:
@@ -3442,6 +3504,11 @@ def _parser() -> argparse.ArgumentParser:
                         "substituted). Mounted read-only into the builder container, which writes it nowhere. Give "
                         "the same FILE to register. Without it the secret is measured as uncommitted, a value "
                         "the host can substitute")
+    g_keys.add_argument("--split-signer", metavar="THUMBPRINT",
+                   help="--key-mode split: the RFC 7638 thumbprint of your tenant's policy key (occam-keys show), "
+                        "measured as OCCAM_SPLIT_SIGNER. The cVM then takes an application secret given no "
+                        "--secret-value only signed by that key for its name, which register does; the operator, "
+                        "who holds one share, can no longer change it. Required in that mode for such a secret")
 
     r = sub.add_parser("register", help="register a built image with the control plane")
     r.add_argument("out", help="the directory occam-image build wrote (its --out)")

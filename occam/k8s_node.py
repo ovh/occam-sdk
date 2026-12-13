@@ -220,14 +220,14 @@ OCCAM_K8S_WG = Pin("occam-k8s-wg", "",
 OCCAM_CSI_PROVIDER = Pin("occam-csi-provider", "",
                          "846ed194c8d50e13cdf4d04b03399ea2bbf7e5fc3eca8221551f692f21eeb4b9", 12324988)
 OCCAM_NRI = Pin("occam-nri", "",
-                "90a12a23c28b8ac23327f8e34d8dc445b9e60a3c00a184ba8e5e339faa17995e", 6393980)
+                "e0a510e61d93a97b4d7b9a112bd39ce2ff5c69d80470d2d1d8d729096f20938a", 6402172)
 OCCAM_CSI_DRIVER = Pin("occam-csi-driver", "",
                        "4e90f663943a4aa02bfdb4c4fb13d01ea9ec5990f0437c14cbc63aa61f964ad5", 12103804)
 NODE_BINARY_SOURCES = {
     "occam-k8s-wg": "9942a8418dd99090046aedf698f39a76e5fd9aa8215d13dd4bbe3a9d778fe9d0",
-    "occam-csi-provider": "f1493eefbd329732129c962759da3216f937f6457d37050bbc6676c210d2b3d7",
-    "occam-nri": "f1493eefbd329732129c962759da3216f937f6457d37050bbc6676c210d2b3d7",
-    "occam-csi-driver": "f1493eefbd329732129c962759da3216f937f6457d37050bbc6676c210d2b3d7",
+    "occam-csi-provider": "8ef8a38175632ea9a138382645090c1b55546a1cf5636176ed0435155075ca37",
+    "occam-nri": "8ef8a38175632ea9a138382645090c1b55546a1cf5636176ed0435155075ca37",
+    "occam-csi-driver": "8ef8a38175632ea9a138382645090c1b55546a1cf5636176ed0435155075ca37",
 }
 # END node binaries
 WG_PATH = "/usr/lib/occam-k8s/occam-k8s-wg"

@@ -282,7 +282,7 @@ contract - never renamed, never reused. Treat a code this page does not list
 
 | `fail_code` | `fail_reason` starts with | Cause | Fix |
 |---|---|---|---|
-| `measurement_not_whitelisted` | `MRENCLAVE not in whitelist` | The binary is not one the policy approved - most often an upgrade whose measurement was not registered | Add it to the policy - and re-sign the set if the tenant signs its policies. See [Define an attestation policy](../how-to/define-an-attestation-policy.md#surviving-an-upgrade) |
+| `measurement_not_whitelisted` | `MRENCLAVE not in whitelist`; for a TDX result under a policy listing no measurement, `TD measurement required: ...` (*not deployed yet*) | The binary is not one the policy approved - most often an upgrade whose measurement was not registered; or a TDX policy that names only a signer, which never admits a TD (its `MROWNER` is the launcher's choice) | Add it to the policy - and re-sign the set if the tenant signs its policies. See [Define an attestation policy](../how-to/define-an-attestation-policy.md#surviving-an-upgrade) |
 | `signer_not_whitelisted` | `MRSIGNER not in whitelist` | Signed by an identity the policy does not accept | Verify the build pipeline signed with the expected identity |
 | `svn_below_minimum` | `ISV SVN below minimum required` | A rollback, or an older build | Deploy a current build. Do not lower the floor |
 | `policy_min_svn_invalid` | `Policy has a negative minimum ISV SVN` | The policy's stored minimum is one no valid policy can hold | Store a valid `min_isvsvn` |

@@ -80,7 +80,8 @@ and the seven errors (`StreamEnded` among them).
 `occam.firmware`, `occam.image`, `occam.share_releaser` and
 `occam.relying_party_nonce` (`new`, `check`,
 `require`, `NonceRefused`; the form the service carries a Relying Party
-nonce in, 11 to 86 characters of base64url) must be imported explicitly.
+nonce in, 11 to 86 characters of base64url) and `occam.attest_binding`
+(the quote's binding of a Relying Party nonce) must be imported explicitly.
 Importing `occam.verify` needs no credential, on purpose.
 
 | Symbol | Signature | Example |
@@ -145,10 +146,10 @@ them by name. Those five are the only exceptions.
 
 | Symbol | Signature | Example |
 |---|---|---|
-| `VerifyOptions` | `VerifyOptions(issuer: str, audience: str, expected_nonce: Optional[str], leeway_seconds: int = 120, allow_failed: bool = False)`, frozen; `allow_failed=True` returns a genuine result whose `policy_result` is not `pass` instead of refusing it. `ValueError` at construction for an issuer that is not a non-empty string (a `None` would turn the `iss` pin off), an audience that is neither a string nor `None`, a nonce that is neither a string nor `None`; a `None` or empty audience is refused by `verify` as a `VerificationError`, so `audience_from_discovery(disco)` returning `None` is refused where it is used | `VerifyOptions(issuer=ISS, audience=audience_from_discovery(disco), expected_nonce=None)` |
+| `VerifyOptions` | `VerifyOptions(issuer: str, audience: str, expected_nonce: Optional[str], leeway_seconds: int = 120, allow_failed: bool = False, require_bound_nonce: bool = False)`, frozen; `require_bound_nonce=True` requires `eat_nonce_bound: true` (the quote committed to your nonce) and needs `expected_nonce` (`ValueError` without it); `allow_failed=True` returns a genuine result whose `policy_result` is not `pass` instead of refusing it. `ValueError` at construction for an issuer that is not a non-empty string (a `None` would turn the `iss` pin off), an audience that is neither a string nor `None`, a nonce that is neither a string nor `None`; a `None` or empty audience is refused by `verify` as a `VerificationError`, so `audience_from_discovery(disco)` returning `None` is refused where it is used | `VerifyOptions(issuer=ISS, audience=audience_from_discovery(disco), expected_nonce=None)` |
 | `verify` | `verify(token: str, jwks: bytes, options: VerifyOptions, *, now: Optional[int] = None) -> AttestationResult`; exported at the package level as `occam.verify_result` (`occam.verify` is this module). Refuses a result whose `policy_result` is not `pass` unless `allow_failed`, and `iat` or `nbf` present and null, an `iss`, `sub` or `jti` that is not a string | `r = occam.verify_result(jwt, fetch_jwks(ISS), opts)` |
 | `PolicyNotPassed` | a `VerificationError`: a genuine result the service signed for an enclave it refused; `.policy_result`, `.fail_code` | `except PolicyNotPassed as e: print(e.fail_code)` |
-| `AttestationResult` | dataclass: `iss, sub, jti, iat, exp, aud: list[str]` (required), then `tee_type, measurement, signer, tcb_status, nonce, policy_id, policy_result, region` (each `None` by default) and `other: dict` (empty by default). `measurement` is the whole digest in hex: 96 for SEV-SNP and TDX under EAT profile v2 (a v1 result, from an older service, carries the first 64 hex of a SEV-SNP measurement) | `r.measurement` |
+| `AttestationResult` | dataclass: `iss, sub, jti, iat, exp, aud: list[str]` (required), then `tee_type, measurement, signer, tcb_status, nonce, policy_id, policy_result, region` (each `None` by default) and `other: dict` (empty by default); `.nonce_bound` is `True` when the result says `eat_nonce_bound: true` and carries `eat_nonce`. `measurement` is the whole digest in hex: 96 for SEV-SNP and TDX under EAT profile v2 (a v1 result, from an older service, carries the first 64 hex of a SEV-SNP measurement) | `r.measurement` |
 | `AttestationResult.from_claims` | classmethod, `from_claims(claims: dict[str, Any]) -> AttestationResult`: the construction `verify` returns, for claims the caller **already verified** itself (the share releaser does); it checks nothing, never a substitute for `verify` | `AttestationResult.from_claims(claims)` |
 | `AttestationResult.is_composite`, `.cpu_tee`, `.gpu_claims` | properties: whether `tee_type` is `SEV_SNP_WITH_NVIDIA_GPU` or `TDX_WITH_NVIDIA_GPU`; `cpu_claims.tee`, the CPU type the quote was verified as (a composite's CPU half), or `None`; the `gpu_claims` list, one object per GPU, or `None` when the claim is `null`, absent or not a list of objects. Read, never trusted: `require_gpu` checks each object | `r.cpu_tee == "TDX"` |
 | `AttestationResult.tcb_status_is_verified` | property, `True` only for `UpToDate` | `r.tcb_status_is_verified` |
@@ -182,7 +183,10 @@ both, never with the same meaning), a `kid` absent from the JWKS, a
 signature that is not 64 bytes, a foreign `iss`, an `aud` without yours,
 expiry beyond the leeway, a `nbf`/`iat` in the future beyond the leeway, and
 a nonce different from `expected_nonce` when that is not `None`. Unknown
-claims go to `.other` and are not refused. `require_signed_policy` first
+claims go to `.other` and are not refused. With `require_bound_nonce=True` it also
+refuses a result without `eat_nonce_bound: true`; with any options it
+refuses an `eat_nonce_bound` that is not a boolean, or `true` without a
+`eat_nonce` equal to the expected nonce. `require_signed_policy` first
 requires `policy_result == "pass"`, then the claim's presence, then
 `signer`, then the name and digest, then the epoch.
 
@@ -222,6 +226,23 @@ both are held to the same vectors. Standard library only.
 | `require` | `require(nonce: str) -> str`: the nonce itself, or `NonceRefused` | `require(their_nonce)` |
 | `NonceRefused` | subclass of `OccamError` and `ValueError`, `.refusal` the rule it breaks; the message states the bound and never repeats the nonce | `except NonceRefused as e: e.refusal` |
 | constants | `MIN_BYTES` (8), `MAX_BYTES` (64), `MIN_CHARS` (11), `MAX_CHARS` (86), `ALPHABET`, `REFUSALS` (`("alphabet", "length", "encoding")`) | none |
+
+## The nonce in the quote, `occam.attest_binding`
+
+Attestation binding v2: the block an agent's quote commits to when it relays
+a Relying Party nonce. The customer-side, independent half of
+`occam_shared::attest_binding`; both are held to the same vectors.
+Standard library only.
+
+| Symbol | Signature | Example |
+|---|---|---|
+| `attest_binding_v1` | `attest_binding_v1(server_nonce: str, enclave_id) -> bytes`: `SHA256(server_nonce text ‖ enclave_id)`, the first half of a v1 block | none |
+| `attest_binding_v2` | `attest_binding_v2(server_nonce: str, enclave_id, rp_nonce: str) -> bytes`: `SHA256("occam/attest-binding/v2\0" ‖ u32_be(len) ‖ server_nonce ‖ enclave_id ‖ u32_be(len) ‖ rp_nonce)` | none |
+| `with_relying_party_nonce` | `with_relying_party_nonce(block: bytes, server_nonce: str, enclave_id, rp_nonce: str) -> bytes`: a 64-byte v1 block with its first half replaced by the v2 head, the second half kept | none |
+| `nonce_bound` | `nonce_bound(claims) -> bool`: `True` only when `eat_nonce_bound` is `True` and `eat_nonce` is a string; `AttestationResult.nonce_bound` reads it | none |
+| constants | `BINDING_V2_DOMAIN`, `BINDING_V2` (2), `BOUND_CLAIM` (`"eat_nonce_bound"`) | none |
+
+`enclave_id` is a `uuid.UUID` or its string.
 
 ## Firmware posture, `occam.tcb_posture`
 

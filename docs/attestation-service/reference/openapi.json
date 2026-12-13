@@ -1616,6 +1616,7 @@
           "mrsigner_whitelist": {
             "type": "array",
             "default": [],
+            "description": "SEV-SNP `ID_KEY_DIGEST`, TDX `MROWNER`. A TDX `MROWNER` is the launcher's choice and no key signs it, so a TDX result (a TDX composite included) is never admitted on this list alone: the policy must also list its TD measurement in `mrenclave_whitelist`, or the result is refused `measurement_not_whitelisted` (not deployed yet).",
             "items": {
               "type": "string",
               "pattern": "^([0-9a-fA-F]{64}|[0-9a-fA-F]{96})$",
@@ -1824,6 +1825,7 @@
           "mrsigner_whitelist": {
             "type": "array",
             "default": [],
+            "description": "SEV-SNP `ID_KEY_DIGEST`, TDX `MROWNER`. A TDX `MROWNER` is the launcher's choice and no key signs it, so a TDX result (a TDX composite included) is never admitted on this list alone: the policy must also list its TD measurement in `mrenclave_whitelist`, or the result is refused `measurement_not_whitelisted` (not deployed yet).",
             "items": {
               "type": "string",
               "pattern": "^([0-9a-fA-F]{64}|[0-9a-fA-F]{96})$",
@@ -3310,7 +3312,7 @@
           "tee_type",
           "server_nonce"
         ],
-        "description": "enclave_id must match the client certificate's DNS SAN. The identity is never read from the body alone. The quote's 64-byte user data must be `attest_binding::attest_user_data` -- SHA256(server_nonce || enclave_id) followed by 32 zero bytes -- or, when `encryption_pubkey` is sent, `attest_user_data_with_key`: SHA256(server_nonce || enclave_id) || SHA256(encryption_pubkey). With `co_attestation`: `gpu_binding::attest_user_data_with_gpu`, SHA256(server_nonce || enclave_id) || SHA256(\"occam/attest-gpu/v1\\0\" || encryption_pubkey || evidence_digest), the evidence digest over the decoded reports and chains in the order sent (`occam_shared::gpu_binding`).",
+        "description": "enclave_id must match the client certificate's DNS SAN. The identity is never read from the body alone. The quote's 64-byte user data must be `attest_binding::attest_user_data` -- SHA256(server_nonce || enclave_id) followed by 32 zero bytes -- or, when `encryption_pubkey` is sent, `attest_user_data_with_key`: SHA256(server_nonce || enclave_id) || SHA256(encryption_pubkey). With `co_attestation`: `gpu_binding::attest_user_data_with_gpu`, SHA256(server_nonce || enclave_id) || SHA256(\"occam/attest-gpu/v1\\0\" || encryption_pubkey || evidence_digest), the evidence digest over the decoded reports and chains in the order sent (`occam_shared::gpu_binding`). With `binding_version` 2 (binding v2, sent with a Relying Party `nonce`), the first 32 bytes of each of these blocks are replaced by SHA256(\"occam/attest-binding/v2\\0\" || u32be(len) || server_nonce || enclave_id || u32be(len) || nonce), the tail unchanged (`occam_shared::attest_binding::with_relying_party_nonce`): the quote then commits to the Relying Party's nonce and the result says `eat_nonce_bound: true`.",
         "properties": {
           "enclave_id": {
             "type": "string",
@@ -3357,6 +3359,18 @@
             "maxLength": 86,
             "pattern": "^[A-Za-z0-9_-]{11,86}$",
             "description": "A Relying Party's nonce, echoed into the result's `eat_nonce` and `nonce` claims. Send it whenever a Relying Party gave you one: without it the result is replayable to that party until it expires. **Bounded**: 11 to 86 characters of base64url without padding (RFC 4648 section 5), the canonical encoding of 8 to 64 bytes (RFC 9711 section 4.1): never 4n+1 characters, and the unused bits of the last character zero, which the pattern cannot say. Any other is a 400 ValidationFailed whose message names the rule broken and states the bound, before the server nonce is spent (`occam_shared::relying_party_nonce`, the one check the agent and the service share; the SDK's `occam.relying_party_nonce` is the independent customer half). Until then the service signed any string as sent. The agent sends one on the claim path when a share releaser is configured (from the releaser's own `GET /nonce`, which is not an oCCAM route) and on every request to its local workload socket."
+          },
+          "binding_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "enum": [
+              1,
+              2,
+              null
+            ],
+            "description": "The binding the quote commits to. Absent or 1: binding v1, SHA256(server_nonce || enclave_id), which leaves `nonce` out of what the hardware signs; the result then carries no `eat_nonce_bound`, and its freshness toward a Relying Party rests on the service's single-use nonce row, which the operator can write. 2: binding v2, which commits the quote to `nonce` too (`occam_shared::attest_binding`; the SDK's `occam.attest_binding` is the independent half); the result says `eat_nonce_bound: true`. The agent sends 2 whenever it relays a Relying Party nonce. Judged before the server nonce is spent: 2 without `nonce`, another value, and 1 with `nonce` while the deployment sets `OCCAM_UNBOUND_RP_NONCE=refuse` (the discovery document's `eat_nonce_binding.unbound_nonce`) are a 400 ValidationFailed."
           },
           "encryption_pubkey": {
             "type": [
@@ -3525,7 +3539,7 @@
               "string",
               "null"
             ],
-            "description": "The Attestation Result, when one was issued. Its `enclave_encryption_key` claim is present exactly when the request sent `encryption_pubkey` and the quote committed to it; its `enclave_encryption_key_xwing` claim exactly when the request also sent `encryption_pubkey_xwing`, the quote committing to both; its `enclave_encryption_key_mlkem1024p384` claim exactly when the request sent `encryption_pubkey_mlkem1024p384`."
+            "description": "The Attestation Result, when one was issued. Its `enclave_encryption_key` claim is present exactly when the request sent `encryption_pubkey` and the quote committed to it; its `enclave_encryption_key_xwing` claim exactly when the request also sent `encryption_pubkey_xwing`, the quote committing to both; its `enclave_encryption_key_mlkem1024p384` claim exactly when the request sent `encryption_pubkey_mlkem1024p384`; its `eat_nonce_bound` claim, `true`, exactly when the request sent `nonce` with `binding_version` 2 and the quote committed to that nonce."
           },
           "ttl_secs": {
             "type": "integer",
@@ -10401,6 +10415,47 @@
           }
         ]
       },
+      "EatNonceBinding": {
+        "type": "object",
+        "required": [
+          "claim",
+          "presence",
+          "binding",
+          "meaning",
+          "unbound_nonce",
+          "unbound_nonce_note",
+          "relying_party"
+        ],
+        "description": "What a result's `eat_nonce_bound` means (attestation binding v2: the quote committed to `eat_nonce`), and what this deployment does with a Relying Party nonce the quote does not commit to: `unbound_nonce` `accept` (an agent of before still attests, its result without the claim) or `refuse` (a 400), from `OCCAM_UNBOUND_RP_NONCE`.",
+        "properties": {
+          "claim": {
+            "type": "string",
+            "const": "eat_nonce_bound"
+          },
+          "presence": {
+            "type": "string"
+          },
+          "binding": {
+            "type": "string"
+          },
+          "meaning": {
+            "type": "string"
+          },
+          "unbound_nonce": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "refuse"
+            ]
+          },
+          "unbound_nonce_note": {
+            "type": "string"
+          },
+          "relying_party": {
+            "type": "string"
+          }
+        }
+      },
       "DiscoveryDocument": {
         "type": "object",
         "description": "`rest::well_known::attestation_service_metadata`. Every URL is absolute, built from the issuer.",
@@ -10425,6 +10480,7 @@
           "tee_types_gpu_not_observed",
           "tee_types_refused",
           "result_lifetime",
+          "eat_nonce_binding",
           "snp_tcb_floor",
           "tcb_baseline",
           "decision_plane_tcb_posture",
@@ -10550,6 +10606,9 @@
           },
           "result_lifetime": {
             "$ref": "#/components/schemas/ResultLifetime"
+          },
+          "eat_nonce_binding": {
+            "$ref": "#/components/schemas/EatNonceBinding"
           },
           "snp_tcb_floor": {
             "oneOf": [
@@ -10857,6 +10916,9 @@
               }
             }
           },
+          "eat_nonce_bound": {
+            "$ref": "#/components/schemas/EatNonceBinding"
+          },
           "result_lifetime": {
             "$ref": "#/components/schemas/ResultLifetime"
           },
@@ -11124,6 +11186,9 @@
                 "type": "string"
               }
             }
+          },
+          "eat_nonce_bound": {
+            "$ref": "#/components/schemas/EatNonceBinding"
           },
           "revocation": {
             "type": "object",
@@ -28928,6 +28993,15 @@
                     "set_by": "attestation_ttl_secs of the policy that decided the result. A policy write outside [min_secs, max_secs] is refused (400); ...",
                     "per_result": "exp - iat of each token (ttl_secs in the agent's answer): read it there. ..."
                   },
+                  "eat_nonce_binding": {
+                    "claim": "eat_nonce_bound",
+                    "presence": "true, and only then, when the quote the result was decided on committed to eat_nonce; absent otherwise, never false",
+                    "binding": "attestation binding v2: REPORT_DATA = SHA256(user_data) || 32 zero bytes, user_data's first 32 bytes SHA256(\"occam/attest-binding/v2\\0\" || u32_be(len) || server_nonce || enclave_id (16 bytes) || u32_be(len) || eat_nonce), checked before the result is signed",
+                    "meaning": "with eat_nonce_bound the result's freshness toward its Relying Party rests on the TEE's signature over the Relying Party's nonce; without it, on the service's single-use nonce row, which the operator can rewrite: an old genuine quote could then be submitted again under a new nonce",
+                    "unbound_nonce": "accept",
+                    "unbound_nonce_note": "accept: a quote that does not commit to its Relying Party nonce (an agent of before, binding v1) is still verified, its result without eat_nonce_bound; refuse: such a request is refused (400). OCCAM_UNBOUND_RP_NONCE, measured in the decision-plane guests",
+                    "relying_party": "require eat_nonce_bound true beside eat_nonce equal to the nonce you chose (occam-sdk: VerifyOptions(require_bound_nonce=True))"
+                  },
                   "snp_tcb_floor": {
                     "configured": "0,0,1,71",
                     "components": {
@@ -29308,6 +29382,15 @@
                     "advisories": "one per bulletin of the baseline in its order, SEV_SNP the AMD entries and TDX the Intel ones, {id, status met|behind|no_value, missing: what is required and not met, with the value required}: SEV_SNP components fmc, bl, tee, snp, ucode; TDX parts sgx (16 SVNs), pcesvn, tdx (16 SVNs, bytes 0 and 1 judged by tdx_module when the module has a major version) and tdx_module ({TDX_<version>: svn}). TDX: an FMSPC the baseline covers and an advisory does not name is met (Intel lists it on no level of that FMSPC)",
                     "meaning": "compliance with oCCAM's baseline, never AMD's or Intel's word on the platform"
                   },
+                  "eat_nonce_bound": {
+                    "claim": "eat_nonce_bound",
+                    "presence": "true, and only then, when the quote the result was decided on committed to eat_nonce; absent otherwise, never false",
+                    "binding": "attestation binding v2: REPORT_DATA = SHA256(user_data) || 32 zero bytes, user_data's first 32 bytes SHA256(\"occam/attest-binding/v2\\0\" || u32_be(len) || server_nonce || enclave_id (16 bytes) || u32_be(len) || eat_nonce), checked before the result is signed",
+                    "meaning": "with eat_nonce_bound the result's freshness toward its Relying Party rests on the TEE's signature over the Relying Party's nonce; without it, on the service's single-use nonce row, which the operator can rewrite: an old genuine quote could then be submitted again under a new nonce",
+                    "unbound_nonce": "accept",
+                    "unbound_nonce_note": "accept: a quote that does not commit to its Relying Party nonce (an agent of before, binding v1) is still verified, its result without eat_nonce_bound; refuse: such a request is refused (400). OCCAM_UNBOUND_RP_NONCE, measured in the decision-plane guests",
+                    "relying_party": "require eat_nonce_bound true beside eat_nonce equal to the nonce you chose (occam-sdk: VerifyOptions(require_bound_nonce=True))"
+                  },
                   "revocation": {
                     "uri": "https://<domain>/api/.well-known/revocations/{jti}",
                     "note": "the token lifetime is also the revocation window: a Relying Party that does not consult this list keeps accepting a revoked result until exp"
@@ -29461,6 +29544,15 @@
                     "verdict": "current: every bulletin gives a value for this generation (TDX: this FMSPC) or lists it not_affected, and each is met; behind: at least one is not; unknown: no bulletin, one without a value, an unknown generation, an FMSPC the baseline does not cover or no baseline, never current for lack of data. TDX is judged against the baseline's Intel entries, not Intel's tcbStatus",
                     "advisories": "one per bulletin of the baseline in its order, SEV_SNP the AMD entries and TDX the Intel ones, {id, status met|behind|no_value, missing: what is required and not met, with the value required}: SEV_SNP components fmc, bl, tee, snp, ucode; TDX parts sgx (16 SVNs), pcesvn, tdx (16 SVNs, bytes 0 and 1 judged by tdx_module when the module has a major version) and tdx_module ({TDX_<version>: svn}). TDX: an FMSPC the baseline covers and an advisory does not name is met (Intel lists it on no level of that FMSPC)",
                     "meaning": "compliance with oCCAM's baseline, never AMD's or Intel's word on the platform"
+                  },
+                  "eat_nonce_bound": {
+                    "claim": "eat_nonce_bound",
+                    "presence": "true, and only then, when the quote the result was decided on committed to eat_nonce; absent otherwise, never false",
+                    "binding": "attestation binding v2: REPORT_DATA = SHA256(user_data) || 32 zero bytes, user_data's first 32 bytes SHA256(\"occam/attest-binding/v2\\0\" || u32_be(len) || server_nonce || enclave_id (16 bytes) || u32_be(len) || eat_nonce), checked before the result is signed",
+                    "meaning": "with eat_nonce_bound the result's freshness toward its Relying Party rests on the TEE's signature over the Relying Party's nonce; without it, on the service's single-use nonce row, which the operator can rewrite: an old genuine quote could then be submitted again under a new nonce",
+                    "unbound_nonce": "accept",
+                    "unbound_nonce_note": "accept: a quote that does not commit to its Relying Party nonce (an agent of before, binding v1) is still verified, its result without eat_nonce_bound; refuse: such a request is refused (400). OCCAM_UNBOUND_RP_NONCE, measured in the decision-plane guests",
+                    "relying_party": "require eat_nonce_bound true beside eat_nonce equal to the nonce you chose (occam-sdk: VerifyOptions(require_bound_nonce=True))"
                   },
                   "revocation": {
                     "uri": "https://<domain>/api/.well-known/revocations/{jti}",

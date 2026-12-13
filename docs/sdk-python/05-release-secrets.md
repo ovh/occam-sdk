@@ -444,6 +444,7 @@ whole before the flag was set stay as they were. Store them again as shares.
 | What you see | Cause | Fix |
 |---|---|---|
 | agent: release `403`, `OCCAM_ERR_002`, `Attestation does not authorise this secret` | any of the conditions above. Which one is deliberately not said | check the secret's `policy_id` against the policy that decides the enclave (signed: its `evaluated_policy_id`, or the `policy.id` of its results) and that the enclave is not revoked. The operator's log has the reason |
+| release `403` with a result issued before the policy's last `PUT`, or before a rotation of your policy key | a result issued before its policy last changed releases nothing (release condition 14), nor one whose `policy.signer` is not your key in force (condition 15) | let the enclave attest again (its agent does at its next claim); after a key rotation, sign the policy set under the new key first |
 | `put_secret` `400` `OCCAM_ERR_014` | the policy requires a split | split, and store `held` with `is_share=True` |
 | `put_secret` `400` `OCCAM_ERR_014`, "A secret stored whole ... can open without any attestation" | a whole secret without `acknowledge_operator_access=True` | split it and store the share, or pass the flag to accept that the operator can read it |
 | `put_secret` `400` `OCCAM_ERR_014`, "acknowledge_operator_access is for a secret stored whole only" | the flag on a share | leave it out |

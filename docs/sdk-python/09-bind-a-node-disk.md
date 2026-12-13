@@ -143,8 +143,17 @@ the signed release log and no report.
 # SNP host, as root, with the reference agent guest running
 cd /opt/occam
 export OVMF=/opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd
-sudo ./build-disk-bound-guest.sh --share-releaser http://192.168.100.1:8099 --dns <DNS server the node uses>
+sudo ./build-disk-bound-guest.sh --share-releaser http://192.168.100.1:8099 --dns <DNS server the node uses> \
+    --split-signer <your tenant key's thumbprint>
 ```
+
+`--split-signer` takes the RFC 7638 thumbprint of your tenant key
+(`occam-keys show`). It is measured, and the node then takes its disk key
+only as your signed value for its name, which `provision-disk-bound-node.py`
+writes, rotation included: oCCAM holds one share of the key, and without the
+signature it could change the key by changing its share. A node built
+without it recombines an unsigned key, as before; rebuild it with the option
+(see *Moving a node built before to a signed key* below).
 
 **Expected output:** `Built`, then the kernel, the initramfs, the archive's
 SHA-256, the root hash and the command line. The build writes the following
@@ -434,8 +443,12 @@ python provision-disk-bound-node.py --tenant <tenant-uuid> $AUTH --finalize-rota
 sudo OVMF=$OVMF ./disk-bound-releaser.sh start --policy-signer <thumbprint> --min-set-epoch <epoch> --key-dir <your --key-dir>
 ```
 
-A rotation signs nothing, but the tool still requires the key and the
-definitions file to exist.
+A rotation signs no policy, but the tool still requires the key and the
+definitions file to exist. On a node built with `--split-signer` it signs
+each disk key for its name: `disk-data-next` at step 1, and at step 4 the
+same key again for `disk-data`, from the two shares on your machine. The
+tool reads the pinned thumbprint from `disk-bound.env` (`DB_SPLIT_SIGNER`);
+on a machine without that file, add `--split-signer <thumbprint>` to `$AUTH`.
 
 On the boot of step 3, the node's `/init` does the following:
 
@@ -454,6 +467,21 @@ your machine. **Between steps 1 and 4 your machine holds both shares of the
 next key**, because oCCAM's share is kept (`0600`) for step 4. It is your own
 key on your own machine, and that is why this machine must not be one that
 oCCAM runs on.
+
+### Moving a node built before to a signed key
+
+A node built without `--split-signer` recombines an unsigned disk key; a node
+built with it refuses that key. To move one without losing `/data`, rotate
+the key across the rebuild: the next key is stored unsigned, the old node
+re-keys `/data` to it, and `--finalize-rotation` signs it for `disk-data`
+once the new image pins your key.
+
+1. `--rotate-key` (with the old image's `disk-bound.env`), restart your
+   releaser, boot the old node once: it re-keys `/data`.
+2. Rebuild the node with `--split-signer` (section 1), and provision its new
+   measurement with `--replace-measurement` (section 3).
+3. `--finalize-rotation`: it says `stored unsigned ... signing it now`.
+4. Restart your releaser, boot the new node, and check it (section 5).
 
 ## 7. Revoke the node
 

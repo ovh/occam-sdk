@@ -142,7 +142,7 @@ New for this chapter:
 | Command | Does |
 |---|---|
 | `occam-image profiles` | lists the launch profiles: name, TEE, vCPUs, memory, firmware SHA-256 and where the firmware comes from; another vCPU count is a copy of a profile you make (SEV-SNP) or one the operator generates on request (TDX): [Build a confidential VM image, section 1](../attestation-service/how-to/build-a-confidential-vm-image.md#1-choose-a-launch-profile) |
-| `occam-image build --qcow2 … --profile … --key-mode whole\|split\|customer\|okms [--acknowledge-operator-access] --cp … --tenant … --region … --agent … (--ovmf … \| --firmware [REF]) --out … [--share-releaser-url …] [--secret NAME=PATH …] [--build-container]` | runs the pinned builder container over your QCOW2 and writes the image into `--out`; `--secret` names an application secret ([4b](#4b-application-secrets)) |
+| `occam-image build --qcow2 … --profile … --key-mode whole\|split\|customer\|okms [--acknowledge-operator-access] --cp … --tenant … --region … --agent … (--ovmf … \| --firmware [REF]) --out … [--share-releaser-url …] [--secret NAME=PATH …] [--split-signer THUMBPRINT] [--build-container]` | runs the pinned builder container over your QCOW2 and writes the image into `--out`; `--secret` names an application secret, `--split-signer` holds an uncommitted one to your signature in split mode ([4b](#4b-application-secrets)) |
 | `occam-image verify OUT [--ovmf … \| --firmware [REF] [--cp …]] [--independent [--tdx-measure PATH]]` | recomputes what the outputs let it recompute, one PASS/FAIL/WARN/SKIP line per check, exit 1 on a FAIL; `--cp` defaults to the control plane the image was built for; `--independent` also recomputes the measurement with a tool oCCAM did not write ([2a](#2a-recompute-the-measurement-with-an-independent-tool)) |
 | `occam-image register OUT --cp … --client-secret-file … --key … [--key-password-file …] --policies … (--ovmf … \| --firmware [REF]) [--tcb-policy …] [--client-id …] [--tenant-id …] [--replace-secrets] [--kept-elsewhere] [--listen ADDR:PORT] [--ca-cert FILE \| --insecure] [--credential-out FILE [--credential-lifetime 30d] [--credential-max-nodes N]] [--secret-value NAME=FILE …]` | has the service compute the measurement, writes and signs the image's policy, stores the two disk keys and the application secrets' values, writes `OUT/registration.json`; with `--credential-out`, issues the image's enrolment credential (0600), which your tenant may already require (every tenant from 2026-12-01); `--kept-elsewhere` (split) registers on a machine that does not keep your shares ([3](#3-register)) |
 | `occam-image releaser OUT (--release-key FILE --release-log DIR\|URL \| --decision-plane-measurement HEX … \| --decision-plane-measurement-from-cp) [--listen ADDR:PORT] [--print-systemd-unit] [--ca-cert FILE] [--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--show-advisories] [--refuse-advisory ID] [--require-posture current]` | split or customer mode: runs your releaser for the image, from `registration.json` and the kept files (your shares, or in customer mode the whole keys); `--release-key` with `--release-log` (1.1.0) accepts the decision planes the operator's release log names ([4](#4-split-mode-your-share-releaser)); `--min-dp-snp-tcb` (1.1.0) holds the decision plane's own SEV-SNP evidence to a floor, and the releaser warns at start when none is given; `--min-snp-tcb` answers the shares only on a SEV-SNP result whose committed TCB meets your floor, refused for a TDX image ([Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md)); `--refuse-advisory ID` and `--require-posture current` answer the shares only on a platform that meets those security bulletins, `--show-advisories` prints each result's advisories ([Release secrets](05-release-secrets.md#serve-your-share-only-against-a-result-you-verified-and-wrap-it)); for an image built with `--share-releaser-url http://10.0.2.2:<port>` (a TD on QEMU user networking) it listens on `127.0.0.1:<port>` by default ([4](#4-split-mode-your-share-releaser)) |
@@ -667,6 +667,19 @@ occam-image register out/ … --secret-value db-password=db-password.txt \
   A secret given at register only is listed in the build's log and the
   manifest as uncommitted (`OCCAM_SECRETS_UNCOMMITTED`): a value the host can
   still substitute. A committed secret is rotated by a new image.
+- **Or sign it** (split mode, `build --split-signer THUMBPRINT`, the
+  thumbprint `occam-keys show` prints for your tenant key): the image
+  measures `OCCAM_SPLIT_SIGNER`, and its agent takes an uncommitted value
+  only as your signed value for its stored name (`<image id>-NAME`):
+  oCCAM holds one share, and without the signature it could change the value
+  by changing its share. `register` signs each value it is given with
+  `--key` before splitting it (and refuses a `--key` that is not the one the
+  image pins), at an epoch above the last one `registration.json` records, so
+  a rotation by `register --secret-value` stays signed. In split mode a build
+  with an uncommitted secret requires `--split-signer`; the Kubernetes join
+  and network secrets and the API key list, signed in their own format, do
+  not count. An image built before it recombines unsigned values: rebuild it
+  with `--split-signer` and register it again.
 - **Rotation** of an uncommitted secret is `register --secret-value` again
   (whole: or `client.put_secret("<image id>-NAME", …,
   acknowledge_operator_access=True)`, which the service requires for a whole

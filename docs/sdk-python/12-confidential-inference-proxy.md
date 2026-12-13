@@ -120,13 +120,22 @@ the proxy as they come:
 |---|---|---|
 | `401` | `api_key_missing` | no `api_key` given, or not one the gateway reads (1 to 512 visible ASCII characters) |
 | `401` | `api_key_refused` | the key is not on the owner's list |
-| `503` | `api_keys_unavailable` | the gateway cannot read its list: it serves no one until the owner fixes it |
+| `503` | `api_keys_unavailable` | the gateway has no list it can read: it serves no one until the owner fixes it, or, when the agent removed the list after two failed refreshes in a row, until a refresh claims it again |
 
 The image's owner makes a key and its list with `python -m occam.ci_api_keys
 new --list keys.txt` (the key printed once, the list holding only its
 fingerprint) and stores the list as the image's application secret
-`ci-api-keys`; a key added or removed takes effect within an hour, without a
-new image. The gateway of an image whose recipe was applied with
+`ci-api-keys`; a key added or removed takes effect at the agent's next
+refresh of the list, within an hour (the recipe's `OCCAM_SECRET_REFRESH_SECS`,
+3600 s), without a new image. When a refresh cannot claim the list again (the
+release refused or out of reach, the secret deleted, a list the agent
+refuses), the previous list stays in force for that interval only: after two
+failed refreshes in a row the agent removes the list, and the gateway answers
+every request `503 api_keys_unavailable` until a refresh claims it again. A
+key removed therefore stops working within two intervals (two hours) at most,
+at the cost of the gateway's availability while the list cannot be claimed.
+This bound holds from the agent package that carries it on; an older agent
+keeps the previous list for as long as its refreshes fail. The gateway of an image whose recipe was applied with
 `--no-api-keys` (a public demonstration) checks none.
 
 **The list is signed by the image's owner** (since occam-sdk 1.1.0): the
@@ -135,7 +144,8 @@ image's recipe pins the owner's tenant key
 thumbprint>`, required when the image carries API keys), and the image's
 agent takes a list only signed by that key for that image, at an epoch above
 the last it took; an unsigned, foreign or older list is refused and the
-previous one kept, so the host that carries a releaser cannot impose its own
+previous one kept (until the second refusal in a row, when the list is
+removed as above), so the host that carries a releaser cannot impose its own
 list. `occam-image register --secret-value ci-api-keys=FILE` signs the list
 with `--key` before it is stored (or `python -m occam.ci_api_keys sign`);
 `--ci-api-keys-unsigned` stores it as given, only for an image built before

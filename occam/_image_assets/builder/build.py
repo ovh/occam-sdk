@@ -1154,6 +1154,12 @@ def build_config_bytes(args) -> bytes:
             except BuildError:
                 digest = "unreadable"  # the build refuses it before the id is used
             text += f"okms_ca_sha256={digest}\n"
+    # The tenant key a split image's agent holds its uncommitted values to,
+    # written in its measured agent.env. Only when given:
+    # the bytes of every other build are what they were.
+    split_signer = getattr(args, "split_signer", None)
+    if split_signer:
+        text += f"split_signer={split_signer}\n"
     return text.encode()
 
 
@@ -1272,6 +1278,40 @@ def render_commitments(pairs) -> str:
         if _COMMIT_NAME.fullmatch(name) is None or _COMMITMENT_HEX.fullmatch(hexa) is None:
             raise BuildError(f"commitment {name}={hexa}: not a stored name and 64 lowercase hex")
     return ",".join(f"{n}={h}" for n, h in pairs)
+
+
+# A split value no commitment names (an application secret given no
+# --secret-value), held to the tenant's signature. The operator holds one share and answers the release, and XOR
+# carries no integrity, so it could change such a value. A split image built
+# with --split-signer pins the RFC 7638 thumbprint of the tenant's policy key
+# in its measured agent.env; its agent then takes an uncommitted value only
+# as the envelope occam_shared::split_signature verifies, signed for its
+# stored name by that key (`occam-image register` signs it). The names the
+# Kubernetes and inference nodes already hold to the tenant's signature in
+# their own format (k8s-join, k8s-net, ci-api-keys) do not require it.
+SPLIT_SIGNER_VAR = "OCCAM_SPLIT_SIGNER"
+_THUMBPRINT = re.compile(r"[A-Za-z0-9_-]{43}")
+SELF_SIGNED_APP_SECRETS = ("k8s-join", "k8s-net", "ci-api-keys")
+
+
+def check_split_signer(key_mode: str, signer, uncommitted_names) -> None:
+    """``--split-signer``: an RFC 7638 thumbprint, for the key mode split
+    only; required there when a value no commitment names (other than the
+    self-signed SELF_SIGNED_APP_SECRETS, by short name) is claimed."""
+    if signer is not None:
+        if key_mode != "split":
+            raise BuildError(f"--split-signer is for --key-mode split only: a {key_mode} image's values are never "
+                             "two shares")
+        if _THUMBPRINT.fullmatch(str(signer)) is None:
+            raise BuildError(f"--split-signer {signer!r}: the RFC 7638 thumbprint of your tenant's policy key, 43 "
+                             "base64url characters (occam.tenant_signing.signer_thumbprint)")
+        return
+    needing = [n for n in uncommitted_names if n not in SELF_SIGNED_APP_SECRETS]
+    if key_mode == "split" and needing:
+        raise BuildError(f"--key-mode split with {', '.join(needing)} given no --secret-value: its value is split "
+                         "after the build and no commitment can hold it, so the operator, who holds one share, could "
+                         "change it. Give --split-signer THUMBPRINT (your tenant's policy key, which signs it at "
+                         "register), or --secret-value NAME=FILE for each")
 
 
 def check_key_mode(key_mode: str) -> str:
@@ -1830,7 +1870,7 @@ def render_node_env_gpu(*, image_id, tee, key_mode, fs_size, overlay, net, claim
 
 def render_agent_env(*, image_id, tee, cp, region, tenant, has_ca, app_secrets=(), share_releaser=None,
                      gpu=None, weights=False, customer=False, commitments=None, okms=None,
-                     target=None) -> str:
+                     target=None, split_signer=None) -> str:
     """/etc/occam/agent.env of the root: the running system's agent, which
     attests every minute after switch_root. With application secrets
  it also names them, OCCAM_SECRETS, and in split mode the
@@ -1860,7 +1900,11 @@ def render_agent_env(*, image_id, tee, cp, region, tenant, has_ca, app_secrets=(
     "blobs": {stored name: blob}}``. With application secrets, every one is
     committed (none uncommitted) and the four OKMS lines follow
     OCCAM_SECRET_COMMITMENTS, the blobs in OCCAM_SECRETS' order; without
-    any, the file is unchanged. No weights key, no releaser in that mode."""
+    any, the file is unchanged. No weights key, no releaser in that mode.
+
+    ``split_signer``: the thumbprint of the tenant's policy
+    key, written as OCCAM_SPLIT_SIGNER after the commitments, a split image's
+    only, and only with secrets named; None writes what it wrote before."""
     if okms is not None and (gpu or weights or share_releaser or customer):
         raise BuildError("an okms image's agent.env has no GPU, no weights key and no releaser")
     lines = [
@@ -1896,10 +1940,16 @@ def render_agent_env(*, image_id, tee, cp, region, tenant, has_ca, app_secrets=(
             raise BuildError("in the key mode okms every secret is committed")
         if okms is not None:
             lines.extend(render_okms_lines(okms, [app_secret_name(image_id, n) for n, _, _ in app_secrets]))
+        if split_signer is not None:
+            if okms is not None or customer or not share_releaser or _THUMBPRINT.fullmatch(str(split_signer)) is None:
+                raise BuildError("OCCAM_SPLIT_SIGNER is a split image's, a 43-character thumbprint")
+            lines.append(f"{SPLIT_SIGNER_VAR}={split_signer}")
         if share_releaser:
             lines.append(f"OCCAM_SHARE_RELEASER_URL={_no_newline('--share-releaser', share_releaser)}")
         if customer:
             lines.append(SECRET_SOURCE_RELEASER)
+    elif split_signer is not None:
+        raise BuildError("OCCAM_SPLIT_SIGNER is written beside the secrets it holds: none is named")
     return "\n".join(lines) + "\n"
 
 
@@ -2177,7 +2227,7 @@ def render_manifest(*, image_id, container, profile, key_mode, root_hash, fs_siz
                     expected_measurement, changes, tdx=None, app_secrets=(), cp=None,
                     share_releaser_url=None, gpu=None, weights_size=None, weights_owner=None,
                     secret_commitments=None, uncommitted_secrets=None, plain_volumes=(), okms=None,
-                    nova=None) -> str:
+                    nova=None, split_signer=None) -> str:
     # weights_owner: {root_hash, fs_size, size, cpu_dev} of the volume
     # its model owner sealed, in place of weights_size.
     m = {
@@ -2247,6 +2297,13 @@ def render_manifest(*, image_id, container, profile, key_mode, root_hash, fs_siz
         # stores to its commitment. Absent from earlier builders' manifests.
         m["secret_commitments"] = dict(sorted(secret_commitments.items()))
         m["uncommitted_secrets"] = list(uncommitted_secrets or [])
+    if split_signer is not None:
+        # The tenant key its agent holds every uncommitted
+        # value to; `register` signs each such value with it. Absent
+        # otherwise.
+        if key_mode != "split" or _THUMBPRINT.fullmatch(str(split_signer)) is None:
+            raise BuildError("a manifest names a split signer for a split image only, a 43-character thumbprint")
+        m["split_signer"] = split_signer
     if plain_volumes:
         # The disks the launcher attaches besides
         # data.img, NOT encrypted. Absent when the image has none.
@@ -2879,7 +2936,7 @@ def tree_inventory(root: Path):
 
 def apply_changes(stage: Path, *, image_id, tee, cp, region, tenant, ca_cert, agent, net="dhcp",
                   app_secrets=(), share_releaser=None, gpu=None, weights=None, customer=False,
-                  commitments=None, plain_volumes=(), okms=None, target=None) -> list[str]:
+                  commitments=None, plain_volumes=(), okms=None, target=None, split_signer=None) -> list[str]:
     # weights: {root_hash, fs_size, cpu_dev} of the volume its model
     # owner sealed, opened read-only against that pin; None for the empty
     # volume of a GPU image without --weights-image, or no volume.
@@ -2994,7 +3051,8 @@ def apply_changes(stage: Path, *, image_id, tee, cp, region, tenant, ca_cert, ag
              render_agent_env(image_id=image_id, tee=tee, cp=cp, region=region, tenant=tenant,
                               has_ca=ca_cert is not None, app_secrets=app_secrets, share_releaser=share_releaser,
                               gpu=gpu, weights=weights is not None, customer=customer,
-                              commitments=commitments, okms=okms, target=target),
+                              commitments=commitments, okms=okms, target=target,
+                              split_signer=split_signer),
              mode=0o640, uid=0, gid=gid, note="/etc/occam/agent.env written" + secrets_note)
     if gpu or weights is not None:
         # The agent's NVML nodes by a drop-in (AGENT_UNIT is not
@@ -3636,7 +3694,16 @@ def build(args, runner=None, okms=None) -> None:
     if has_weights and names["weights"] not in agent_commitments:
         uncommitted.append(names["weights"])
     log("  commitments: " + ", ".join(sorted(list(disk_commitments) + list(agent_commitments))))
-    if uncommitted:
+    split_signer = getattr(args, "split_signer", None)
+    # The owner's weights key kept elsewhere is not among them: the image
+    # pins its volume's verity root, so a substituted key opens nothing.
+    check_split_signer(args.key_mode, split_signer, [n for n, _, _ in app_secrets if n not in app_commitments])
+    if split_signer is not None and all(n in app_commitments for n, _, _ in app_secrets):
+        raise BuildError("--split-signer with every application secret committed: nothing for it to hold (drop it)")
+    if split_signer is not None:
+        log(f"  split signer {split_signer}: every value no commitment names is taken only signed by this key "
+            "(occam-image register signs it)")
+    if uncommitted and split_signer is None:
         log(f"  WARNING no commitment for {', '.join(uncommitted)}: its value was not given at build time, so "
             "a host that carries the releaser's answers can substitute it (give --secret-value at build)")
 
@@ -3728,7 +3795,7 @@ def build(args, runner=None, okms=None) -> None:
                                             share_releaser=args.share_releaser, gpu=gpu, weights=owner,
                                             customer=args.key_mode == "customer",
                                             commitments=agent_commitments, plain_volumes=plain,
-                                            okms=okms_env, target=nova_target)
+                                            okms=okms_env, target=nova_target, split_signer=split_signer)
 
         step("Kernel")
         boot = stage / "boot"
@@ -3872,7 +3939,7 @@ def build(args, runner=None, okms=None) -> None:
             cp=args.cp, share_releaser_url=args.share_releaser, gpu=gpu, weights_size=weights_size,
             weights_owner=owner,
             secret_commitments={**{names[k]: v for k, v in disk_commitments.items()}, **agent_commitments},
-            uncommitted_secrets=uncommitted, plain_volumes=plain, okms=okms_env,
+            uncommitted_secrets=uncommitted, plain_volumes=plain, okms=okms_env, split_signer=split_signer,
             nova=nova_manifest(image_id=image_id, profile=prof, cmdline=cmdline) if nova_target else None))
     finally:
         mounts.close_all()
@@ -4206,6 +4273,10 @@ def parse_args(argv=None):
     ap.add_argument("--secret-value", action="append", default=[], metavar="NAME=FILE",
                     help="the value of an application secret given with --secret, read only to measure its "
                          "commitment; written nowhere; repeatable")
+    ap.add_argument("--split-signer", default=None, metavar="THUMBPRINT",
+                    help="--key-mode split: the RFC 7638 thumbprint of the tenant's policy key, measured as "
+                         "OCCAM_SPLIT_SIGNER; the agent takes a value no commitment names only signed by it "
+                         "(register signs it). Required in that mode when such a value is claimed")
     ap.add_argument("--kernel-version", default=None)
     ap.add_argument("--ovmf", default=None,
                     help="the profile's firmware (its SHA-256 is checked), for the expected measurement")

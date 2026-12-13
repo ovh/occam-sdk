@@ -65,7 +65,7 @@ attached or selected by measurement, as `evaluated_policy_id` and
 | `tenant_id` | UUID | Required from an administrator, ignored from a tenant-scoped token |
 | `tee_types` | list, at least one | Which hardware is acceptable: `SEV_SNP`, `TDX`, or a composite type, `SEV_SNP_WITH_NVIDIA_GPU` or `TDX_WITH_NVIDIA_GPU` (a CPU quote and its GPUs, see [below](#requiring-attested-gpus)) (case-insensitive on input, stored upper case). An unknown spelling is refused, `SGX` included |
 | `mrenclave_whitelist` | list of hex | *Which image*: approved measurements, at full length - 96 hex for SEV-SNP and TDX. In a signed tenant, also *which policy* governs an enclave |
-| `mrsigner_whitelist` | list of hex | *Who signed it*: SEV-SNP `ID_KEY_DIGEST`, TDX `MROWNER`, 96 hex. When both lists are non-empty, both must match |
+| `mrsigner_whitelist` | list of hex | *Who signed it*: SEV-SNP `ID_KEY_DIGEST`, TDX `MROWNER`, 96 hex. When both lists are non-empty, both must match. A TDX result is never admitted on this list alone: list its TD measurement too ([step 1](#1-choose-between-measurements-and-signers); *not deployed yet*) |
 | `min_isvsvn` | 0-32767, absent = no floor | The security-version floor, so a rollback is refused: SEV-SNP `GUEST_SVN`; on TDX the first two bytes of `TEE_TCB_SVN` |
 | `tcb_policy` | `strict`, `standard` (default), `permissive`, lowercase | What to do about firmware the manufacturer does not rate current - see [step 2](#what-each-value-means). Any other spelling (`Strict` included) is refused `400 OCCAM_ERR_014` naming the three values |
 | `attestation_ttl_secs` | 60-86400, default 3600 | How long a result is valid (`exp - iat`) - and so the revocation window of a Relying Party that does not look revocations up |
@@ -121,7 +121,15 @@ the path verified on SEV-SNP and TDX.
 **Signers** (`mrsigner_whitelist`) approve a signing identity and trust it to
 produce only approved images: on SEV-SNP the key of the ID block the guest
 was launched with, on TDX the TD's `MROWNER`. It survives rebuilds; the trust
-boundary moves to your signing infrastructure. A guest launched without an ID
+boundary moves to your signing infrastructure. **On TDX a signer list never
+admits on its own** (*written, not deployed yet*): `MROWNER` is a value the
+host passes when it creates the TD, which no key signs and which says nothing
+of the code the TD runs, so a host could launch any TD with your `MROWNER`.
+A TDX result (a `TDX_WITH_NVIDIA_GPU` one included) under a policy whose
+`mrenclave_whitelist` is empty is refused `TD measurement required: ...`
+(`measurement_not_whitelisted`); list the TD measurement, and the signer list
+then narrows it further. SEV-SNP is unchanged: its `ID_KEY_DIGEST` is the
+key that signed the ID block over the measurement. A guest launched without an ID
 block reports an all-zero `ID_KEY_DIGEST`, so a signer whitelist admits
 nothing for it. Verified on SEV-SNP: a guest launched with an ID block
 passed under a policy naming the block's key, and without the block was

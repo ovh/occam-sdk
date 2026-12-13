@@ -133,6 +133,9 @@ Your definition of "trusted", per tenant. A policy names:
 - **Signer whitelist** (`mrsigner_whitelist`) - the launch's signing
   identity: SEV-SNP `ID_KEY_DIGEST` (non-zero only with a signed ID block),
   TDX `MROWNER`. Normally all zeros; use it only if your launch sets one.
+  A TDX `MROWNER` is the launcher's unsigned choice, so a TDX result is never
+  admitted on this list alone: the measurement whitelist must list its TD
+  measurement too (*not deployed yet*).
 - **Minimum SVN** (`min_isvsvn`) - a floor on the SEV-SNP `GUEST_SVN` (0
   without an ID block) or the TDX `TEE_TCB_SVN`.
 - **TCB policy** - see below.

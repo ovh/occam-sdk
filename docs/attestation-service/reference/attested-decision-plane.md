@@ -272,7 +272,7 @@ given is written by the operator:
 | Which tenant an enclave belongs to | PostgreSQL | nothing yet |
 | Which enclave is calling | the client-certificate headers the ingress (Traefik) sets after it terminates mTLS | partly: a guest believes them only from a peer presenting the ingress's client certificate (CN `occam-ingress-proxy`), so other processes on the host cannot assert an identity; root on the host can read that certificate. Closing it needs mTLS terminated inside the guest (I2) |
 | The server nonce's freshness | PostgreSQL (`attestation_nonces`) | nothing yet: the guest would have to issue and spend nonces it can authenticate |
-| The Relying Party's nonce | echoed into the result as `eat_nonce` | **not bound into the quote**: it proves when the result was issued, not when the evidence was produced |
+| The Relying Party's nonce | echoed into the result as `eat_nonce` | **the quote, for an agent with attestation binding v2**: its quote commits to the nonce, the guest checks it before signing, and the result says `eat_nonce_bound: true`. An agent built before is echoed, without the claim, while `OCCAM_UNBOUND_RP_NONCE` (measured) is `accept`; its result then proves when it was issued, not when the evidence was produced |
 | The time | the host's clock, through kvmclock | nothing: SEV-SNP has no trusted time source, and the clock decides `iat` and `exp`, certificate validity and CRL freshness |
 
 Each "nothing yet" is a place where a correct guest signs a correct verdict

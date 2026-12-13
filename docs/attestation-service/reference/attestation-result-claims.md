@@ -108,6 +108,7 @@ library defaults, which differ.
 | `eat_profile` | string | always | `{iss}/eat/profile/v2`, built from the issuer so it resolves in every deployment. See [the EAT profile](eat-profile.md) |
 | `ueid` | string | always | `01` (type RAND) followed by the enclave UUID in hex, without dashes |
 | `eat_nonce` | string | when a nonce was supplied | The Relying Party's nonce. Skipped when absent, not `null` |
+| `eat_nonce_bound` | boolean | when the quote committed to `eat_nonce` | `true`: the enclave's quote committed to the Relying Party's nonce (attestation binding v2). Absent, never `false`, on a result of an agent built before it. See [the EAT profile](eat-profile.md#the-nonce-in-the-quote) |
 
 ## Identity claims
 
@@ -142,6 +143,8 @@ Party makes.
 > agent obtains one from a configured share releaser for each secret it
 > claims (observed on every share release). A result
 > the agent obtains for itself in its periodic cycle carries none.
+>
+> A result whose quote committed to your nonce says so: `eat_nonce_bound: true` (present only when true). An agent that relays your nonce declares attestation binding v2 and its quote commits to `SHA256("occam/attest-binding/v2\0" ‖ u32_be(len) ‖ server_nonce ‖ enclave_id ‖ u32_be(len) ‖ your nonce)`; the service checks that commitment before it signs. Without the claim, the result was obtained by an agent built before binding v2: the service echoed your nonce, the hardware did not sign it, and its freshness rests on the service's database. Require `eat_nonce_bound` (`VerifyOptions(require_bound_nonce=True)` in the Python SDK, `occam_verify::require_bound_nonce` in Rust) once the enclaves you trust run a current agent.
 >
 > **Its form** is 11 to 86 characters of base64url without padding, the
 > canonical encoding of 8 to 64 bytes (RFC 9711 section 4.1); draw 32 random

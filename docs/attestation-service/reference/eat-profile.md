@@ -136,6 +136,7 @@ A result missing any of them is malformed and must be rejected.
 | Claim | Meaning | Why it matters |
 |---|---|---|
 | `eat_nonce` | 9711 sec. 4.1 - echoes the nonce you supplied ([its form](#the-nonce-you-supply)) | **Without it a result is replayable until `exp`.** Send a nonce |
+| `eat_nonce_bound` | `true` when the enclave's quote committed to `eat_nonce` (attestation binding v2); absent otherwise, never `false` | **Without it your nonce is an echo**, its freshness resting on the service's database. Require it once your enclaves run a current agent ([the binding](#the-nonce-in-the-quote)) |
 | `policy_result` | `pass` | See below |
 | `tee_type` | Which TEE was verified (`SEV_SNP`, `TDX`, …; `SGX` is not supported) | Decides how much `cpu_claims` is worth |
 | `region` | Which region verified it | |
@@ -176,6 +177,12 @@ The socket's `422` has been observed on a 3-byte nonce; the service's `400`
 cannot be provoked on a live node, since an agent's certificate never leaves
 its memory and the agent refuses such a nonce itself. An older version of
 the service signs any string it is sent into `eat_nonce` and `nonce`.
+
+### The nonce in the quote
+
+A result whose quote committed to your nonce says so: `eat_nonce_bound: true` (present only when true). An agent that relays your nonce declares attestation binding v2 and its quote commits to `SHA256("occam/attest-binding/v2\0" ‖ u32_be(len) ‖ server_nonce ‖ enclave_id ‖ u32_be(len) ‖ your nonce)`; the service checks that commitment before it signs. Without the claim, the result was obtained by an agent built before binding v2: the service echoed your nonce, the hardware did not sign it, and its freshness rests on the service's database. Require `eat_nonce_bound` (`VerifyOptions(require_bound_nonce=True)` in the Python SDK, `occam_verify::require_bound_nonce` in Rust) once the enclaves you trust run a current agent.
+
+The discovery document's `eat_nonce_binding` and this profile's `eat_nonce_bound` say the same, and name the deployment's setting `OCCAM_UNBOUND_RP_NONCE`: `accept` (the default, while images built before binding v2 are in service) verifies such an agent's request and leaves the claim out; `refuse` answers it `400 OCCAM_ERR_014`. A request that declares binding v2 without a nonce, or an unknown binding version, is refused `400` too, before the agent's server nonce is spent. The binding is `occam_shared::attest_binding`; the SDK's `occam.attest_binding` is its independent half, both held to the same vectors.
 
 ## Claims specific to this profile
 

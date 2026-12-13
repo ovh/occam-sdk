@@ -285,7 +285,10 @@ the policy, so a signed policy needs one.
 The signer whitelist (`mrsigner_whitelist`) matches what the verifier reads
 as the signer: on SEV-SNP the report's `ID_KEY_DIGEST`, which is non-zero
 only when the guest is launched with an ID block signed by your key; on TDX
-the quote's `MROWNER`. Use it only if your launch sets one. A policy needs at
+the quote's `MROWNER`. Use it only if your launch sets one. On TDX it never
+admits on its own (*not deployed yet*): `MROWNER` is a value the host passes,
+which no key signs, so a TDX result is refused under a policy that lists no
+measurement, whatever its signer list. A policy needs at
 least one of the two lists; oCCAM refuses one with neither, and an empty list
 is a configuration error, not a wildcard. On SEV-SNP it was observed: a guest launched with an ID block passed under a
 policy naming its key, and the same guest without the block was refused

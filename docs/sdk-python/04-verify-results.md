@@ -294,6 +294,27 @@ result = verify_result(token, fetch_jwks(ISSUER),
                        VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=nonce))
 ```
 
+**Require that the hardware signed your nonce.** `eat_nonce` equal to yours
+says the service echoed it. An agent with attestation binding v2 also
+commits its quote to your nonce, the service checks that commitment before
+it signs, and the result says `eat_nonce_bound: true`
+(`result.nonce_bound`). A result from an agent built before carries your
+nonce as an echo only: its freshness then rests on a single-use row of the
+service's database, which the operator can write. Once the enclaves you
+trust run a current agent, require the claim:
+
+```python
+opts = VerifyOptions(issuer=ISSUER, audience=AUDIENCE, expected_nonce=nonce,
+                     require_bound_nonce=True)   # refuses a result without eat_nonce_bound
+```
+
+`require_bound_nonce=True` without `expected_nonce` is a `ValueError`. Even
+without it, `verify` refuses a result that says `eat_nonce_bound` without
+carrying a nonce, or with a value that is not a boolean.
+`occam.attest_binding` computes the v2 block (`attest_binding_v2`,
+`with_relying_party_nonce`), an implementation of its own held to the
+service's vectors.
+
 What bounds replay when there is no nonce: the evidence behind every result
 is fresh (each report commits to a server nonce spent once), the result
 expires, and you can check `iat` against a maximum age of your own

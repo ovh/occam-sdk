@@ -101,13 +101,15 @@ never be on a machine the operator controls.
 # SNP host, as root, with the reference agent guest running
 cd /opt/occam
 export OVMF=/opt/AMDSEV/ovmf/Build/AmdSev/RELEASE_GCC/FV/OVMF.fd
-sudo ./build-disk-bound-guest.sh --share-releaser http://192.168.100.1:8099 --dns <DNS server the node uses>
+sudo ./build-disk-bound-guest.sh --share-releaser http://192.168.100.1:8099 --dns <DNS server the node uses> \
+    --split-signer <your tenant key's thumbprint>
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
 | `--share-releaser URL` | yes | **your** releaser as the node reaches it. It is written into the measured initramfs: moving the releaser means rebuilding |
 | `--dns IP` | yes | the resolver the node's agent uses to find the control plane |
+| `--split-signer THUMBPRINT` | recommended | the RFC 7638 thumbprint of your tenant key (`occam-keys show`). It is measured, and the node then takes its disk key only as your signed value for its name, which `provision-disk-bound-node.py` writes (rotation included): oCCAM, which holds one share, cannot change the key by changing its share. Without it the node recombines an unsigned key, and the build says so |
 | `--guest-cidr CIDR` | no | the node's address, default `192.168.100.20/24`; `.1` to `.12` are refused (the bridge, the agent guest and the decision-plane guests) |
 | `--gateway IP` | no | default `192.168.100.1` |
 | `--node-id ID`, `--claim-tries N`, `--bins DIR` | no | the node id (measured), how many times the initramfs retries a transient refusal (default 5), where the agent binary is taken from (default `/opt/occam/target/release`) |

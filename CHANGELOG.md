@@ -133,6 +133,18 @@ What this release does not hand you:
 
 ### Verification (Relying Party)
 
+- **Require that the hardware signed your nonce.**
+  `VerifyOptions(..., require_bound_nonce=True)` refuses a result without
+  `eat_nonce_bound: true`, the claim the service writes when the enclave's
+  quote committed to your nonce (attestation binding v2); it needs
+  `expected_nonce`. Without it, `verify` still refuses an `eat_nonce_bound`
+  that is not a boolean, or `true` without the expected `eat_nonce`.
+  `AttestationResult.nonce_bound` reads the claim. A result from an agent
+  built before binding v2 carries your nonce as an echo only.
+- **`occam.attest_binding`**: the v2 block an agent's quote commits to
+  when it relays a Relying Party nonce (`attest_binding_v2`,
+  `with_relying_party_nonce`, `nonce_bound`), an implementation of its
+  own held to the service's vectors (`tests/vectors/attest_binding_v2.json`).
 - **`import occam` refuses a `cryptography` below 50.0.1**, the floor
   `pyproject.toml` declares, with an `ImportError` naming the version found,
   the interpreter and the floor. Below it the SDK imported and then refused
@@ -466,6 +478,22 @@ What this release does not hand you:
 
 ### Confidential VM images
 
+- **A split value is signed by your tenant key.** XOR carries no integrity:
+  the operator holds one share and could change the recombined value by
+  changing it. `occam-image build --split-signer THUMBPRINT` (key mode
+  split) measures your tenant key's thumbprint as `OCCAM_SPLIT_SIGNER`, and
+  the image's agent then takes an application secret built without
+  `--secret-value` only as your signed value for its stored name; `register`
+  signs each such value with `--key` before splitting it, at an epoch above
+  the last `registration.json` records, and refuses a `--key` the image does
+  not pin. A split build with such a secret requires `--split-signer`
+  (the Kubernetes join and network secrets and the API key list, already
+  signed in their own format, excepted). The format is the new module
+  `occam.split_signature` (`sign`, `verify`, `parse`), held to the shared
+  vectors `tests/vectors/split_signature.json` with the service's agent.
+  An image built before keeps working, unsigned: rebuild it with
+  `--split-signer` and register it again to be covered. Breaking for a
+  split build with an uncommitted secret, which now names the signer.
 - The builder container's base moved to a newer `ubuntu:24.04` and its apt
   snapshot forward, and the container upgrades its packages from that
   snapshot before installing its tools, so it no longer carries the glibc,

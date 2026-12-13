@@ -41,6 +41,7 @@ objects, and one call reaches most of them:
 |---|---|---|
 | The enclave | No new results; refused on the mTLS path within 10 s; terminal | `POST /api/v1/enclaves/{id}/revoke` |
 | Its outstanding results | Every unexpired `jti` goes on the revocation list; Relying Parties **that check** see `revoked` | The same call |
+| Its agent certificates | Every one not yet revoked is revoked with the enclave's reason, so `GET /.well-known/revocations/certificates/{serial}` answers `revoked` for it and a later deletion of the enclave keeps its row (not yet deployed; before, they stayed unrevoked and that lookup answered `not_listed`) | The same call |
 | Its node | The node id (TEE type, measurement, signer and hostname) is refused at enrolment (`OCCAM_ERR_010`) until an administrator reinstates it | The same call (a database trigger) |
 | One certificate | That certificate stops being admitted; the enclave stays enrolled | `POST /api/v1/pki/certificates/{serial}/revoke` |
 
@@ -103,10 +104,15 @@ What happens, in order:
    That count is in the service log, and appears as one row per `jti` in `GET /api/v1/revocations` (step 3). Without it nothing is revoked
    and the answer is `503 OCCAM_ERR_016` - retry once audit-svc is back - so
    `audited` is always `true`.
-2. The status becomes `revoked`, and every unexpired result is written to
-   the revocation list, each row naming the caller (`revoked_by`); the row
-   the database trigger adds for the enclave itself names the database role
-   (`db:occam` through the API).
+2. The status becomes `revoked`, every certificate of the enclave not yet
+   revoked is revoked with the same reason and the caller as `revoked_by`,
+   and every unexpired result is written to the revocation list, each row
+   naming the caller (`revoked_by`); the row the database trigger adds for
+   the enclave itself names the database role (`db:occam` through the API).
+   The three are one transaction (not yet deployed): if
+   any of them fails nothing is revoked and the call fails, so calling it
+   again does all of it. Until then the results were listed after the
+   status had changed, and a failure there was only logged.
 3. The node id is recorded in `node_revocations` (see
    [A revoked node stays refused](#a-revoked-node-stays-refused)).
 4. A `revocation` event is published on the notification stream.
@@ -319,7 +325,11 @@ The model, as built:
   reboot, a restart of the agent). To stop the nodes it admitted as well,
   revoke it with `--revoke-enclaves` (`occam-credential revoke <id>
   --revoke-enclaves`, the dashboard's checkbox, Terraform's
-  `revoke_enclaves_on_destroy`): the kill switch of a credential.
+  `revoke_enclaves_on_destroy`): the kill switch of a credential. It
+  finds (written, not yet deployed) every enclave the
+  credential admitted however long ago (each renewal of its certificate
+  names the credential), and an enrolment on the credential still in flight
+  when it is revoked is refused rather than recorded after the sweep.
 - **A VM keeps its disks open after its agent exits.** Neither a revocation
   nor the agent's exit stops the machine: an `occam-image` VM's `/init`
   powers off only when the keys are refused at boot, and the disk-bound

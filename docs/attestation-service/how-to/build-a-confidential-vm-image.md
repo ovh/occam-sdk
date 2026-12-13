@@ -399,6 +399,14 @@ occam-image build --qcow2 app.qcow2 --profile snp-epyc-v4-2c-2g --key-mode split
   --secret-value`, which refuses another. A secret built without it is
   measured as *uncommitted*: the build says so, and the host can substitute
   its value in split and customer modes.
+- `--split-signer THUMBPRINT` (key mode split): the RFC 7638 thumbprint of
+  your tenant key, measured as `OCCAM_SPLIT_SIGNER`. Every cVM of the image
+  then takes an uncommitted application secret only as your signed value for
+  its stored name, which `register` writes with `--key`: oCCAM, which holds
+  one share, cannot change the value by changing its share. Required in split
+  mode when a secret is built without `--secret-value` (the Kubernetes join
+  and network secrets and the API key list, signed in their own format,
+  excepted); refused in the other modes and when every secret is committed.
 - **Everything you pass is in the measurement** or in the image id: the
   control plane, region, tenant, releaser URL, network, key mode and the
   application secrets' names and paths are written into the measured
@@ -1180,7 +1188,8 @@ What holds, by construction and, where marked ●, verified:
   application secret's given at build: the cVM refuses any other value, and
   refuses to format `/data` with it. A next `/data` key cannot be committed
   in advance, so rotating `/data`'s key means a new image. An application
-  secret built without `--secret-value` is not covered (said by the build).
+  secret built without `--secret-value` is not covered (said by the build);
+  in split mode it is held to your signature instead (`--split-signer`).
 - **Every boot needs the control plane** (and in split mode your releaser).
   There is no offline start.
 - **Every boot needs an unexpired enrolment credential.** Past its expiry a

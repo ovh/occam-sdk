@@ -45,7 +45,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils as asym_utils
 
-from . import _https, gpu_binding, tcb_posture as _tcb_posture
+from . import _https, attest_binding, gpu_binding, tcb_posture as _tcb_posture
 from ._b64 import b64url_decode
 from .errors import RevocationCheckFailed, VerificationError
 from .measurement import MEASUREMENT_HEX_LENGTHS
@@ -133,6 +133,15 @@ class VerifyOptions:
         the service signed for an enclave it refused is genuine and says
         "refused", and a caller that reads only the signature must not take
         it for an admission. Set it only to inspect refusals.
+    :param require_bound_nonce: refuse a result whose ``eat_nonce`` the
+        hardware did not sign. ``True`` requires ``eat_nonce_bound: true``:
+        the enclave's quote committed to your nonce (attestation binding v2,
+        :mod:`occam.attest_binding`), so the result's freshness toward you
+        rests on the TEE's signature, verified in the measured decision plane,
+        and not on a database row the operator can rewrite. A result from an
+        agent of before (binding v1) carries no such claim and is refused.
+        Requires ``expected_nonce``. ``False`` by default while the images in
+        service are rebuilt; set it once your enclaves run a current agent.
     """
 
     issuer: str
@@ -140,6 +149,7 @@ class VerifyOptions:
     expected_nonce: str | None
     leeway_seconds: int = 120
     allow_failed: bool = False
+    require_bound_nonce: bool = False
 
     def __post_init__(self) -> None:
         # ``issuer`` is a pin: a ``None`` (an unset environment variable)
@@ -154,6 +164,10 @@ class VerifyOptions:
             raise ValueError(f"VerifyOptions.audience must be a string, not {self.audience!r}")
         if self.expected_nonce is not None and not isinstance(self.expected_nonce, str):
             raise ValueError(f"VerifyOptions.expected_nonce must be a string or None, not {self.expected_nonce!r}")
+        if not isinstance(self.require_bound_nonce, bool):
+            raise ValueError(f"VerifyOptions.require_bound_nonce must be a bool, not {self.require_bound_nonce!r}")
+        if self.require_bound_nonce and self.expected_nonce is None:
+            raise ValueError("VerifyOptions.require_bound_nonce needs expected_nonce: a nonce is bound to your request only if you chose it")
 
 
 @dataclass
@@ -219,6 +233,17 @@ class AttestationResult:
             region=claims.get("region"),
             other={k: v for k, v in claims.items() if k not in known},
         )
+
+    @property
+    def nonce_bound(self) -> bool:
+        """Whether the hardware signed this result's ``eat_nonce``: ``eat_nonce_bound`` is ``true``.
+
+        ``False`` for a result whose quote did not commit to its nonce (an
+        agent of before, attestation binding v1) and for a result without a
+        nonce: its freshness toward a Relying Party then rests on the
+        service's database, which the operator can write.
+        """
+        return attest_binding.nonce_bound(self.other | {"nonce": self.nonce})
 
     @property
     def tcb_status_is_verified(self) -> bool:
@@ -905,6 +930,7 @@ def _verify_token(
     leeway_seconds: int,
     allow_failed: bool,
     now: int,
+    require_bound_nonce: bool = False,
 ) -> dict[str, Any]:
     """The checks of :func:`verify` on a parsed key list; returns the
     verified claims. ``issuer=None`` leaves ``iss`` to the caller: the share
@@ -960,10 +986,34 @@ def _verify_token(
         raise VerificationError(
             "nonce does not match: this result was not produced for your request"
         )
+    _check_nonce_binding(claims, expected_nonce, require_bound_nonce)
 
     if not allow_failed and claims.get("policy_result") != "pass":
         raise PolicyNotPassed(claims.get("policy_result"), claims.get("fail_code"))
     return claims
+
+
+def _check_nonce_binding(claims: dict[str, Any], expected_nonce: str | None, require_bound: bool) -> None:
+    """The claim ``eat_nonce_bound`` (attestation binding v2): a boolean when
+    present; when ``true``, the ``eat_nonce`` it vouches for is present, is the
+    ``nonce`` claim and, when you supplied one, yours; and with
+    ``require_bound`` a result without it is refused."""
+    bound = claims.get(attest_binding.BOUND_CLAIM)
+    if bound is not None and not isinstance(bound, bool):
+        raise VerificationError(f"eat_nonce_bound is {bound!r}, not a boolean")
+    if bound is True:
+        eat_nonce = claims.get("eat_nonce")
+        if not isinstance(eat_nonce, str):
+            raise VerificationError("eat_nonce_bound is true and the result carries no eat_nonce")
+        if eat_nonce != claims.get("nonce"):
+            raise VerificationError("eat_nonce and nonce are not one string")
+        if expected_nonce is not None and eat_nonce != expected_nonce:
+            raise VerificationError("eat_nonce does not match: the hardware bound another request's nonce")
+    if require_bound and not attest_binding.nonce_bound(claims):
+        raise VerificationError(
+            "the result's nonce is not bound by the hardware (no eat_nonce_bound): its quote did not "
+            "commit to your nonce, an agent of before, so its freshness rests on the service's database"
+        )
 
 
 def verify(token: str, jwks: bytes, options: VerifyOptions, *, now: int | None = None) -> AttestationResult:
@@ -993,6 +1043,7 @@ def verify(token: str, jwks: bytes, options: VerifyOptions, *, now: int | None =
         leeway_seconds=options.leeway_seconds,
         allow_failed=options.allow_failed,
         now=now,
+        require_bound_nonce=options.require_bound_nonce,
     )
     return AttestationResult.from_claims(claims)
 
