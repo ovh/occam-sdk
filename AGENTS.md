@@ -40,7 +40,10 @@ real service.
    for a measurement), case-folded, never a prefix.
 4. **Draw a fresh nonce for every attestation you ask for**
    (`occam.relying_party_nonce.new()`) and pass it as `expected_nonce`. A
-   result without your nonce can be a replay.
+   result without your nonce can be a replay. Add `require_bound_nonce=True`
+   when the enclave's agent relays your nonce into its quote (attestation
+   binding v2): the result must then carry `eat_nonce_bound: true`, the
+   hardware's commitment to your nonce and not only the service's echo.
 5. **Never invent a value of trust.** An endpoint, a measurement, a key
    fingerprint, a policy id or a tenant id that you do not have is a
    question for the human, not a placeholder to fill. `<...>` in this file
@@ -280,7 +283,8 @@ registers it and signs what it registers:
 occam-image profiles                                   # the launch profiles
 occam-image build --qcow2 app.qcow2 --profile <profile> --cp https://<domain> \
     --tenant <tenant id> --region <region> --agent occam-agent --firmware \
-    --out out/ --key-mode split --share-releaser-url <your releaser URL>
+    --out out/ --key-mode split --share-releaser-url <your releaser URL> \
+    --split-signer <your tenant key's thumbprint, from occam-keys show>
 occam-image verify out/ --firmware                     # recompute before you trust it
 occam-image register out/ --cp https://<domain> --client-id occam-<tenant> \
     --client-secret-file client_secret --key tenant.pem --key-password-file tenant.pass \
@@ -292,6 +296,11 @@ examples are the reference, and they move with the version. `register`
 changes the tenant (section 5). A measurement computed by the service
 (`OccamClient.compute_measurement`) is checked against your own recomputation,
 never taken alone.
+
+In split mode, `--split-signer` pins your tenant key in the image: the
+enclave then takes an application secret only as a value your key signed,
+which `register --key` does, so the operator, who holds one share, cannot
+change it. A split build with an application secret is refused without it.
 
 Chapters: [Build a confidential VM image](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/10-build-a-confidential-vm-image.md),
 [Enrol your enclave](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/03-enrol-your-enclave.md).

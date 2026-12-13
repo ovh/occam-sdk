@@ -198,6 +198,8 @@ machine.
 | `occam.image` | build, verify and register a confidential VM image |
 | `occam.secret_wrap`, `occam.secret_split` | how a secret is wrapped to an enclave's key, and split 2-of-2 |
 | `occam.share_releaser` | serve your half of a split secret, to attested enclaves only |
+| `occam.split_signature` | a split secret's value signed by your tenant key, so that the share holder cannot change it (`occam-image build --split-signer`) |
+| `occam.relying_party_nonce`, `occam.attest_binding` | your nonce, and the block an enclave's quote commits to when it relays it (attestation binding v2, `require_bound_nonce`) |
 | `occam.release_statement`, `occam.release_log` | signed release statements and their append-only log |
 | `occam.dp_bundle` | fetch and verify the decision plane's launch bundle, and recompute its measurement |
 | `occam.gpu_binding`, `occam.policy_gpu` | GPU attestation bindings and policy parts |
