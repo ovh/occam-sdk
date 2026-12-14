@@ -301,7 +301,8 @@ from .secret_wrap import wrap_for
 from .signer_evidence import UntrustedMeasurement, verify_signer_evidence
 from . import tcb_posture
 from .verify import (TDX_TEE_TYPES, AttestationResult, _decode_jws, _result_revocation_at, _verify_token,
-                     parse_snp_tcb_floor, require_gpu, require_snp_tcb, require_tcb_posture)
+                     parse_snp_tcb_floor, parse_snp_tcb_floor_by_generation, require_gpu, require_snp_tcb,
+                     require_tcb_posture)
 
 __all__ = ["main"]
 
@@ -432,22 +433,32 @@ def gpu_refusal(claims, min_count, hwmodels):
 
 
 def snp_tcb_floor_arg(value):
-    """A --min-snp-tcb value: ``bl,tee,snp,ucode[,fmc]``, each 0 to 255.
+    """A --min-snp-tcb value: ``bl,tee,snp,ucode[,fmc]``, each 0 to 255, or
+    a level per generation, ``Turin=0,0,1,71;Siena=0,0,30,0``.
 
-    `occam.verify.parse_snp_tcb_floor`, the form of the service's
+    `occam.verify.parse_snp_tcb_floor` and
+    `parse_snp_tcb_floor_by_generation`, the forms of the service's
     OCCAM_SNP_MIN_TCB. Refused while the command line is parsed, before
-    anything is fetched.
+    anything is fetched. A floor per generation is kept as its text, which
+    `require_snp_tcb` reads against each result's platform.
     """
     try:
+        if "=" in value:
+            parse_snp_tcb_floor_by_generation(value)
+            return value
         return parse_snp_tcb_floor(value)
-    except ValueError:
+    except ValueError as e:
         raise argparse.ArgumentTypeError(
-            "%r: bl,tee,snp,ucode[,fmc], each 0 to 255 (the form of the service's "
-            "OCCAM_SNP_MIN_TCB)" % value) from None
+            "%r: bl,tee,snp,ucode[,fmc], each 0 to 255, or Name=bl,tee,snp,ucode[,fmc] "
+            "entries separated by ';' (Milan, Genoa, Siena, Turin), the forms of the "
+            "service's OCCAM_SNP_MIN_TCB: %s" % (value, e)) from None
 
 
 def snp_tcb_floor_text(floor):
-    """The floor as ``bl,tee,snp,ucode[,fmc]``, its canonical text."""
+    """The floor as ``bl,tee,snp,ucode[,fmc]``, its canonical text; a floor
+    per generation as it was given."""
+    if isinstance(floor, str):
+        return floor
     names = ("bl", "tee", "snp", "ucode") + (("fmc",) if "fmc" in floor else ())
     return ",".join(str(floor[c]) for c in names)
 
@@ -1724,7 +1735,8 @@ def main(argv=None):
                     help="answer a share only on a SEV-SNP result whose committed TCB "
                          "(cpu_claims.snp_tcb.committed) meets this floor, component by component, "
                          "FMC when both name one (occam.verify.require_snp_tcb); a TDX result is "
-                         "not held to it")
+                         "not held to it. Or a level per generation, Turin=0,0,1,71;Siena=0,0,30,0: "
+                         "each result held to its platform's, a platform not named refused")
     ap.add_argument("--show-advisories", action="store_true",
                     help="print each verified result's security advisories (cpu_claims.tcb_posture, recomputed "
                          "against this SDK's baseline: occam.tcb_posture.list_advisories); refuses nothing")

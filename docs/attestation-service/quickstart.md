@@ -136,8 +136,8 @@ one dependency is `cryptography>=50.0.1`; Python 3.10 or later. Details in
 ```bash
 # your machine
 python -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
-sha256sum -c SHA256SUMS --ignore-missing                  # ovhcloud_occam-1.1.0-py3-none-any.whl: OK
-python -m pip install ovhcloud_occam-1.1.0-py3-none-any.whl    # or: python -m pip install . from a checkout of occam-sdk
+sha256sum -c SHA256SUMS --ignore-missing                  # ovhcloud_occam-1.1.1-py3-none-any.whl: OK
+python -m pip install ovhcloud_occam-1.1.1-py3-none-any.whl    # or: python -m pip install . from a checkout of occam-sdk
 python -c "import occam; print(occam.__version__)"  # 1.1.0
 ```
 
@@ -256,7 +256,7 @@ one command (`--cp`, `--client-secret-file`, `--client-id`, `--key`,
 `--key-password-file`, `--policies`, `--policy`, `--ovmf`, `--kernel`,
 `--initrd`, `--cmdline`, `--vcpus`, `--vcpu-type`,
 `--require-signed-whitelist`); it comes with the checkout or the sdist
-`ovhcloud_occam-1.1.0.tar.gz`, not with the wheel. The same order with `curl` and
+`ovhcloud_occam-1.1.1.tar.gz`, not with the wheel. The same order with `curl` and
 `occam.tenant_signing` is in
 [Sign your policies - doing it by hand](how-to/sign-your-policies.md#doing-it-by-hand).
 

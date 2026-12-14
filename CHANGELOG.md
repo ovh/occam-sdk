@@ -4,6 +4,80 @@ All notable changes to `occam-sdk`. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 1.1.1
+
+**Alpha.** Interfaces can still change between releases; the one change
+below that breaks a caller says so.
+
+### Verification (Relying Party)
+
+- **Require that the hardware signed your nonce.**
+  `VerifyOptions(..., require_bound_nonce=True)` refuses a result without
+  `eat_nonce_bound: true`, the claim the service writes when the enclave's
+  quote committed to your nonce (attestation binding v2); it needs
+  `expected_nonce`. Without it, `verify` still refuses an `eat_nonce_bound`
+  that is not a boolean, or `true` without the expected `eat_nonce`.
+  `AttestationResult.nonce_bound` reads the claim. A result from an agent
+  built before binding v2 carries your nonce as an echo only.
+- **`occam.attest_binding`**: the v2 block an agent's quote commits to
+  when it relays a Relying Party nonce (`attest_binding_v2`,
+  `with_relying_party_nonce`, `nonce_bound`), an implementation of its
+  own held to the service's vectors (`tests/vectors/attest_binding_v2.json`).
+- **A SEV-SNP floor per processor generation.** AMD numbers each
+  generation's TCB on a scale of its own, so `require_snp_tcb` (and
+  `occam-share-releaser --min-snp-tcb`) also takes the service's
+  per-generation form, `"Turin=0,0,1,71;Siena=0,0,30,0"`: the result is held
+  to the level of its platform, and refused when your floor does not name it
+  or the result names none. `parse_snp_tcb_floor_by_generation` reads that
+  form (the service's rule, held to its vectors, section
+  `floor_by_generation`).
+- **`occam.snp_platform_of(result)`** names the processor platform the
+  verifier read, `cpu_claims.tcb_posture.platform`: SEV-SNP `Milan`,
+  `Genoa`, `Siena` or `Turin`, TDX the Xeon family of the FMSPC
+  (`Sapphire Rapids`, `Emerald Rapids`, `Granite Rapids`, ...); on a result
+  of an older service, AMD KDS's generation (a Siena part reads `Genoa`).
+  `occam.tcb_posture.Posture.platform` carries it too.
+
+### Confidential VM images
+
+- **A split value is signed by your tenant key.** XOR carries no integrity:
+  the operator holds one share and could change the recombined value by
+  changing it. `occam-image build --split-signer THUMBPRINT` (key mode
+  split) measures your tenant key's thumbprint as `OCCAM_SPLIT_SIGNER`, and
+  the image's agent then takes an application secret built without
+  `--secret-value` only as your signed value for its stored name; `register`
+  signs each such value with `--key` before splitting it, at an epoch above
+  the last `registration.json` records, and refuses a `--key` the image does
+  not pin. A split build with such a secret requires `--split-signer`
+  (the Kubernetes join and network secrets and the API key list, already
+  signed in their own format, excepted). The format is the new module
+  `occam.split_signature` (`sign`, `verify`, `parse`), held to the shared
+  vectors `tests/vectors/split_signature.json` with the service's agent.
+  An image built before keeps working, unsigned: rebuild it with
+  `--split-signer` and register it again to be covered. Breaking for a
+  split build with an uncommitted secret, which now names the signer.
+- The builder container's base moved to a newer `ubuntu:24.04` and its apt
+  snapshot forward, and the container upgrades its packages from that
+  snapshot before installing its tools, so it no longer carries the glibc,
+  OpenSSL, util-linux, tar and zstd versions with published fixes. The build
+  stays reproducible (the snapshot is fixed); the builder is `occam-image
+  0.4.1`, whose snapshot also carries the fixed `libstdc++6`
+  (CVE-2026-102010), and images built with it get new ids and measurements.
+- The builder container's base image is pinned by its digest by default.
+
+### API client
+
+- `OccamClient.purge_tenant(..., acknowledge_keys_lost=True)` (mode
+  `delete` only) purges a tenant whose OKMS keys are gone: its audit trail,
+  which nothing can open any more, is deleted instead of archived, once OKMS
+  confirms every key absent. A `ValueError` with mode `archive`.
+
+### Confidential Kubernetes nodes
+
+- The node's oCCAM binaries (`occam-k8s-wg`, `occam-csi-provider`,
+  `occam-nri`, `occam-csi-driver`) are rebuilt with Go 1.27.5 and pinned
+  again: a node image built with this release has new ids and measurements.
+
 ## 1.1.0
 
 The first public release.
@@ -133,18 +207,6 @@ What this release does not hand you:
 
 ### Verification (Relying Party)
 
-- **Require that the hardware signed your nonce.**
-  `VerifyOptions(..., require_bound_nonce=True)` refuses a result without
-  `eat_nonce_bound: true`, the claim the service writes when the enclave's
-  quote committed to your nonce (attestation binding v2); it needs
-  `expected_nonce`. Without it, `verify` still refuses an `eat_nonce_bound`
-  that is not a boolean, or `true` without the expected `eat_nonce`.
-  `AttestationResult.nonce_bound` reads the claim. A result from an agent
-  built before binding v2 carries your nonce as an echo only.
-- **`occam.attest_binding`**: the v2 block an agent's quote commits to
-  when it relays a Relying Party nonce (`attest_binding_v2`,
-  `with_relying_party_nonce`, `nonce_bound`), an implementation of its
-  own held to the service's vectors (`tests/vectors/attest_binding_v2.json`).
 - **`import occam` refuses a `cryptography` below 50.0.1**, the floor
   `pyproject.toml` declares, with an `ImportError` naming the version found,
   the interpreter and the floor. Below it the SDK imported and then refused
@@ -478,29 +540,6 @@ What this release does not hand you:
 
 ### Confidential VM images
 
-- **A split value is signed by your tenant key.** XOR carries no integrity:
-  the operator holds one share and could change the recombined value by
-  changing it. `occam-image build --split-signer THUMBPRINT` (key mode
-  split) measures your tenant key's thumbprint as `OCCAM_SPLIT_SIGNER`, and
-  the image's agent then takes an application secret built without
-  `--secret-value` only as your signed value for its stored name; `register`
-  signs each such value with `--key` before splitting it, at an epoch above
-  the last `registration.json` records, and refuses a `--key` the image does
-  not pin. A split build with such a secret requires `--split-signer`
-  (the Kubernetes join and network secrets and the API key list, already
-  signed in their own format, excepted). The format is the new module
-  `occam.split_signature` (`sign`, `verify`, `parse`), held to the shared
-  vectors `tests/vectors/split_signature.json` with the service's agent.
-  An image built before keeps working, unsigned: rebuild it with
-  `--split-signer` and register it again to be covered. Breaking for a
-  split build with an uncommitted secret, which now names the signer.
-- The builder container's base moved to a newer `ubuntu:24.04` and its apt
-  snapshot forward, and the container upgrades its packages from that
-  snapshot before installing its tools, so it no longer carries the glibc,
-  OpenSSL, util-linux, tar and zstd versions with published fixes. The build
-  stays reproducible (the snapshot is fixed); the builder is `occam-image
-  0.4.1`, whose snapshot also carries the fixed `libstdc++6`
-  (CVE-2026-102010), and images built with it get new ids and measurements.
 - `image-guest.sh --stop` recognises a running cVM whichever path form of
   its `out/` directory launched it (a symbolic link or the real directory),
   and finds it even when its `guest.pid` is missing. It removes the

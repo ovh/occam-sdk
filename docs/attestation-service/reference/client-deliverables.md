@@ -41,7 +41,7 @@ to get it, and how far it has been tested. Start with the
 
 | Deliverable | For | Language | What it is | How you get it | Maturity |
 |---|---|---|---|---|---|
-| [Python SDK, `occam-sdk`](#the-python-sdk-occam-sdk) | tenant operator, Relying Party, image author | Python 3.10+ | the main client: verify results, sign what you approve, drive the API, build cVM images, serve your shares | the wheel from the operator, or `pip` from the signed tag `occam-sdk-v1.1.0` | **1.1.0**; its installed wheel observed against the live service |
+| [Python SDK, `occam-sdk`](#the-python-sdk-occam-sdk) | tenant operator, Relying Party, image author | Python 3.10+ | the main client: verify results, sign what you approve, drive the API, build cVM images, serve your shares | the wheel from the operator, or `pip` from the signed tag `occam-sdk-v1.1.1` | **1.1.0**; its installed wheel observed against the live service |
 | [`occam-verify`](#occam-verify-rust-relying-party) | Relying Party written in Rust | Rust | a library: verify an Attestation Result, unwrap a released secret, no networking | a `git` dependency on the public repository `occam-transparency`, tag `dp-<measurement>` | built and unit-tested; not packaged; **no `tee` signer check at the tag `occam-v1.2.0`** |
 | [Terraform provider](#the-terraform-provider) | DevOps, infrastructure as code | Go | tenants, whitelist entries and enrolment credentials as Terraform resources | a versioned binary and its checksum from the operator, installed in Terraform's local mirror | tested; one resource and one data source observed against the live service |
 | [Customer tools](#the-customer-tools) | tenant operator | Python, shell | single-purpose scripts: sign, split, release a share, provision a disk-bound node | the `files/` of the customer documentation, or the repository | each tested by its own suite; most are front ends over the SDK |
@@ -111,22 +111,24 @@ installs its own opener.
 for `occam-image verify`'s SEV-SNP recomputation.
 
 **How you get it.** From the public repository,
-`https://github.com/ovh/occam-sdk`: the release `occam-sdk-v1.1.0` holds the
-wheel `ovhcloud_occam-1.1.0-py3-none-any.whl`, the sdist `ovhcloud_occam-1.1.0.tar.gz`
+`https://github.com/ovh/occam-sdk`: the release `occam-sdk-v1.1.1` holds the
+wheel `ovhcloud_occam-1.1.1-py3-none-any.whl`, the sdist `ovhcloud_occam-1.1.1.tar.gz`
 (which carries the examples) and a `SHA256SUMS` file naming both, which you
 check them against before installing
 ([chapter 2](../../sdk-python/02-install-and-authenticate.md)); or
-`pip install .` in a checkout at the signed tag `occam-sdk-v1.1.0`. Or from
+`pip install .` in a checkout at the signed tag `occam-sdk-v1.1.1`. Or from
 PyPI: `pip install ovhcloud-occam`.
 
 **Maturity.**
 
-- Version **1.1.0**, from the signed tag `occam-sdk-v1.1.0`, its API (the
+- Version **1.1.1**, from the signed tag `occam-sdk-v1.1.1`, its API (the
   SDK's README) under semantic versioning, the classifier `Alpha`: the SDK
   is in alpha, as the service is, and its interfaces can still change
-  between releases. It is the first public release; what it requires of a
+  between releases. 1.1.0 was the first public release; what it requires of a
   caller (the
-  changelog's *1.1.0*):
+  changelog's *1.1.0*;
+  1.1.1 adds that a split build with an application secret not given by
+  value names `--split-signer`):
   `put_secret` stores a whole secret only with
   `acknowledge_operator_access=True` and refuses a name outside 1 to 192
   characters of `A-Z a-z 0-9 . _ -`; `occam.inference_node apply` requires

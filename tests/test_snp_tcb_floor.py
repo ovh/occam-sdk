@@ -320,3 +320,66 @@ def sign(payload: str) -> str:
     der = KEY.sign(f"{header}.{body}".encode(), ec.ECDSA(hashes.SHA256()))
     r, s = asym_utils.decode_dss_signature(der)
     return f"{header}.{body}.{b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
+
+
+# ── a floor per generation ─────────────────────────────────────
+
+
+def with_posture(result_claims_change) -> AttestationResult:
+    claims = copy.deepcopy(COMPOSITE)
+    claims["tee_type"] = "SEV_SNP"
+    claims["gpu_claims"] = None
+    claims["eat_profile"] = FIXTURE["issuer"] + "/eat/profile/v2"
+    result_claims_change(claims)
+    return result_of(claims)
+
+
+def on(platform, generation, committed, signing=None):
+    def change(c):
+        c["cpu_claims"]["snp_tcb"]["committed"] = committed
+        if signing is not None:
+            c["cpu_claims"]["snp_tcb"]["signing"] = signing
+        else:
+            c["cpu_claims"]["snp_tcb"].pop("signing", None)
+        posture = {"baseline": None, "level": "lowest_of_committed_launch", "verdict": "unknown", "advisories": []}
+        if generation:
+            posture["generation"] = generation
+        if platform:
+            posture["platform"] = platform
+        c["cpu_claims"]["tcb_posture"] = posture
+    return with_posture(change)
+
+
+REGION = "Turin=0,0,1,71;Genoa=0,0,30,0;Siena=0,0,30,0;Milan=0,0,31,0"
+
+
+def test_a_floor_per_generation_holds_each_platform_to_its_own_level():
+    # A customer report: an EPYC 8224P (Siena) at snp 28,
+    # ucode 28 was refused against Turin's ucode 71; under its own level it is
+    # refused on snp 28 < 30 only, and passes once its firmware reaches 30.
+    with pytest.raises(VerificationError, match="snp"):
+        require_snp_tcb(on("Siena", "Genoa", lvl(12, 0, 28, 28)), REGION)
+    assert require_snp_tcb(on("Siena", "Genoa", lvl(12, 0, 30, 28)), REGION) == lvl(12, 0, 30, 28)
+    assert require_snp_tcb(on("Turin", "Turin", lvl(0, 0, 1, 71)), REGION) == lvl(0, 0, 1, 71)
+    with pytest.raises(VerificationError, match="ucode"):
+        require_snp_tcb(on("Turin", "Turin", lvl(0, 0, 30, 28)), REGION)
+
+
+def test_a_platform_the_floor_does_not_name_or_none_is_refused():
+    with pytest.raises(VerificationError, match="does not name"):
+        require_snp_tcb(on("Milan", "Milan", lvl(9, 0, 40, 220)), "Turin=0,0,1,71")
+    with pytest.raises(VerificationError, match="names no SEV-SNP platform"):
+        require_snp_tcb(on(None, None, lvl(9, 0, 40, 220)), REGION)
+
+
+def test_an_older_services_result_is_read_by_its_kds_generation():
+    # No `platform`: the KDS generation stands in, so a Siena result of an
+    # older service is held to Genoa's level.
+    assert require_snp_tcb(on(None, "Genoa", lvl(0, 0, 30, 0)), "Genoa=0,0,30,0") == lvl(0, 0, 30, 0)
+    assert occam.snp_platform_of(on(None, "Genoa", lvl(0, 0, 30, 0))) == "Genoa"
+    assert occam.snp_platform_of(on("Siena", "Genoa", lvl(0, 0, 30, 0))) == "Siena"
+
+
+def test_the_signing_level_is_held_to_the_platforms_floor_too():
+    with pytest.raises(VerificationError, match="signing"):
+        require_snp_tcb(on("Siena", "Genoa", lvl(0, 0, 30, 0), signing=lvl(0, 0, 29, 0)), REGION)

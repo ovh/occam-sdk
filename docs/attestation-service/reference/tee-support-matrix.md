@@ -64,8 +64,10 @@ contract asks for and the service does not do is under
 
 2. **Pick the TCB policy that TEE can satisfy.** SEV-SNP always reports
    `NotPublished`: use `standard` (the default), and ask the operator which
-   `OCCAM_SNP_MIN_TCB` floor its verifiers apply - for example
-   `0,0,1,71`, applied by the verifier pods and the decision-plane guests alike - or
+   `OCCAM_SNP_MIN_TCB` floor its verifiers apply (the discovery document's
+   `snp_tcb_floor`) - for example `0,0,1,71`, or a level per AMD generation
+   (`Turin=0,0,1,71;Genoa=0,0,30,0;Siena=0,0,30,0;Milan=0,0,31,0`), applied by
+   the verifier pods and the decision-plane guests alike - or
    apply your own to `cpu_claims.snp_tcb`; `strict` refuses every SEV-SNP attestation. TDX
    carries Intel's verdict: `strict` can pass. See [The TCB lock](#the-tcb-lock).
 
@@ -111,9 +113,14 @@ host operating system.
 
 Not run on any machine yet:
 
-- **AMD EPYC Milan and Genoa** (Bergamo and Siena included): their AMD roots
-  are pinned and their TCB layouts read, but no report of either generation
-  has been verified on hardware.
+- **AMD EPYC Milan, Genoa and Siena** (Bergamo included): their AMD roots
+  are pinned, their TCB layouts read and each has a floor of its own, but no
+  report of these generations has been verified on hardware. A customer's
+  EPYC 8224P (Siena) report reached the floor and was refused on it,
+  before any AMD KDS request: whether KDS serves its VCEK under
+  Genoa as expected has not been observed.
+- **AMD EPYC Venice** (EPYC 9006): not supported, refused (no CPUID model,
+  KDS product or AMD root pinned yet).
 - **Multi-socket AMD**: nothing in the verifier depends on the socket count
   (the SEV-SNP single-socket policy bit is not required, since KVM never sets
   it), but no multi-socket host has been run.
@@ -181,7 +188,7 @@ ASID Space Limit set to 1007, which gives 1006 SEV-SNP ASIDs.
 | Signature | **Yes** - endianness handled, key extracted from the certificate, hashed once |
 | VCEK to ASK to ARK chain | **Yes** - to the pinned ARK **of the chip's own generation**. The ASK is deliberately *not* pinned: it must arrive from KDS and be verified as any other intermediate, so an empty chain fails |
 | `GUEST_POLICY` | **Yes** - bits 17, 18, 19 and 20 all handled |
-| Processor generation | **Milan, Genoa, Turin.** Bergamo and Siena resolve to Genoa because their VCEKs are issued under the **Genoa ARK** - which is why three roots are pinned and not five. An unrecognised family/model is an error, not a default |
+| Processor generation | **Milan, Genoa, Turin** for the chain: Bergamo and Siena resolve to Genoa because their VCEKs are issued under the **Genoa ARK** - which is why three roots are pinned and not five. An unrecognised family/model is an error, not a default. **For the floor and the platform shown, four**: Milan (family 19h, models 00h-0Fh, EPYC 7003), Genoa (19h, 10h-1Fh, EPYC 9004), Siena (19h, A0h-AFh, EPYC 8004; Bergamo, EPYC 97x4, has the same model) and Turin (1Ah, 00h-1Fh, EPYC 9005), each held to a level of its own and named in `cpu_claims.tcb_posture.platform`. **Venice** (EPYC 9006) is not supported: its CPUID model, AMD KDS product and AMD root are not pinned here, so its report is refused: not admitted by a floor per generation, and its chain could not be checked anyway |
 | `MEASUREMENT` | Parsed, passed to the policy engine, compared on all 48 bytes, exactly, so a 64-hex row matches nothing. A `source = build` row is computed by the service from the image artefacts (`POST /enclaves/mrenclaves/compute`) and matched the silicon's report, all 48 bytes |
 | TCB status | **`NotPublished`.** AMD publishes no signed TCB feed to evaluate against; see [The TCB lock](#the-tcb-lock). It is that constant whatever the verifier's VCEK cache row says. Two report-internal checks and an operator floor stand in: the reported and committed TCB may not exceed the platform's **current** TCB, and `OCCAM_SNP_MIN_TCB` enforces a floor on the committed TCB and on the launch TCB - unset means unchecked. A report not requested at `VMPL` 0 is refused. The decision-plane guests take the floor from their build (`--snp-min-tcb`), not from the chart: ask the operator which floor they carry ([Limitations](limitations.md#the-attested-decision-plane-and-signed-policies)) |
 | Reported vs current TCB | **Yes** |
@@ -239,6 +246,20 @@ which is what the test `at_least_is_component_wise_and_not_lexicographic`
 exists to prevent. AMD raises one of these when it publishes a fix; a machine
 still at the old value still carries the flaw, and raising your floor is how
 you stop attesting it.
+
+**A level per generation.** AMD numbers each generation's levels on a scale of
+its own: a Siena part at `snp=28 ucode=28` and a Turin part at `snp=1
+ucode=71` say nothing of each other, and a single floor in Turin's numbers
+refused every Siena part on its microcode (a customer's EPYC 8224P). The
+floor may therefore name a level per generation,
+`OCCAM_SNP_MIN_TCB="Turin=0,0,1,71;Genoa=0,0,30,0;Siena=0,0,30,0;Milan=0,0,31,0"`
+(the operator's region value; Genoa, Siena and Milan at the SEV firmware of
+AMD-SB-3059's fix the baseline names): a report is held to the level of the
+generation its CPUID names, and a generation the floor does not name, or a
+report that names none, is refused (`OCCAM_ERR_008`, the sentence naming the
+generations admitted). The discovery document publishes both forms,
+`snp_tcb_floor.components` for one level and `snp_tcb_floor.by_generation` for
+a level per generation.
 
 **Turin's fifth level.** A Turin
 report also carries `fmc` (the firmware's first mutable code). The verifier

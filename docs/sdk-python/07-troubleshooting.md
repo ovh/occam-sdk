@@ -125,7 +125,7 @@ The service's error body is `{"error_code": "OCCAM_ERR_0xx", "message": …,
 | `OCCAM_ERR_005` | `EnclaveNotFound` | `404` for an enclave, an attestation, a certificate, the tenant CA or a secret that does not exist or is not yours, whatever the name says: `Enclave not found` (`get_enclave`), `Attestation not found`, `Certificate not found, not yours, or already revoked` (`revoke_certificate`), `No CA certificate for this tenant yet` (`get_ca`), `No such secret`. The SDK raises `NotFound` | Check the identifier, and that it belongs to the tenant of your OAuth client. |
 | `OCCAM_ERR_006` | `AlreadyEnrolled` | enrolment: `409 Node already enrolled` | Wait for the renewal window, or check the policy's certificate lifetime (cert_ttl_secs). |
 | `OCCAM_ERR_007` | `MrenclaveNotWhitelisted` | enrolment: `403 Enclave measurement not approved` | Register the measurement the node really has, then sign the whitelist again with your tenant key. |
-| `OCCAM_ERR_008` | `TcbNonCompliant` | enrolment: `400` with a sentence that names the status and its cause: on Intel TDX Intel's verdict on each part (platform level, TDX module, Quoting Enclave) and the advisories, or Intel's collateral not obtained; on AMD SEV-SNP the level against the operator's floor, or a revoked VCEK. It ends `No policy can admit it: the verifier checks the platform's TCB before any policy, whatever its level, permissive included` ([every sentence](../attestation-service/reference/api-reference.md#when-the-platforms-tcb-is-refused)). An attestation's `fail_code` `platform_tcb_rejected`, its `fail_reason` the same sentence | Update the part the message names (BIOS, microcode, TDX module, SEV-SNP firmware); ask the operator when it says Intel's collateral could not be obtained. A permissive policy changes nothing. |
+| `OCCAM_ERR_008` | `TcbNonCompliant` | enrolment: `400` with a sentence that names the status and its cause: on Intel TDX Intel's verdict on each part (platform level, TDX module, Quoting Enclave) and the advisories, or Intel's collateral not obtained; on AMD SEV-SNP the level against the floor of the platform's own processor generation (Milan, Genoa, Siena, Turin), with each component behind and the minimum it must reach, a generation the region does not admit, or a revoked VCEK. It ends `No policy can admit it: the verifier checks the platform's TCB before any policy, whatever its level, permissive included` ([every sentence](../attestation-service/reference/api-reference.md#when-the-platforms-tcb-is-refused)). An attestation's `fail_code` `platform_tcb_rejected`, its `fail_reason` the same sentence | Update the part the message names (BIOS, microcode, TDX module, SEV-SNP firmware); on SEV-SNP, once the BIOS is updated, commit the TCB on the host (SNP_COMMIT) and relaunch the guest; ask the operator when it says Intel's collateral could not be obtained or the generation is not admitted. A permissive policy changes nothing. |
 | `OCCAM_ERR_009` | `PolicyViolation` | `409 This tenant signs its policies: …` on a policy write without `acknowledge_unsigned` ([below](#measurements-whitelist-policies-api)) | Make the change where your tenant key is and sign the set right after (acknowledge_unsigned=True only for a caller that signs next). |
 | `OCCAM_ERR_010` | `EnclaveRevoked` | enrolment: `403`, the node (TEE type, measurement, signer and hostname) was revoked and has not been reinstated (`POST /api/v1/enclaves/{id}/reinstate`, administrator). A revoked enclave answers this everywhere. The agent exits 79 on it at an enrolment or a renewal, not restarted | An administrator reinstates it, or enrol the machine as a new node with a valid enrolment credential. |
 | `OCCAM_ERR_011` | `RateLimited` | `429 Rate limit exceeded. Try again later.` or `503 Rate limiter unavailable. Try again later.` | Retry later, more slowly. |
@@ -149,6 +149,40 @@ The code, its name and what to do are `occam.error_codes.ERROR_CODES`, the table
 | `key-destroyed: details unreadable` in `details`, in a listing or an `export_audit_csv()` file | an entry of a deleted tenant whose encryption key was destroyed in OKMS; `details_withheld` counts it | nothing reads it again: its key is gone; its other columns are as stored |
 | `legacy-format-1: details not exported` in the `details` column of an `export_audit_csv()` file | an entry in the service's first details format, exported without being opened; `details_withheld` counts them | read that entry through `list_audit` (one OKMS call each); its integrity is `verify_audit_chain`'s answer |
 | `ApiError` `audit export with X-Occam-Export-Details-Withheld '…', not a whole number` | the service, or a proxy before it, sent a count the SDK cannot read | report it: api-gw writes a decimal count |
+
+### An AMD host below its generation's floor
+
+A SEV-SNP enrolment or attestation refused `OCCAM_ERR_008` with "below this
+region's floor for AMD <generation>" names the platform's level, the floor of
+its own generation, and each component behind:
+
+```
+The platform's TCB is OutOfDate: the TCB the platform's firmware committed to is
+below this region's floor for AMD Siena (EPYC 8004; ...) (platform bl=12 tee=0
+snp=28 ucode=28 against the floor bl=0 tee=0 snp=30 ucode=0; behind: snp 28 < 30).
+```
+
+Each generation has a level of its own because AMD numbers each generation's
+TCB on a scale of its own; the region's levels are in the discovery document,
+`snp_tcb_floor.by_generation` (`curl -s https://<endpoint>/.well-known/attestation-service`).
+`snp` is the SEV-SNP firmware's version, `ucode` the microcode's, `bl` the
+bootloader's, `tee` the PSP OS's: the host's BIOS update from the server's
+vendor carries them. On the host, in this order:
+
+1. Update the BIOS to a release that carries the SEV-SNP firmware and
+   microcode at or above the floor.
+2. Start a SEV-SNP guest once and check it runs: the platform's
+   `current` TCB moves, the `committed` one does not yet.
+3. Commit the TCB (`SNP_COMMIT`, for instance `snphost commit` from
+   virtee's `snphost`). This is what the verifier reads, and it is final: the
+   older firmware can then no longer run SEV-SNP guests (the anti-rollback
+   guarantee the floor rests on).
+4. Relaunch the guest: its launch TCB is held to the floor too, so a guest
+   started before the commit is still refused.
+
+A sentence "which it does not admit" means the region names no level for this
+generation, or the processor is not one this verifier knows (Venice is not
+supported yet): ask the operator.
 
 ## Authentication
 

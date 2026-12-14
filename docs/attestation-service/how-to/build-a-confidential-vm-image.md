@@ -134,7 +134,7 @@ passphrase: the serial line belongs to the host.
   SEV-SNP measurement with a tool that is not oCCAM's - from a checkout of
   the public repository, `python -m pip install ".[image]"`, from the
   release's wheel
-  `python -m pip install "ovhcloud_occam-1.1.0-py3-none-any.whl[image]"`. Without
+  `python -m pip install "ovhcloud_occam-1.1.1-py3-none-any.whl[image]"`. Without
   it that check is `SKIP`.
 - **A tenant with signed policies**, and on the machine that registers: your
   OAuth client secret (`client_secret`), your tenant key (`tenant.pem`, with
@@ -915,7 +915,7 @@ The commands are the SEV-SNP ones with the TDX profile, in order:
 # <region-name>: your oCCAM region, e.g. eu-west-gra
 sudo apt install python3.13-venv          # python3 -m venv fails without it
 python3 -m venv .venv && . .venv/bin/activate
-python -m pip install "ovhcloud_occam-1.1.0-py3-none-any.whl[image]"   # or ".[image]" in a checkout of the public repository
+python -m pip install "ovhcloud_occam-1.1.1-py3-none-any.whl[image]"   # or ".[image]" in a checkout of the public repository
 # the agent package, fetched and checked as in "Before you start" (signing key, CHECKSUMS.sig, the .deb's hash)
 dpkg-deb -x occam-agent_<version>_amd64.deb agent-pkg
 sha256sum OVMF.fd      # 83e3549c…d2be: Ubuntu 25.10's ovmf 2025.02-8ubuntu3.2, /usr/share/ovmf/OVMF.fd

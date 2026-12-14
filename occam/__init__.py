@@ -100,9 +100,11 @@ from .verify import (
     require_gpu,
     require_signed_policy,
     release_receipt_name_commitment,
+    parse_snp_tcb_floor_by_generation,
     require_snp_tcb,
     require_tcb_posture,
     result_lifetime_from_discovery,
+    snp_platform_of,
     revocation_url,
     verify_release_receipt,
 )
@@ -143,7 +145,9 @@ __all__ = [
     "release_receipt_name_commitment",
     "require_gpu",
     "require_signed_policy",
+    "parse_snp_tcb_floor_by_generation",
     "require_snp_tcb",
+    "snp_platform_of",
     "require_tcb_posture",
     "result_lifetime_from_discovery",
     "revocation_url",
@@ -151,4 +155,4 @@ __all__ = [
     "verify_result",
 ]
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"

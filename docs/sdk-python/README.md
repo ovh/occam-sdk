@@ -118,7 +118,7 @@ on its own.
 | 3 | [Enrol your enclave](03-enrol-your-enclave.md) | a measured image, a signed whitelist and policy set, an enclave in `verified` |
 | 4 | [Verify results](04-verify-results.md) | a Relying Party check that refuses what it should |
 | 5 | [Release secrets](05-release-secrets.md) | a secret only your attested enclave can obtain, optionally split so that oCCAM holds half |
-| 6 | [SDK reference](06-api-reference.md) | every public symbol and command of `occam-sdk` 1.1.0 |
+| 6 | [SDK reference](06-api-reference.md) | every public symbol and command of `occam-sdk` 1.1.1 |
 | 7 | [Troubleshooting](07-troubleshooting.md) | the real error texts, what causes each, and the fix |
 | 8 | [Limits and guarantees](08-limits-and-guarantees.md) | what is measured, what is not, and what the operator can and cannot do |
 | 9 | [Bind a node's disk](09-bind-a-node-disk.md) | optional: a node whose `/data` opens only after it attests, its key split 2-of-2 with your releaser, rotated and revoked by you |
@@ -134,11 +134,11 @@ on its own.
 
 - nothing for the **SDK** itself: you take it from the public repository,
   `https://github.com/ovh/occam-sdk`, as the release's wheel
-  `ovhcloud_occam-1.1.0-py3-none-any.whl`, checked against the `SHA256SUMS` file
+  `ovhcloud_occam-1.1.1-py3-none-any.whl`, checked against the `SHA256SUMS` file
   published beside it, or as a checkout ([Install](02-install-and-authenticate.md)).
   The example scripts the kit runs (`examples/onboard_tenant.py` and the
   others) are not in the wheel: they are in the checkout and in the
-  release's sdist `ovhcloud_occam-1.1.0.tar.gz`;
+  release's sdist `ovhcloud_occam-1.1.1.tar.gz`;
 - the **endpoint**, for example `https://<domain>`: the address of each
   region is published in [What you pin](trust-anchors.md), beside the other
   values you check the service against;

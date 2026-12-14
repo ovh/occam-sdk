@@ -28,8 +28,8 @@ or with `pip install .` in a checkout
 
 ```bash
 # the TEE server, as root, in the directory holding the wheel and SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing     # ovhcloud_occam-1.1.0-py3-none-any.whl: OK
-python3 -m venv /opt/occam-sdk && /opt/occam-sdk/bin/pip install ovhcloud_occam-1.1.0-py3-none-any.whl
+sha256sum -c SHA256SUMS --ignore-missing     # ovhcloud_occam-1.1.1-py3-none-any.whl: OK
+python3 -m venv /opt/occam-sdk && /opt/occam-sdk/bin/pip install ovhcloud_occam-1.1.1-py3-none-any.whl
 ln -s /opt/occam-sdk/bin/occam-host /usr/local/bin/occam-host
 sudo occam-host audit                  # read-only
 sudo occam-host configure --dry-run    # the plan, nothing changed

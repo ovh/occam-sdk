@@ -633,7 +633,20 @@ None of these spends the nonce, and none is audited (next section).
 The verifier checks the platform's TCB before any policy: on Intel TDX it
 accepts Intel's `UpToDate` and `SwHardeningNeeded` only, on AMD SEV-SNP a TCB
 at or above the operator's floor (`OCCAM_SNP_MIN_TCB`) whose VCEK AMD has not
-revoked. No policy loosens this, `permissive` included. The
+revoked. No policy loosens this, `permissive` included.
+
+AMD numbers each processor generation's TCB on a scale of its own (a Siena
+part's microcode 28 is not a Turin part's 71), so a region's floor names a
+level **per generation**: the discovery document publishes it as
+`snp_tcb_floor.by_generation` (in `eu-west-gra`: Turin `0,0,1,71`, Genoa and
+Siena `0,0,30,0`, Milan `0,0,31,0`, the levels of AMD-SB-3059's fix where the
+baseline names one). A platform is held to its own generation's level, read
+from the report's CPUID: Milan (EPYC 7003), Genoa (EPYC 9004), Siena (EPYC
+8004; Bergamo, EPYC 97x4, has the same CPUID model) and Turin (EPYC 9005). A
+generation the floor does not name, and a processor this verifier does not
+know (Venice, EPYC 9006, has no CPUID model, KDS product or AMD root pinned
+here yet), is refused. A floor of one level (`bl,tee,snp,ucode`) still holds
+every generation to it. The
 `message` of the `400 OCCAM_ERR_008` says which case it is and what is behind,
 and ends with:
 
@@ -646,7 +659,8 @@ and ends with:
 | "Intel's TCB status for this platform is Unknown: the platform is below every TCB level Intel publishes for its FMSPC" | Intel's TCB information for the platform was obtained and verified, and the platform matches none of its levels | Update the host's BIOS, microcode and TDX module |
 | "Intel's TCB status for this platform could not be obtained (Unknown)" | The verifier could not fetch or verify Intel's collateral for this platform. The service's side, not the platform's | Ask the operator, with the time and the `request_id` |
 | "Intel's TCB status for this platform is Revoked" | Intel revoked the platform's PCK certificate or the CA that issued it | Ask Intel's support for the platform |
-| "The platform's TCB is OutOfDate: the TCB the platform's firmware committed to is below the operator's floor (fmc=... bl=... tee=... snp=... ucode=... against ...)" | SEV-SNP: the committed TCB, read against the floor; "the TCB the guest was launched under" and "the TCB of the VCEK that signed the report" are the two other levels held to it | Update the host's SEV-SNP firmware and microcode until the level reaches the floor, or ask the operator about the floor |
+| "The platform's TCB is OutOfDate: the TCB the platform's firmware committed to is below this region's floor for AMD Siena (EPYC 8004; ...) (platform bl=12 tee=0 snp=28 ucode=28 against the floor bl=0 tee=0 snp=30 ucode=0; behind: snp 28 < 30). Update the host's BIOS until ..." | SEV-SNP: the committed TCB, read against the floor of the platform's own generation; `behind` lists each component below it, with the minimum to reach. "the TCB the guest was launched under" and "the TCB of the VCEK that signed the report" are the two other levels held to it. A service of an earlier release, or a floor of one level, says "below the operator's floor" and names no generation | Update the host's BIOS until its SEV-SNP firmware (`snp`) and microcode (`ucode`) reach the floor, commit that TCB on the host (`SNP_COMMIT`: the older firmware can then no longer run SEV-SNP guests, the anti-rollback guarantee), then relaunch the guest, whose launch TCB is held to the floor too. Or ask the operator |
+| "The platform's TCB is Unknown: This region admits SEV-SNP platforms of the generations Turin (EPYC 9005), ..., each held to a floor of its own; this platform is an AMD Milan (EPYC 7003), which it does not admit" | SEV-SNP: the region's floor names no level for this platform's generation, or the report names no generation this verifier knows (a version-2 report, or a newer processor, Venice among them, not yet supported) | Ask the operator: a generation is admitted by a release that names its floor (and, for a new processor, its CPUID model, AMD KDS product and AMD root) |
 | "The platform's TCB is Revoked: AMD revoked the VCEK that signed the report" | SEV-SNP: AMD revoked the signing key | Update the host's SEV-SNP firmware |
 
 An attestation refused for its TCB is recorded with the same sentence in its

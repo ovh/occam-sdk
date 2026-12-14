@@ -166,7 +166,7 @@ Both are observed on hardware. What they do **not** do:
 - **The guests' SEV-SNP TCB floor is measured, not configured.** The
   floor, `OCCAM_SNP_MIN_TCB`, is measured into the guests' archive: the
   region chart's (`0,0,1,71` for `eu-west-gra`, the value the cluster's
-  verifier pods carry) unless `build-decision-plane-initrd.sh --snp-min-tcb`
+  verifier pods carry; a level per AMD generation (Turin `0,0,1,71`, Genoa and Siena `0,0,30,0`, Milan `0,0,31,0`) with the next release) unless `build-decision-plane-initrd.sh --snp-min-tcb`
   gives another. Changing it means a new
   archive, hence a new decision-plane measurement to pin. A refusal by it in
   a guest has not been provoked (it has on the pods); every result carries

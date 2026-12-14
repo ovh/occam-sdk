@@ -10,6 +10,8 @@ unreadable CA named before anything is fetched or read.
 
 from __future__ import annotations
 
+import argparse
+import copy
 import errno
 import json
 import re
@@ -156,6 +158,25 @@ def test_snp_tcb_refusal_names_the_rule():
     untyped = {k: v for k, v in COMPOSITE.items() if k != "tee_type"}
     assert "not SEV_SNP" in sr.snp_tcb_refusal(untyped, sr.snp_tcb_floor_arg("0,0,0,0"))
     assert sr.snp_tcb_floor_text(sr.snp_tcb_floor_arg(" 0 , 0 , 1 , 71 , 3 ")) == "0,0,1,71,3"
+
+
+def test_a_floor_per_generation_holds_each_result_to_its_platform():
+    # A level per generation, the form of the region's floor; the
+    # result is held to the level of the platform it names.
+    turin = copy.deepcopy(COMPOSITE)
+    turin["cpu_claims"]["tcb_posture"] = {"baseline": None, "level": "lowest_of_committed_launch_signing",
+                                          "verdict": "unknown", "advisories": [],
+                                          "generation": "Turin", "platform": "Turin"}
+    floor = sr.snp_tcb_floor_arg("Turin=9,0,23,71;Siena=0,0,30,0")
+    assert sr.snp_tcb_floor_text(floor) == "Turin=9,0,23,71;Siena=0,0,30,0"
+    assert sr.snp_tcb_refusal(turin, floor) is None
+    why = sr.snp_tcb_refusal(turin, sr.snp_tcb_floor_arg("Turin=9,0,24,71"))
+    assert "committed.snp is 23, below the 24" in why
+    assert "does not name" in sr.snp_tcb_refusal(turin, sr.snp_tcb_floor_arg("Siena=0,0,30,0"))
+    assert "names no SEV-SNP platform" in sr.snp_tcb_refusal(COMPOSITE, floor)
+    for bad in ("Venice=0,0,1,1", "Siena=0,0,30,0,1", "Turin=0,0,1,71;Turin=0,0,1,71"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            sr.snp_tcb_floor_arg(bad)
 
 
 def test_the_floor_is_in_the_banner_and_a_bad_one_refused_before_fetching(tmp_path, monkeypatch, capsys):

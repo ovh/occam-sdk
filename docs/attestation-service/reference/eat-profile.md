@@ -306,7 +306,9 @@ Compare it with your pinned value whole - never a prefix.
 > firmware against oCCAM's bulletin baseline (published in the discovery
 > document as `tcb_baseline`, with the floor in force as `snp_tcb_floor`):
 > `current`, `behind` with the bulletins and the components missing, or
-> `unknown`, never `current` for lack of data. By itself it refuses
+> `unknown`, never `current` for lack of data, and `platform`, the processor
+> family the verifier read (SEV-SNP Milan, Genoa, Siena or Turin from the
+> report's CPUID, TDX the Xeon family of the FMSPC), a label. By itself it refuses
 > nothing (a policy that sets `tcb_posture_required` makes it refuse); the
 > profile documents (`/eat/profile/v2`, `/v3`) describe it under
 > `tcb_posture`. It is a reading of oCCAM's baseline, which a person keeps

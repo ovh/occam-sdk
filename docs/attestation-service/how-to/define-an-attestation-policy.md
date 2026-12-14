@@ -219,7 +219,8 @@ of the tenant until it is signed again.
   `standard` accepts `NotPublished`; `permissive` also accepts `Unknown` - a
   status that exists and could not be obtained, a fault - and is not a setting
   for production. On AMD the operator's `OCCAM_SNP_MIN_TCB` floor on the
-  committed TCB is what constrains firmware (verified refusing on real
+  committed TCB (a level per processor generation where the region names
+  one, published as the discovery document's `snp_tcb_floor`) is what constrains firmware (verified refusing on real
   hardware). For your split secrets, your own share releaser adds your
   floor (`--min-snp-tcb`, `occam.verify.require_snp_tcb`);
   a whole secret, released by oCCAM alone, is held to the

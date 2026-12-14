@@ -1181,6 +1181,68 @@ def parse_snp_tcb_floor(spec: str) -> dict[str, int]:
     return floor
 
 
+#: The generations a floor per generation names (the service's
+#: ``occam_shared::tcb_baseline::FLOOR_GENERATIONS``): Siena is CPUID family
+#: 19h models A0h-AFh (EPYC 8004, and Bergamo, EPYC 97x4, of the same model).
+SNP_FLOOR_GENERATIONS = ("Milan", "Genoa", "Siena", "Turin")
+
+
+def parse_snp_tcb_floor_by_generation(spec: str) -> dict[str | None, dict[str, int]]:
+    """A SEV-SNP floor, one level or a level per generation, as a dict.
+
+    The service's ``OCCAM_SNP_MIN_TCB`` (``parse_snp_floor``,
+    held to the shared vectors, section ``floor_by_generation``): a text
+    without ``=`` is :func:`parse_snp_tcb_floor`'s one level, for every
+    generation (key ``None``); a text with ``=`` is ``;``-separated
+    ``Name=bl,tee,snp,ucode[,fmc]`` entries, each name one of
+    :data:`SNP_FLOOR_GENERATIONS` once, a fifth (FMC) component for Turin only.
+
+    :returns: ``{None: level}`` or ``{generation: level, ...}`` in the order written.
+    :raises ValueError: anything else, the spec named in the message.
+    """
+    if not isinstance(spec, str):
+        raise ValueError(f"{spec!r} is not a floor")
+    if "=" not in spec:
+        return {None: parse_snp_tcb_floor(spec)}
+    out: dict[str | None, dict[str, int]] = {}
+    for entry in spec.split(";"):
+        if entry.count("=") != 1:
+            raise ValueError(f"{spec!r}: {entry!r} is not Name=bl,tee,snp,ucode[,fmc]")
+        name, level = entry.split("=")
+        name = name.strip(_RUST_WHITESPACE)
+        if name not in SNP_FLOOR_GENERATIONS:
+            raise ValueError(f"{spec!r}: {name!r} is not one of {', '.join(SNP_FLOOR_GENERATIONS)}")
+        if name in out:
+            raise ValueError(f"{spec!r} names {name} twice")
+        parsed = parse_snp_tcb_floor(level)
+        if "fmc" in parsed and name != "Turin":
+            raise ValueError(f"{spec!r}: {name} has no FMC component, only Turin does")
+        out[name] = parsed
+    return out
+
+
+def snp_platform_of(result: AttestationResult) -> str | None:
+    """The processor platform a verified result names, ``None`` when it names none.
+
+    ``cpu_claims.tcb_posture.platform``: on SEV-SNP the
+    floor generation of the report's CPUID (``Milan``, ``Genoa``, ``Siena``,
+    ``Turin``), on TDX the Xeon family of the PCK certificate's FMSPC
+    (``Sapphire Rapids``, ``Emerald Rapids``, ``Granite Rapids``, ...). A
+    result of an older service names only ``tcb_posture.generation``, AMD
+    KDS's (Siena then reads ``Genoa``), returned in its place on SEV-SNP.
+    """
+    other = getattr(result, "other", None)
+    cpu = other.get("cpu_claims") if isinstance(other, dict) else None
+    posture = cpu.get("tcb_posture") if isinstance(cpu, dict) else None
+    if not isinstance(posture, dict):
+        return None
+    for key in ("platform", "generation"):
+        value = posture.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
 def _snp_tcb_floor(floor: str | Mapping[str, int]) -> dict[str, int]:
     """A floor given as a spec or as a mapping, checked; a new dict."""
     if isinstance(floor, str):
@@ -1361,8 +1423,15 @@ def require_snp_tcb(result: AttestationResult, floor: str | Mapping[str, int]) -
 
     A result of an older service carries no ``fmc``, even on Turin: a five-component floor is then held to its four levels only.
 
-    :param floor: ``"bl,tee,snp,ucode[,fmc]"`` (:func:`parse_snp_tcb_floor`)
-        or a mapping with exactly those keys, each an integer from 0 to 255.
+    **A floor per generation** (``"Turin=0,0,1,71;Siena=0,0,30,0"``, the
+    service's own form :func:`parse_snp_tcb_floor_by_generation`):
+    AMD numbers each generation's levels on a scale of its own, so the
+    result is held to the level of its platform (:func:`snp_platform_of`), and
+    refused when the result names no platform or one your floor does not name.
+
+    :param floor: ``"bl,tee,snp,ucode[,fmc]"`` (:func:`parse_snp_tcb_floor`),
+        a floor per generation, or a mapping with exactly the components,
+        each an integer from 0 to 255.
     :returns: a copy of ``committed``.
     :raises ValueError: the floor is malformed (read before the result, so a
         bad floor is your error whatever the result).
@@ -1371,7 +1440,8 @@ def require_snp_tcb(result: AttestationResult, floor: str | Mapping[str, int]) -
         key that is not an object, a component of either absent or not an
         integer from 0 to 255, or a component of either below your floor's.
     """
-    wanted = _snp_tcb_floor(floor)
+    per_generation = parse_snp_tcb_floor_by_generation(floor) if isinstance(floor, str) and "=" in floor else None
+    wanted = None if per_generation is not None else _snp_tcb_floor(floor)
     if result.tee_type not in SEV_SNP_TEE_TYPES:
         raise VerificationError(
             f"tee_type is {result.tee_type!r}, not SEV_SNP or SEV_SNP_WITH_NVIDIA_GPU: "
@@ -1380,6 +1450,17 @@ def require_snp_tcb(result: AttestationResult, floor: str | Mapping[str, int]) -
     levels = result.snp_tcb
     if levels is None:
         raise VerificationError("the result carries no cpu_claims.snp_tcb: there is no SEV-SNP TCB to hold to your floor")
+    if per_generation is not None:
+        platform = snp_platform_of(result)
+        if platform is None:
+            raise VerificationError("the result names no SEV-SNP platform (cpu_claims.tcb_posture.platform): "
+                                    "a floor per generation cannot be applied to it")
+        if platform not in per_generation:
+            raise VerificationError(f"the result's platform is {platform}, which your floor does not name "
+                                    f"({', '.join(str(g) for g in per_generation)})")
+        wanted = per_generation[platform]
+    if wanted is None:  # unreachable: one of the two forms was read above
+        raise ValueError(f"{floor!r} is not a floor")
     committed = levels.get("committed")
     if not isinstance(committed, dict):
         raise VerificationError("cpu_claims.snp_tcb.committed is not an object")

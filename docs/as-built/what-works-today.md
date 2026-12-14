@@ -98,7 +98,7 @@ flowchart LR
    mode enforced, confidential inference end to end. See the last section.
 4. **That `tcb_status` is a verdict.** On SEV-SNP it is `NotPublished`,
    because AMD publishes none. The control is the operator floor
-   `OCCAM_SNP_MIN_TCB`, and the patch levels are in the result. On the
+   `OCCAM_SNP_MIN_TCB` (one level today; a level per generation is written (Turin `0,0,1,71`, Genoa and Siena `0,0,30,0`, Milan `0,0,31,0`) and not deployed yet), and the patch levels are in the result. On the
    production deployment that floor is set on the verifier-svc pods, which
    verify enrolment quotes, and measured into the decision-plane guests,
    which verify every attestation; it has been watched refusing on the pods,

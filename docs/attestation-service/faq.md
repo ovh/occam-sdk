@@ -563,8 +563,10 @@ Its limits, in the order that matters:
 3. **The TCB status on SEV-SNP is a floor, not a verdict.** AMD publishes
    none, so results say `NotPublished`, and what constrains the platform is
    the operator floor `OCCAM_SNP_MIN_TCB` (`0,0,1,71` on the operator's
-   deployment, in the decision-plane guests too): ask the
-   operator its value, or apply your own to `cpu_claims.snp_tcb`.
+   deployment, in the decision-plane guests too; a level per generation is written (Turin `0,0,1,71`, Genoa and Siena `0,0,30,0`, Milan `0,0,31,0`) and not deployed yet): read it in the
+   discovery document's `snp_tcb_floor`, or apply your own to
+   `cpu_claims.snp_tcb` (`occam.verify.require_snp_tcb` takes one level or
+   a level per generation).
 4. **Some of what is deployed has not been watched working** - among them
    the audit entry of a revocation route read back naming its caller (that
    of an automatic revocation was: `enclave.revoked` under the system actor

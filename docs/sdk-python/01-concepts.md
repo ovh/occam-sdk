@@ -192,7 +192,10 @@ is what every SEV-SNP result carries: AMD publishes no signed TCB statement.
 exists and could not be fetched. That is a fault, and only `permissive`
 accepts it. `UpToDate` never appears on SEV-SNP. `snp_tcb` carries the
 decoded AMD levels so you can apply your own floor. The operator applies its
-own with `OCCAM_SNP_MIN_TCB`, against the committed TCB.
+own with `OCCAM_SNP_MIN_TCB`, against the committed TCB: one level, or a
+level per AMD processor generation (Milan, Genoa, Siena, Turin), each
+generation numbering its TCB its own way. `tcb_posture.platform` names the
+processor family the verifier read (`occam.snp_platform_of`).
 
 **On TDX, `tcb_status` is Intel's verdict** - `UpToDate` on a verified
 TD - computed from Intel's signed TCB info for the platform in the quote's

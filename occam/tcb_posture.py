@@ -756,6 +756,10 @@ class Posture:
     advisories: tuple[ClaimAdvisory, ...]
     #: SEV-SNP: the generation the service named, ``None`` when it did not.
     generation: str | None = None
+    #: The processor platform the service read: SEV-SNP
+    #: ``Milan``, ``Genoa``, ``Siena`` or ``Turin``, TDX the Xeon family of
+    #: the FMSPC (``Emerald Rapids``, ...); ``None`` when it named none.
+    platform: str | None = None
 
     def advisory(self, advisory_id: str) -> ClaimAdvisory | None:
         for a in self.advisories:
@@ -802,6 +806,9 @@ def read_claim(value: Any) -> Posture:
             raise ValueError(f"tcb_posture.generation is a SEV-SNP claim's, not under {level}")
         if generation not in GENERATIONS:
             raise ValueError(f"tcb_posture.generation is {generation!r}, not one of {', '.join(GENERATIONS)}")
+    platform = value.get("platform")
+    if platform is not None and (not isinstance(platform, str) or not 1 <= len(platform) <= 64):
+        raise ValueError(f"tcb_posture.platform is {platform!r}, not a name")
     if not isinstance(value["advisories"], list):
         raise ValueError("tcb_posture.advisories is not a list")
     items, seen = [], set()
@@ -850,7 +857,7 @@ def read_claim(value: Any) -> Posture:
                     else "unknown" if not statuses or "no_value" in statuses else "current")
         if verdict != expected:
             raise ValueError(f"tcb_posture.verdict is {verdict!r} while its advisories say {expected!r}")
-    return Posture(rev, dig, level, verdict, tuple(items), generation)
+    return Posture(rev, dig, level, verdict, tuple(items), generation, platform)
 
 
 def _snp_missing(m: dict, what: str) -> dict[str, int]:

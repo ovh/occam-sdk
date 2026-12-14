@@ -189,7 +189,8 @@ def accept(token: str) -> "occam.AttestationResult":
 
 Further checks, each raising `VerificationError`: `occam.require_tcb_posture`
 (firmware behind a security bulletin), `occam.require_snp_tcb` (a SEV-SNP
-TCB floor), `occam.require_gpu` (a GPU result, its count),
+TCB floor, one level or `"Turin=0,0,1,71;Siena=0,0,30,0"` per generation;
+`occam.snp_platform_of` names the result's platform), `occam.require_gpu` (a GPU result, its count),
 `occam.require_signed_policy` (the deciding policy was signed by the
 tenant). `verify_result` refuses a result whose policy did not pass
 (`occam.PolicyNotPassed`); `VerifyOptions(..., allow_failed=True)` returns it

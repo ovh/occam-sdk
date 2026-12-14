@@ -7993,6 +7993,12 @@
             ],
             "description": "SEV_SNP only, when known."
           },
+          "platform": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The processor platform the verifier read, absent when not known: SEV_SNP Milan, Genoa, Siena or Turin (the report's CPUID), TDX the Xeon family of the FMSPC (Sapphire Rapids, Emerald Rapids, Granite Rapids, ...). A label only."
+          },
           "level": {
             "type": "string",
             "enum": [
@@ -8044,13 +8050,16 @@
         "required": [
           "configured",
           "components",
+          "by_generation",
           "held_to",
-          "unusable_when_components_null"
+          "unusable_when_components_null",
+          "generations_not_named"
         ],
         "properties": {
           "configured": {
             "type": "string",
             "examples": [
+              "Turin=0,0,1,71;Genoa=0,0,30,0;Siena=0,0,30,0;Milan=0,0,31,0",
               "0,0,1,71"
             ]
           },
@@ -8063,7 +8072,29 @@
                 "type": "null"
               }
             ],
-            "description": "Null when the text does not parse: the verifier then refuses every SEV_SNP attestation."
+            "description": "One level for every generation (`bl,tee,snp,ucode[,fmc]`); null for a level per generation, and when the text does not parse."
+          },
+          "by_generation": {
+            "oneOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "enum": [
+                    "Milan",
+                    "Genoa",
+                    "Siena",
+                    "Turin"
+                  ]
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/TcbComponents"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A level per generation (`Turin=0,0,1,71;Genoa=0,0,30,0;...`): a platform is held to its generation's level, and one whose generation is not named is refused. Null for one level, and when the text does not parse: with components null too, the verifier then refuses every SEV_SNP attestation."
           },
           "held_to": {
             "type": "array",
@@ -8072,6 +8103,9 @@
             }
           },
           "unusable_when_components_null": {
+            "type": "string"
+          },
+          "generations_not_named": {
             "type": "string"
           }
         }
@@ -8522,6 +8556,7 @@
           "platform_id",
           "tee_type",
           "generation",
+          "platform",
           "verdict",
           "level",
           "baseline",
@@ -8554,6 +8589,13 @@
               "Turin",
               null
             ]
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The processor platform its newest posture names (SEV_SNP Milan, Genoa, Siena or Turin, TDX the Xeon family of the FMSPC), null on an older record. A label."
           },
           "verdict": {
             "type": "string",
@@ -8949,19 +8991,41 @@
               "note": "oCCAM's curated baseline, not AMD's or Intel's word: AMD publishes no TCB status, and Intel's tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current; a generation an AMD entry lists in not_affected (the bulletin leaves it out, AMD believing it not affected) meets it"
             },
             "snp_tcb_floor": {
-              "configured": "0,0,1,71",
-              "components": {
-                "bl": 0,
-                "tee": 0,
-                "snp": 1,
-                "ucode": 71
+              "configured": "Turin=0,0,1,71;Genoa=0,0,30,0;Siena=0,0,30,0;Milan=0,0,31,0",
+              "components": null,
+              "by_generation": {
+                "Turin": {
+                  "bl": 0,
+                  "tee": 0,
+                  "snp": 1,
+                  "ucode": 71
+                },
+                "Genoa": {
+                  "bl": 0,
+                  "tee": 0,
+                  "snp": 30,
+                  "ucode": 0
+                },
+                "Siena": {
+                  "bl": 0,
+                  "tee": 0,
+                  "snp": 30,
+                  "ucode": 0
+                },
+                "Milan": {
+                  "bl": 0,
+                  "tee": 0,
+                  "snp": 31,
+                  "ucode": 0
+                }
               },
               "held_to": [
                 "committed",
                 "launch",
                 "signing"
               ],
-              "unusable_when_components_null": "a floor that does not parse refuses every SEV_SNP attestation"
+              "unusable_when_components_null": "a floor that parses neither as one level (components) nor as a level per generation (by_generation) refuses every SEV_SNP attestation",
+              "generations_not_named": "with by_generation, a platform of a generation it does not name, or whose report names no generation, is refused (OCCAM_ERR_008, cause snp_generation_not_admitted); the generations are Milan, Genoa, Siena (CPUID family 19h models A0h-AFh, Bergamo's too) and Turin"
             },
             "window_secs": 86400,
             "truncated": false,
@@ -8970,6 +9034,7 @@
                 "platform_id": "9999999999999999999999999999999999999999999999999999999999999999",
                 "tee_type": "SEV_SNP",
                 "generation": "Turin",
+                "platform": "Turin",
                 "verdict": "behind",
                 "level": "lowest_of_committed_launch_signing",
                 "baseline": {
@@ -10881,6 +10946,7 @@
               "decides",
               "baseline",
               "generation",
+              "platform",
               "level",
               "verdict",
               "advisories",
@@ -10900,6 +10966,9 @@
                 "type": "string"
               },
               "generation": {
+                "type": "string"
+              },
+              "platform": {
                 "type": "string"
               },
               "level": {
@@ -11152,6 +11221,7 @@
               "decides",
               "baseline",
               "generation",
+              "platform",
               "level",
               "verdict",
               "advisories",
@@ -11171,6 +11241,9 @@
                 "type": "string"
               },
               "generation": {
+                "type": "string"
+              },
+              "platform": {
                 "type": "string"
               },
               "level": {
@@ -29003,19 +29076,41 @@
                     "relying_party": "require eat_nonce_bound true beside eat_nonce equal to the nonce you chose (occam-sdk: VerifyOptions(require_bound_nonce=True))"
                   },
                   "snp_tcb_floor": {
-                    "configured": "0,0,1,71",
-                    "components": {
-                      "bl": 0,
-                      "tee": 0,
-                      "snp": 1,
-                      "ucode": 71
+                    "configured": "Turin=0,0,1,71;Genoa=0,0,30,0;Siena=0,0,30,0;Milan=0,0,31,0",
+                    "components": null,
+                    "by_generation": {
+                      "Turin": {
+                        "bl": 0,
+                        "tee": 0,
+                        "snp": 1,
+                        "ucode": 71
+                      },
+                      "Genoa": {
+                        "bl": 0,
+                        "tee": 0,
+                        "snp": 30,
+                        "ucode": 0
+                      },
+                      "Siena": {
+                        "bl": 0,
+                        "tee": 0,
+                        "snp": 30,
+                        "ucode": 0
+                      },
+                      "Milan": {
+                        "bl": 0,
+                        "tee": 0,
+                        "snp": 31,
+                        "ucode": 0
+                      }
                     },
                     "held_to": [
                       "committed",
                       "launch",
                       "signing"
                     ],
-                    "unusable_when_components_null": "a floor that does not parse refuses every SEV_SNP attestation"
+                    "unusable_when_components_null": "a floor that parses neither as one level (components) nor as a level per generation (by_generation) refuses every SEV_SNP attestation",
+                    "generations_not_named": "with by_generation, a platform of a generation it does not name, or whose report names no generation, is refused (OCCAM_ERR_008, cause snp_generation_not_admitted); the generations are Milan, Genoa, Siena (CPUID family 19h models A0h-AFh, Bergamo's too) and Turin"
                   },
                   "tcb_baseline": {
                     "schema": "occam-tcb-baseline/v1",
@@ -29377,6 +29472,7 @@
                     "decides": "nothing by itself: a warning, unless the deciding policy requires it (tcb_posture_required current or advisories refuses with fail_code tcb_posture_behind; report judges it, records the outcome on the attestation record and never refuses); tcb_status keeps its meaning (NotPublished on SEV_SNP)",
                     "baseline": "{revision, digest}: the bulletin baseline it was judged against, the SHA-256 of its bytes; the discovery document's tcb_baseline publishes the one in service; null when none loaded",
                     "generation": "SEV_SNP only: Milan, Genoa or Turin, from the report's CPUID; absent when unknown",
+                    "platform": "optional: the processor platform the verifier read, absent when not known. SEV_SNP: the floor generation of the report's CPUID, Milan, Genoa, Siena (family 19h models A0h-AFh, Bergamo's too) or Turin, Siena where generation says Genoa (AMD KDS issues its VCEKs under Genoa); TDX: the Xeon family the PCK certificate's FMSPC names (Sapphire Rapids, Emerald Rapids, Granite Rapids, Granite Rapids-D, Sierra Forest, Clearwater Forest). A label, judged by nothing",
                     "level": "lowest_of_committed_launch_signing (SEV_SNP: the component-wise minimum of snp_tcb.committed, launch and signing; lowest_of_committed_launch without signing) or pck_and_tee_tcb_svn (TDX: intel_tcb's PCK SGX components and PCESVN and the TD report's TEE_TCB_SVN); intel_tcb_level only in a TDX record of an earlier service (Intel's matched level and verdict)",
                     "verdict": "current: every bulletin gives a value for this generation (TDX: this FMSPC) or lists it not_affected, and each is met; behind: at least one is not; unknown: no bulletin, one without a value, an unknown generation, an FMSPC the baseline does not cover or no baseline, never current for lack of data. TDX is judged against the baseline's Intel entries, not Intel's tcbStatus",
                     "advisories": "one per bulletin of the baseline in its order, SEV_SNP the AMD entries and TDX the Intel ones, {id, status met|behind|no_value, missing: what is required and not met, with the value required}: SEV_SNP components fmc, bl, tee, snp, ucode; TDX parts sgx (16 SVNs), pcesvn, tdx (16 SVNs, bytes 0 and 1 judged by tdx_module when the module has a major version) and tdx_module ({TDX_<version>: svn}). TDX: an FMSPC the baseline covers and an advisory does not name is met (Intel lists it on no level of that FMSPC)",
@@ -29540,6 +29636,7 @@
                     "decides": "nothing by itself: a warning, unless the deciding policy requires it (tcb_posture_required current or advisories refuses with fail_code tcb_posture_behind; report judges it, records the outcome on the attestation record and never refuses); tcb_status keeps its meaning (NotPublished on SEV_SNP)",
                     "baseline": "{revision, digest}: the bulletin baseline it was judged against, the SHA-256 of its bytes; the discovery document's tcb_baseline publishes the one in service; null when none loaded",
                     "generation": "SEV_SNP only: Milan, Genoa or Turin, from the report's CPUID; absent when unknown",
+                    "platform": "optional: the processor platform the verifier read, absent when not known. SEV_SNP: the floor generation of the report's CPUID, Milan, Genoa, Siena (family 19h models A0h-AFh, Bergamo's too) or Turin, Siena where generation says Genoa (AMD KDS issues its VCEKs under Genoa); TDX: the Xeon family the PCK certificate's FMSPC names (Sapphire Rapids, Emerald Rapids, Granite Rapids, Granite Rapids-D, Sierra Forest, Clearwater Forest). A label, judged by nothing",
                     "level": "lowest_of_committed_launch_signing (SEV_SNP: the component-wise minimum of snp_tcb.committed, launch and signing; lowest_of_committed_launch without signing) or pck_and_tee_tcb_svn (TDX: intel_tcb's PCK SGX components and PCESVN and the TD report's TEE_TCB_SVN); intel_tcb_level only in a TDX record of an earlier service (Intel's matched level and verdict)",
                     "verdict": "current: every bulletin gives a value for this generation (TDX: this FMSPC) or lists it not_affected, and each is met; behind: at least one is not; unknown: no bulletin, one without a value, an unknown generation, an FMSPC the baseline does not cover or no baseline, never current for lack of data. TDX is judged against the baseline's Intel entries, not Intel's tcbStatus",
                     "advisories": "one per bulletin of the baseline in its order, SEV_SNP the AMD entries and TDX the Intel ones, {id, status met|behind|no_value, missing: what is required and not met, with the value required}: SEV_SNP components fmc, bl, tee, snp, ucode; TDX parts sgx (16 SVNs), pcesvn, tdx (16 SVNs, bytes 0 and 1 judged by tdx_module when the module has a major version) and tdx_module ({TDX_<version>: svn}). TDX: an FMSPC the baseline covers and an advisory does not name is met (Intel lists it on no level of that FMSPC)",
@@ -33254,19 +33351,41 @@
                     "note": "oCCAM's curated baseline, not AMD's or Intel's word: AMD publishes no TCB status, and Intel's tcbStatus in its standard TCB info lags the evaluation it publishes early (update=early), from which the Intel entries are read. A generation or FMSPC an entry gives no value for is judged unknown, never current; a generation an AMD entry lists in not_affected (the bulletin leaves it out, AMD believing it not affected) meets it"
                   },
                   "snp_tcb_floor": {
-                    "configured": "0,0,1,71",
-                    "components": {
-                      "bl": 0,
-                      "tee": 0,
-                      "snp": 1,
-                      "ucode": 71
+                    "configured": "Turin=0,0,1,71;Genoa=0,0,30,0;Siena=0,0,30,0;Milan=0,0,31,0",
+                    "components": null,
+                    "by_generation": {
+                      "Turin": {
+                        "bl": 0,
+                        "tee": 0,
+                        "snp": 1,
+                        "ucode": 71
+                      },
+                      "Genoa": {
+                        "bl": 0,
+                        "tee": 0,
+                        "snp": 30,
+                        "ucode": 0
+                      },
+                      "Siena": {
+                        "bl": 0,
+                        "tee": 0,
+                        "snp": 30,
+                        "ucode": 0
+                      },
+                      "Milan": {
+                        "bl": 0,
+                        "tee": 0,
+                        "snp": 31,
+                        "ucode": 0
+                      }
                     },
                     "held_to": [
                       "committed",
                       "launch",
                       "signing"
                     ],
-                    "unusable_when_components_null": "a floor that does not parse refuses every SEV_SNP attestation"
+                    "unusable_when_components_null": "a floor that parses neither as one level (components) nor as a level per generation (by_generation) refuses every SEV_SNP attestation",
+                    "generations_not_named": "with by_generation, a platform of a generation it does not name, or whose report names no generation, is refused (OCCAM_ERR_008, cause snp_generation_not_admitted); the generations are Milan, Genoa, Siena (CPUID family 19h models A0h-AFh, Bergamo's too) and Turin"
                   },
                   "window_secs": 86400,
                   "truncated": false,
@@ -33275,6 +33394,7 @@
                       "platform_id": "9999999999999999999999999999999999999999999999999999999999999999",
                       "tee_type": "SEV_SNP",
                       "generation": "Turin",
+                      "platform": "Turin",
                       "verdict": "behind",
                       "level": "lowest_of_committed_launch_signing",
                       "baseline": {

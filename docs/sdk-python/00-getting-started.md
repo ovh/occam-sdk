@@ -31,9 +31,9 @@ file published beside it, or run `python -m pip install .` in a checkout of
 that repository ([Install](02-install-and-authenticate.md)):
 
 ```bash
-sha256sum -c SHA256SUMS --ignore-missing         # ovhcloud_occam-1.1.0-py3-none-any.whl: OK
+sha256sum -c SHA256SUMS --ignore-missing         # ovhcloud_occam-1.1.1-py3-none-any.whl: OK
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
-python -m pip install ovhcloud_occam-1.1.0-py3-none-any.whl
+python -m pip install ovhcloud_occam-1.1.1-py3-none-any.whl
 python -c "import occam; print(occam.__version__)"   # 1.1.0
 ```
 
@@ -190,7 +190,7 @@ Have these ready before you start:
   --new-password`, [Install and authenticate](02-install-and-authenticate.md));
 - signed policies on your tenant ([Enrol your enclave](03-enrol-your-enclave.md));
 - the SDK installed with its `image` extra
-  (`pip install "ovhcloud_occam-1.1.0-py3-none-any.whl[image]"`, or `pip install ".[image]"`
+  (`pip install "ovhcloud_occam-1.1.1-py3-none-any.whl[image]"`, or `pip install ".[image]"`
   in a checkout);
 - a Linux machine with Docker that can run a `--privileged` container;
 - the launch profile's firmware (`occam-image build --firmware` fetches and

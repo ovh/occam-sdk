@@ -187,6 +187,18 @@ Each step, and why:
   so call it for your SEV-SNP results. A result of a service without
   `signing` is held at `committed` only:
   [Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md).
+  AMD numbers each processor generation on a scale of its own, so the floor
+  may also name a level per generation, as the region's does:
+  `require_snp_tcb(result, "Turin=0,0,1,71;Siena=0,0,30,0")` holds the result
+  to the level of its platform (`occam.snp_platform_of(result)`, read from
+  `cpu_claims.tcb_posture.platform`: Milan, Genoa, Siena or Turin) and refuses
+  a platform your floor does not name.
+- **Which platform ran it**: `occam.snp_platform_of(result)` names the
+  processor family the verifier read, SEV-SNP `Milan`, `Genoa`, `Siena` or
+  `Turin`, TDX the Xeon family of the FMSPC (`Sapphire Rapids`,
+  `Emerald Rapids`, `Granite Rapids`, ...); `None` on a result of a service
+  that predates the claim (on SEV-SNP the KDS generation then stands in,
+  where a Siena part reads `Genoa`). A label: nothing is decided on it.
 - **Is the platform patched?** AMD publishes no TCB status for SEV-SNP;
   its security bulletins say, per processor generation, the TCB level that
   fixes them (AMD-SB-3059: `TCB[SNP] = 8` on Turin, with the firmware
@@ -400,7 +412,7 @@ not with oCCAM's code:
 
 ```
 # the SDK with its image extra, from the release's wheel (or: pip install '.[image]' in a checkout)
-pip install 'ovhcloud_occam-1.1.0-py3-none-any.whl[image]'
+pip install 'ovhcloud_occam-1.1.1-py3-none-any.whl[image]'
 # https://<storage-host>/decision-plane: the base of the address GET /.well-known/decision-plane-bundle
 # records for the bundle (or: occam-dp-bundle fetch --cp https://<domain>, which reads it there)
 occam-dp-bundle fetch --base-url https://<storage-host>/decision-plane \

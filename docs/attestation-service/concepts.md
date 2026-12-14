@@ -376,7 +376,8 @@ what still uses it first.
 > signed TCB document, so a SEV-SNP result carries `tcb_status =
 > NotPublished`. What constrains the platform is `reported ≤ current` inside
 > the report and `OCCAM_SNP_MIN_TCB`, an operator floor compared against the
-> committed TCB, observed refusing on the verifier pods. The decision-plane
+> committed TCB (one level, or a level per AMD generation, since each
+> generation numbers its TCB its own way), observed refusing on the verifier pods. The decision-plane
 > guests, which decide in `tee` mode, carry the floor measured into their
 > archive - on the operator's deployment the region's
 > ([Limitations](reference/limitations.md#the-attested-decision-plane-and-signed-policies)).

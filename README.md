@@ -107,16 +107,16 @@ It can also be installed from the public repository,
 beside it, check the wheel against that file, then install it:
 
 ```bash
-sha256sum -c SHA256SUMS --ignore-missing                             # ovhcloud_occam-1.1.0-py3-none-any.whl: OK
+sha256sum -c SHA256SUMS --ignore-missing                             # ovhcloud_occam-1.1.1-py3-none-any.whl: OK
 python3 -m venv .venv && . .venv/bin/activate
-python -m pip install ovhcloud_occam-1.1.0-py3-none-any.whl              # verification, signing, the API client
-python -m pip install 'ovhcloud_occam-1.1.0-py3-none-any.whl[image]'     # adds sev-snp-measure, to recompute SEV-SNP measurements
+python -m pip install ovhcloud_occam-1.1.1-py3-none-any.whl              # verification, signing, the API client
+python -m pip install 'ovhcloud_occam-1.1.1-py3-none-any.whl[image]'     # adds sev-snp-measure, to recompute SEV-SNP measurements
 ```
 
 **From a checkout** of the public repository, at the release's signed tag:
 
 ```bash
-git clone --branch occam-sdk-v1.1.0 https://github.com/ovh/occam-sdk
+git clone --branch occam-sdk-v1.1.1 https://github.com/ovh/occam-sdk
 python -m pip install './occam-sdk[image]'
 ```
 

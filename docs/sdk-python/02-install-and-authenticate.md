@@ -1,6 +1,6 @@
 ---
 title: "Install and authenticate"
-excerpt: "Install occam-sdk 1.1.0, obtain a client_credentials token for your tenant, and create the tenant key that never leaves your machine"
+excerpt: "Install occam-sdk 1.1.1, obtain a client_credentials token for your tenant, and create the tenant key that never leaves your machine"
 updated: 2026-12-08
 status: built
 ---
@@ -11,7 +11,7 @@ status: built
 > virtual environment outside the repository on an AMD SEV-SNP host and an
 > Intel TDX host, an `OccamClient` authenticated with `client_credentials`
 > against the live control plane, and the tenant key created on a separate
-> machine, as this page describes. The current release is 1.1.0: its test
+> machine, as this page describes. The current release is 1.1.1: its test
 > suite passes, and its wheel, installed in a fresh virtual environment,
 > passes the SDK's end-to-end checks against the live service.
 
@@ -31,13 +31,13 @@ never leaves your machine.
   endpoint `https://<domain>` throughout: replace it with the one you were
   given.
 - The SDK, from the public repository `https://github.com/ovh/occam-sdk`:
-  the wheel `ovhcloud_occam-1.1.0-py3-none-any.whl` of the release
-  `occam-sdk-v1.1.0`, with the `SHA256SUMS` file published beside it, or a
+  the wheel `ovhcloud_occam-1.1.1-py3-none-any.whl` of the release
+  `occam-sdk-v1.1.1`, with the `SHA256SUMS` file published beside it, or a
   checkout of that repository at that tag. Or the package `ovhcloud-occam`
   from PyPI.
 - For the example scripts the kit runs (`examples/onboard_tenant.py`,
   `examples/withdraw_measurement.py` and the others): the checkout, or the
-  release's sdist `ovhcloud_occam-1.1.0.tar.gz`, named in the same `SHA256SUMS`.
+  release's sdist `ovhcloud_occam-1.1.1.tar.gz`, named in the same `SHA256SUMS`.
   The wheel does not carry them.
 
 ## 1. Install the SDK
@@ -60,10 +60,10 @@ published beside it, and check the wheel against that file first:
 
 ```bash
 # your machine, in the directory holding the wheel and SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing            # ovhcloud_occam-1.1.0-py3-none-any.whl: OK
-# Windows: Get-FileHash ovhcloud_occam-1.1.0-py3-none-any.whl, and compare with the wheel's line of SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing            # ovhcloud_occam-1.1.1-py3-none-any.whl: OK
+# Windows: Get-FileHash ovhcloud_occam-1.1.1-py3-none-any.whl, and compare with the wheel's line of SHA256SUMS
 python3 -m venv .venv && . .venv/bin/activate       # Windows: py -m venv .venv; .venv\Scripts\activate
-python -m pip install 'ovhcloud_occam-1.1.0-py3-none-any.whl[image]'
+python -m pip install 'ovhcloud_occam-1.1.1-py3-none-any.whl[image]'
 ```
 
 The hash is written in no page of this guide: the release's `SHA256SUMS`
