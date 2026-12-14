@@ -499,7 +499,8 @@ What this release does not hand you:
   snapshot before installing its tools, so it no longer carries the glibc,
   OpenSSL, util-linux, tar and zstd versions with published fixes. The build
   stays reproducible (the snapshot is fixed); the builder is `occam-image
-  0.4.0`, and images built with it get new ids and measurements.
+  0.4.1`, whose snapshot also carries the fixed `libstdc++6`
+  (CVE-2026-102010), and images built with it get new ids and measurements.
 - `image-guest.sh --stop` recognises a running cVM whichever path form of
   its `out/` directory launched it (a symbolic link or the real directory),
   and finds it even when its `guest.pid` is missing. It removes the

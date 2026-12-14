@@ -90,7 +90,7 @@ from .client import VMM_CLOUD_HYPERVISOR, VMM_QEMU
 from .errors import ApiError, OccamError
 
 #: The tool's version: the builder container's tag, and ``manifest.tool``.
-TOOL_VERSION = "0.4.0"
+TOOL_VERSION = "0.4.1"
 CONTAINER_REPO = "occam-image-builder"
 CONTAINER_IMAGE = f"{CONTAINER_REPO}:{TOOL_VERSION}"
 
