@@ -193,6 +193,7 @@ Each step, and why:
   to the level of its platform (`occam.snp_platform_of(result)`, read from
   `cpu_claims.tcb_posture.platform`: Milan, Genoa, Siena or Turin) and refuses
   a platform your floor does not name.
+  The region's minimum per generation: [the table below](#the-minimum-sev-snp-tcb-per-processor-generation).
 - **Which platform ran it**: `occam.snp_platform_of(result)` names the
   processor family the verifier read, SEV-SNP `Milan`, `Genoa`, `Siena` or
   `Turin`, TDX the Xeon family of the FMSPC (`Sapphire Rapids`,
@@ -265,6 +266,52 @@ Each step, and why:
   `jwks_uri`. Served at the domain's root, the document names
   `https://<domain>/api`: that is the `iss` of every result, and the value
   to pin.
+
+## The minimum SEV-SNP TCB per processor generation
+
+The service refuses, before any policy, a SEV-SNP platform below the minimum
+of its own processor generation (`OCCAM_ERR_008`). The minimum is the
+region's, and it rises: the operator raises it once the region's hosts run a
+newer AMD firmware, so a platform admitted today can be refused after the
+next raise. **The value in force is always the one the service publishes**,
+`snp_tcb_floor.by_generation` in its discovery document:
+
+```bash
+curl -s https://<endpoint>/.well-known/attestation-service | python -m json.tool
+```
+
+This table is that value for each region, checked against the running
+service before every SDK release; a raise moves it in the next release.
+
+<!-- snp-floor-table region=eu-west-gra -->
+| Generation | Processors (CPUID family, models) | Minimum TCB in `eu-west-gra` (`bl,tee,snp,ucode[,fmc]`) | AMD-SB-3059 fixed at (bulletin baseline) |
+|---|---|---|---|
+| Turin | EPYC 9005 (1Ah, 00h-1Fh) | `0,0,1,71` | `snp=8` (TurinPI_1.0.0.C) |
+| Genoa | EPYC 9004 (19h, 10h-1Fh) | `0,0,30,0` | `snp=30` (GenoaPI_1.0.0.K) |
+| Siena | EPYC 8004, and Bergamo EPYC 97x4 (19h, A0h-AFh) | `0,0,30,0` | no value in the bulletin |
+| Milan | EPYC 7003 (19h, 00h-0Fh) | `0,0,31,0` | `snp=31` (MilanPI-SP3_1.0.0.L) |
+| Venice | EPYC 9006 | refused: not admitted | - |
+<!-- /snp-floor-table -->
+
+Read it so:
+
+- **The minimum is what the region admits at all, not "patched".** Each
+  component is compared on its own (`bl` boot loader, `tee` PSP OS, `snp`
+  SEV-SNP firmware, `ucode` microcode, `fmc` Turin's first mutable code);
+  the level held is the lowest of the report's `committed`, `launch` and
+  `signing`. A platform at the minimum can still be behind a security
+  bulletin: on Turin the minimum's `snp=1` is below AMD-SB-3059's `snp=8`,
+  so such a result passes and its `cpu_claims.tcb_posture` says `behind`.
+  `require_tcb_posture(result, advisories=["AMD-SB-3059"])` (below) refuses
+  it on your side.
+- **A generation has its own scale**: `snp=30` on Genoa and `snp=1` on Turin
+  say nothing of each other. A generation the region does not name is
+  refused (`snp_generation_not_admitted`), Venice among them.
+- **Siena** is a generation of its own for the minimum and the platform
+  shown, while AMD KDS issues its keys under Genoa's root.
+- **Your own minimum** can only be stricter: pass the region's value, or a
+  higher one, to `require_snp_tcb`, e.g.
+  `require_snp_tcb(result, "Turin=0,0,8,71;Genoa=0,0,30,0")`.
 
 ## The nonce, and why the example passes `None`
 

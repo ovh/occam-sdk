@@ -196,6 +196,14 @@ tenant). `verify_result` refuses a result whose policy did not pass
 (`occam.PolicyNotPassed`); `VerifyOptions(..., allow_failed=True)` returns it
 only to inspect a refusal, never to accept one.
 
+The service already refuses a SEV-SNP platform below its region's minimum
+TCB for the platform's processor generation, given per region in
+[the minimum SEV-SNP TCB per processor generation](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/04-verify-results.md#the-minimum-sev-snp-tcb-per-processor-generation)
+(the value in force: the discovery document's `snp_tcb_floor`). That minimum
+is what the region admits, not "patched": a result at the minimum can still
+be `behind` a security bulletin, so to require current firmware add
+`occam.require_tcb_posture(result, current=True)`, or name the bulletins.
+
 Chapter: [Verify results](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/04-verify-results.md).
 
 ### 3.3 Call the tenant's API
