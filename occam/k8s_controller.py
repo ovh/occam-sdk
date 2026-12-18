@@ -865,10 +865,13 @@ def _parser() -> argparse.ArgumentParser:
                     "Runs outside the cluster, as the tenant; the Kubernetes server is untrusted and "
                     "the node's own fence is the guarantee.",
     )
-    ap.add_argument("--cp", required=True, help="the control plane, https://<domain>")
-    ap.add_argument("--tenant", required=True,
+    _cli.cp_option(ap, required=True)
+    ap.add_argument("--tenant", "--tenant-id", dest="tenant", required=True,
                     help="the tenant's UUID; its own client's token must name it and list it alone")
-    ap.add_argument("--client-id", required=True, help="the tenant's own OAuth client (occam-<customer>)")
+    client_id = _cli.env_default(_cli.CLIENT_ID_ENV)
+    ap.add_argument("--client-id", required=client_id is None, default=client_id,
+                    help=f"the tenant's own OAuth client (occam-<customer>) (default: {_cli.CLIENT_ID_ENV}; "
+                         "required without it)")
     ap.add_argument("--client-secret-file", required=True, help="its secret, in a file only its owner reads")
     ap.add_argument("--ca-cert", help="the control plane's CA (PEM) when it is not publicly trusted")
     ap.add_argument("--insecure", action="store_true", help="do not verify the control plane's TLS (testing only)")
@@ -892,11 +895,14 @@ def _parser() -> argparse.ArgumentParser:
     return _cli.finish(ap, PROG)
 
 
+@_cli.interruptible
 def main(argv: Sequence[str] | None = None, *, kubectl_argv: Sequence[str] | None = None) -> int:
     """The command. ``kubectl_argv`` (for tests and embedding) replaces ``--kubectl`` by a whole command."""
     args = _parser().parse_args(argv)
     if args.insecure and args.ca_cert:
-        return _refuse("--ca-cert verifies the control plane and --insecure verifies nothing: one or the other")
+        return _refuse(_cli.INSECURE_AND_CA_CERT)
+    _cli.say_env_defaults(args)
+    _cli.warn_insecure(args)
     if args.drain_timeout <= 0:
         return _refuse("--drain-timeout must be a positive number of seconds")
     if args.skip_wait_seconds < 0:

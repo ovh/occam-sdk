@@ -716,6 +716,7 @@ def _listen(text: str) -> tuple[str, int]:
     return host, int(port)
 
 
+@_cli.interruptible
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="occam-ci-proxy",

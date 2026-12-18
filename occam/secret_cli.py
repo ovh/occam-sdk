@@ -49,6 +49,7 @@ def _parser() -> argparse.ArgumentParser:
         "recombine two shares for testing."))
 
 
+@_cli.interruptible
 def main(argv: list[str] | None = None) -> int:
     a = _parser().parse_args(argv)
     try:

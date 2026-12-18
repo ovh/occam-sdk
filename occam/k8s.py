@@ -2774,7 +2774,7 @@ def _auth(p: argparse.ArgumentParser) -> None:
     from .client import SIGNATURE_RETRIES  # noqa: PLC0415 - the client is loaded where it is used
     p.add_argument("--client-secret-file", required=True, help="the tenant's client secret, first line")
     _cli.require_client_id(p)
-    p.add_argument("--tenant-id", help="only for an administrator acting on a tenant")
+    p.add_argument("--tenant-id", "--tenant", dest="tenant_id", help="only for an administrator acting on a tenant")
     p.add_argument("--ca-cert", metavar="FILE", help="the control plane's CA certificate, if a private CA issued it")
     p.add_argument("--insecure", action="store_true", help="skip TLS verification (testing only)")
     p.add_argument("--retries", type=int, default=SIGNATURE_RETRIES, choices=range(0, 11), metavar="N",
@@ -2838,7 +2838,7 @@ def _parser() -> argparse.ArgumentParser:
     b.add_argument("--key-mode", required=True, choices=POOL_KEY_MODES,
                    help="whole (with --acknowledge-operator-access), split, or customer (oCCAM stores no "
                         "secret of the pool; needs --share-releaser-url)")
-    b.add_argument("--cp", required=True, help="the control plane's https:// URL, measured into the image")
+    _cli.cp_option(b, required=True, help="the control plane's https:// URL, measured into the image")
     b.add_argument("--tenant", required=True, help="the tenant's UUID, measured into the image")
     b.add_argument("--region", required=True, help="OCCAM_REGION of the control plane, e.g. eu-west-gra")
     b.add_argument("--agent", required=True, help="the occam-agent binary the control plane's package carries")
@@ -3081,6 +3081,7 @@ def _parser() -> argparse.ArgumentParser:
     return _cli.finish(ap, PROG, description=DESCRIPTION)
 
 
+@_cli.interruptible
 def main(argv: Sequence[str] | None = None, *, api: Any = None, ssh_argv: Sequence[str] | None = None,
          kubectl_argv: Sequence[str] | None = None, isatty: Callable[[], bool] | None = None,
          bash_argv: Sequence[str] | None = None) -> int:
@@ -3091,7 +3092,11 @@ def main(argv: Sequence[str] | None = None, *, api: Any = None, ssh_argv: Sequen
         a = _parser().parse_args(argv)
     except SystemExit as e:
         return int(e.code) if isinstance(e.code, int) else 2
+    _cli.say_env_defaults(a)
     try:
+        if getattr(a, "insecure", False) and getattr(a, "ca_cert", None):
+            raise K8sError(_cli.INSECURE_AND_CA_CERT)   # before the warning: a refused command does not warn
+        _cli.warn_insecure(a)
         if a.group == "node-image":
             return cmd_node_image_build(a)
         if a.group == "register":

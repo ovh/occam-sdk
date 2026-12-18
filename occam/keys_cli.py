@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import json
 import os
 import secrets
 import sys
@@ -79,11 +80,14 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("show", help="print the public key and signer thumbprint of a key file")
     s.add_argument("key", help="the key file, e.g. tenant.pem")
     s.add_argument("--password-file", help="its password, one line (for an encrypted key)")
+    s.add_argument("--json", action="store_true",
+                   help="print the public key and signer thumbprint as one JSON object")
     return _cli.finish(ap, "occam-keys", description=(
         "The tenant signing key, created and read on your machine: it signs your whitelist, your policies and "
         "your enrolment credentials, and never leaves this machine."))
 
 
+@_cli.interruptible
 def main(argv: list[str] | None = None) -> int:
     a = _parser().parse_args(argv)
     try:
@@ -109,7 +113,12 @@ def main(argv: list[str] | None = None) -> int:
             print(BACKUP_REMINDER.format(key=a.out, password=a.password_file))
             return 0
         pw = _password(a.password_file) if a.password_file else None
-        _print_public(ts.load_key_file(a.key, password=pw))
+        key = ts.load_key_file(a.key, password=pw)
+        if a.json:
+            print(json.dumps({"public_key_sec1": ts.public_sec1_hex(key),
+                              "signer_thumbprint": ts.signer_thumbprint(key)}, indent=2))
+        else:
+            _print_public(key)
         return 0
     except (OSError, ValueError, TypeError) as exc:
         print(f"occam-keys: {exc}", file=sys.stderr)

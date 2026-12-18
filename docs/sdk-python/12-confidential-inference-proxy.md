@@ -1,13 +1,14 @@
 ---
 title: "Confidential inference from an OpenAI client"
 excerpt: "occam-ci-proxy: an OpenAI-compatible API on 127.0.0.1 that verifies the inference VM, then encrypts each request end to end to a key born in it - your client changes only its base_url"
-updated: 2026-12-03
-status: built
+updated: 2026-12-18
+status: partial
 ---
 
 # Confidential inference from an OpenAI client
 
-> **Status: built; the command not yet run against a real gateway.**
+> **Status: partial. Built and tested; the command not yet run against a
+> real gateway.**
 > `occam-ci-proxy` is built and tested against a stub gateway. Its Python classes
 > (`occam.ci_proxy.ProxyPolicy` and `Proxy`) have been run once against a
 > real inference gateway on NVIDIA HGX B300 hardware: the gateway's key
@@ -37,7 +38,7 @@ confidential VM without the operator, or anything on the way, reading them.
    every wheel of the SDK's floor has):
 
    ```
-   pip install 'ovhcloud_occam-<version>-py3-none-any.whl[ci]'     # the release's wheel; or '.[ci]' in a checkout
+   pip install 'ovhcloud-occam[ci]'     # from PyPI; or '.[ci]' in a checkout
    ```
 
 2. Start the proxy on your own machine, with the values you pin (below):

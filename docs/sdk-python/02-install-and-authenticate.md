@@ -1,7 +1,7 @@
 ---
 title: "Install and authenticate"
-excerpt: "Install occam-sdk 1.1.1, obtain a client_credentials token for your tenant, and create the tenant key that never leaves your machine"
-updated: 2026-12-08
+excerpt: "Install the SDK (the package ovhcloud-occam), obtain a client_credentials token for your tenant, and create the tenant key that never leaves your machine"
+updated: 2026-12-18
 status: built
 ---
 
@@ -11,9 +11,9 @@ status: built
 > virtual environment outside the repository on an AMD SEV-SNP host and an
 > Intel TDX host, an `OccamClient` authenticated with `client_credentials`
 > against the live control plane, and the tenant key created on a separate
-> machine, as this page describes. The current release is 1.1.1: its test
-> suite passes, and its wheel, installed in a fresh virtual environment,
-> passes the SDK's end-to-end checks against the live service.
+> machine, as this page describes. Each release's test suite passes, and a
+> released wheel, installed in a fresh virtual environment, passed the SDK's
+> end-to-end checks against the live service.
 
 **This page is for** the tenant's first hour: install the SDK, get a token
 for your tenant, and create the P-256 key that signs what you approve and
@@ -30,24 +30,26 @@ never leaves your machine.
   ([README](README.md#what-you-need-before-you-start)). This kit writes the
   endpoint `https://<domain>` throughout: replace it with the one you were
   given.
-- The SDK, from the public repository `https://github.com/ovh/occam-sdk`:
-  the wheel `ovhcloud_occam-1.1.1-py3-none-any.whl` of the release
-  `occam-sdk-v1.1.1`, with the `SHA256SUMS` file published beside it, or a
-  checkout of that repository at that tag. Or the package `ovhcloud-occam`
-  from PyPI.
+- The SDK: the package `ovhcloud-occam` from PyPI, or a checkout of the
+  public repository `https://github.com/ovh/occam-sdk` (the repository is
+  named `occam-sdk`, the package you install `ovhcloud-occam`).
 - For the example scripts the kit runs (`examples/onboard_tenant.py`,
-  `examples/withdraw_measurement.py` and the others): the checkout, or the
-  release's sdist `ovhcloud_occam-1.1.1.tar.gz`, named in the same `SHA256SUMS`.
-  The wheel does not carry them.
+  `examples/withdraw_measurement.py` and the others): a checkout of that
+  repository at the release's tag (`occam-sdk-v<version>`). The wheel does
+  not carry them.
+- **On Windows**, a file the SDK writes "mode 0600" (a key, a credential, a
+  share) gets the ACL of the directory it is written in, not that mode: keep
+  your secrets in a directory only you can read.
 
 ## 1. Install the SDK
 
 The SDK has one dependency, `cryptography>=50.0.1`; `OccamClient` uses the
-standard library only. It is published on PyPI as `ovhcloud-occam`, and in
-the public repository, `https://github.com/ovh/occam-sdk`. Install it one of
-these three ways, and from nowhere else.
+standard library only. It is published on PyPI as `ovhcloud-occam`, its
+sources in the public repository, `https://github.com/ovh/occam-sdk`.
+Install it one of these two ways, and from nowhere else.
 
-**From PyPI**:
+**From PyPI** (the package is `ovhcloud-occam`; `occam-sdk` is the
+repository's name, not a package to install):
 
 ```bash
 # your machine
@@ -55,19 +57,9 @@ python3 -m venv .venv && . .venv/bin/activate       # Windows: py -m venv .venv;
 python -m pip install 'ovhcloud-occam[image]'
 ```
 
-**From the release's wheel** - download it and the `SHA256SUMS` file
-published beside it, and check the wheel against that file first:
-
-```bash
-# your machine, in the directory holding the wheel and SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing            # ovhcloud_occam-1.1.1-py3-none-any.whl: OK
-# Windows: Get-FileHash ovhcloud_occam-1.1.1-py3-none-any.whl, and compare with the wheel's line of SHA256SUMS
-python3 -m venv .venv && . .venv/bin/activate       # Windows: py -m venv .venv; .venv\Scripts\activate
-python -m pip install 'ovhcloud_occam-1.1.1-py3-none-any.whl[image]'
-```
-
-The hash is written in no page of this guide: the release's `SHA256SUMS`
-is its one statement, made from the files the release publishes.
+PyPI shows the SHA-256 of each file of a release on the project's
+*Download files* page, and `pip` checks what it downloads against the hash
+the index gives. No page of this guide states a hash.
 
 **From a checkout of the public occam-sdk repository** (the SDK at its root):
 
@@ -85,8 +77,8 @@ Leave it out if you will not build images: everything else works without it.
 **Expected output:**
 
 ```bash
-python -c "import occam; print(occam.__version__)"   # 1.1.0
-occam-image --help                                   # build, register, profiles, weights, releaser, verify
+python -c "import occam; print(occam.__version__)"   # the latest release on PyPI
+occam-image --help                                   # build, register, profiles, nova-profile, nova-commands, weights, releaser, verify
 occam-credential --help                              # issue, renew, resign, list, revoke, require, policy
 occam-firmware --help                                # list, fetch, verify (publish is the operator's)
 occam-share-releaser --help                          # the reference share releaser
@@ -96,6 +88,10 @@ occam-ci-proxy --help                                # confidential inference (c
 occam-dp-bundle --help                               # the decision plane's launch bundle (chapter 4)
 occam-release-log --help                             # the release log (chapter 4)
 occam-host --help                                    # check and prepare a TEE server (on the server, as root)
+occam-agent --help                                   # fetch the agent package, its signature checked
+occam-secret --help                                  # split, combine
+occam-keys --help                                    # genkey, show: your tenant signing key
+occam-doctor --help                                  # a read-only diagnosis of your setup
 ```
 
 **On macOS, python.org's interpreter ships no CA bundle.** Until one is
@@ -108,8 +104,8 @@ it serves a complete chain, and `curl` reaches it from the same machine -
 and the offline track needs no fix. Measured on macOS 26.7.3 with Python
 3.12.1 from python.org.
 
-**Build a wheel yourself.** The release's own wheel and sdist are published
-with the release; to build one from a checkout:
+**Build a wheel yourself.** The release's own wheel is the one on PyPI; to
+build one from a checkout:
 
 ```bash
 # any machine with the checkout
@@ -130,10 +126,10 @@ schema (`occam/_k8s_schema/`) and the confidential inference node recipe
 python -m pytest tests -q     # every test passes on the release's tree (a few skip)
 ```
 
-**Which version against which service.** Use 1.1.0, the first public
-release, against the deployed service. A wheel named 1.1.0 whose SHA-256 is
-not the one the release's `SHA256SUMS` states is not the release: replace
-it. Earlier versions were never published and do not work against the
+**Which version against which service.** Use the latest release on PyPI
+(`python -m pip install --upgrade ovhcloud-occam`) against the deployed
+service: only the latest release receives fixes. Versions before 1.1.0, the
+first public release, were never published and do not work against the
 deployed service.
 
 Three roles, and your share releaser. Only the tenant facing the API (the
@@ -186,6 +182,30 @@ What happens:
   back to the `OCCAM_CLIENT_SECRET` environment variable, which exports the
   secret to every child process; prefer the file. With neither, the first call
   raises `AuthError`.
+- **The commands' environment variables** (since 1.1.2). Besides
+  `OCCAM_CLIENT_SECRET`, the commands read `OCCAM_CP` as the default of
+  `--cp` and `OCCAM_CLIENT_ID` as the default of `--client-id`, so that a
+  shell session names your control plane and client once:
+
+  ```bash
+  # your machine
+  export OCCAM_CP=https://<domain>
+  export OCCAM_CLIENT_ID=occam-<customer>
+  occam-doctor --client-secret-file client.secret
+  ```
+
+  A flag on the command line wins over the variable, and an empty variable
+  counts as unset. A value taken from a variable is said on standard error,
+  `control plane from OCCAM_CP: <url>` or `client id from OCCAM_CLIENT_ID:
+  <id>`: the control plane is where your client secret is sent, and what
+  `occam-image build` measures into an image. They are read by the commands only, not by
+  `OccamClient`, and not by every command: `OCCAM_CP` by `occam-agent
+  fetch`, `occam-credential`, `occam-doctor`, `occam-firmware` (but
+  `verify`), `occam-image build`, `register` and `verify`, `occam-k8s
+  node-image build` and `occam-k8s-controller`; `OCCAM_CLIENT_ID` by
+  `occam-credential`, `occam-doctor`, `occam-image register`, every
+  `occam-k8s` command that calls the API and `occam-k8s-controller`. The list, and the commands that read neither:
+  [API reference, Every command](06-api-reference.md#every-command).
 - **A secret lost or exposed**: oCCAM keeps no copy it can send you again.
   Ask the operator for a new one: the regeneration stops the previous secret
   at once, on every machine that holds it (a token already issued with it
@@ -366,8 +386,9 @@ print("signer thumbprint (RFC 7638):", ts.signer_thumbprint(key))
   start over as on a first day, a new key registered, every node enrolled
   again, every secret and share stored again, every Relying Party given
   the new tenant. Keep a copy of the key and of its password where you keep
-  your other recovery material. `occam-doctor --key tenant.pem` checks that
-  your file is still the registered key.
+  your other recovery material. `occam-doctor --cp https://<domain>
+  --client-id occam-<customer> --client-secret-file client_secret --key
+  tenant.pem` checks that your file is still the registered key.
 - The same operations are functions of `occam.tenant_signing`
   (`generate_key`, `public_key`, the whitelist, policy-set and rotation
   signatures); [the SDK reference](06-api-reference.md) lists them.
@@ -409,9 +430,10 @@ Every message, with its source, is on [Troubleshooting](07-troubleshooting.md).
 - The tenant key is the root of gate 2 and of your signed policies. Encrypt
   it (`private_key_pem(key, password=…)`), keep the password in a separate
   `0600` file, and keep both off every machine oCCAM runs on.
-- Install a wheel only after checking it against the release's
-  `SHA256SUMS`. If someone else built the wheel, compare its SHA-256 with a
-  value they gave you through another channel before installing it.
+- Install the SDK from PyPI as `ovhcloud-occam` (the SHA-256 of each file
+  is on the project's *Download files* page) or from a checkout of the
+  public repository. If someone else built a wheel, compare its SHA-256
+  with a value they gave you through another channel before installing it.
 
 ## Related pages
 

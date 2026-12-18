@@ -147,7 +147,7 @@ def binary_from_deb(deb: bytes, path: str = BINARY_IN_PACKAGE) -> bytes:
 
 def _get(url: str, *, context: ssl.SSLContext | None, limit: int) -> bytes:
     try:
-        status, body = _https.fetch(url, timeout=_TIMEOUT, limit=limit, context=context)
+        status, body = _https.fetch_retrying(url, timeout=_TIMEOUT, limit=limit, context=context)
     except OSError as exc:
         raise PackageError(f"{url}: unreachable: {exc}") from exc
     if status != 200:
@@ -226,7 +226,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="command", required=True)
     f = sub.add_parser("fetch", help="download the agent package the control plane serves, verify it against "
                                      "the signing key's fingerprint, and write the agent binary")
-    f.add_argument("--cp", required=True, help="the control plane, https://<domain>")
+    _cli.cp_option(f, required=True)
     f.add_argument("--signing-key-sha256", required=True, metavar="HEX",
                    help="the SHA-256 of the agent signing key, as your operator gave it to you (out of band)")
     f.add_argument("--out", required=True, help="where to write the agent binary (must not exist)")
@@ -240,8 +240,10 @@ def _parser() -> argparse.ArgumentParser:
         "fingerprint your operator gave you, and the agent binary written for occam-image build."))
 
 
+@_cli.interruptible
 def main(argv: list[str] | None = None) -> int:
     a = _parser().parse_args(argv)
+    _cli.say_env_defaults(a)
     for path in filter(None, (a.out, a.deb_out)):
         if Path(path).exists():
             print(f"occam-agent: {path} exists; nothing was written", file=sys.stderr)

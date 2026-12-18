@@ -1,7 +1,7 @@
 ---
 title: "Build a cVM image"
 excerpt: "occam-image: turn your Ubuntu cloud QCOW2 into a cVM whose encrypted root and /data open only after it attests - build, verify, register, releaser, from the CLI or occam.image"
-updated: 2026-12-07
+updated: 2026-12-18
 status: built
 ---
 
@@ -87,15 +87,15 @@ You already have, from the earlier chapters:
 
 New for this chapter:
 
-- **`occam-sdk` 1.1.0, with
+- **The SDK (the package `ovhcloud-occam`), with
   the `image` extra**:
 
   ```bash
   # your Linux machine (stock Ubuntu: sudo apt install python3-venv first,
   # python3.13-venv on 25.10, or python3 -m venv fails)
   python3 -m venv .venv && . .venv/bin/activate
-  python -m pip install "ovhcloud_occam-1.1.1-py3-none-any.whl[image]"   # or ".[image]" from a checkout of occam-sdk
-  occam-image --version        # occam-image 1.1.0 (builder 0.3.0)
+  python -m pip install "ovhcloud-occam[image]"   # or ".[image]" from a checkout of the occam-sdk repository
+  occam-image --version        # occam-image 1.1.2 (builder 0.4.1)
   ```
 
   The extra adds `sev-snp-measure` 0.0.13, so that `verify` recomputes an
@@ -104,7 +104,16 @@ New for this chapter:
   profiles (`occam/_image_assets/`): no checkout of the repository is needed
   to build.
 - **A Linux machine with Docker** able to run a `--privileged` container with
-  `/dev` mounted and loop devices. No TEE is needed to build.
+  `/dev` mounted and loop devices. No TEE is needed to build. The `docker`
+  command must be on `PATH` (or named by `--docker`), its daemon running and
+  usable by the user who runs `occam-image`: `build` and `weights pack`
+  check both before anything else and stop with `docker not found on PATH`
+  or `Docker is not running or not reachable` (see the table at the end).
+  Docker's classic image store and its containerd image store both give a
+  reproducible builder: since 1.1.2 the builder container is built without
+  BuildKit's default attestations (`BUILDX_NO_DEFAULT_ATTESTATIONS=1`), which
+  under the containerd image store gave it another image id, so another
+  measurement, at every `--build-container`.
 - **The launch profile's firmware.** `occam-image profiles` names it with its
   SHA-256. The SEV-SNP firmware is an AmdSev OVMF built by the operator:
   **you obtain it from the operator**. The TDX profile's is Ubuntu 25.10's
@@ -144,7 +153,7 @@ New for this chapter:
 | `occam-image profiles` | lists the launch profiles: name, TEE, vCPUs, memory, firmware SHA-256 and where the firmware comes from; another vCPU count is a copy of a profile you make (SEV-SNP) or one the operator generates on request (TDX): [Build a confidential VM image, section 1](../attestation-service/how-to/build-a-confidential-vm-image.md#1-choose-a-launch-profile) |
 | `occam-image build --qcow2 … --profile … --key-mode whole\|split\|customer\|okms [--acknowledge-operator-access] --cp … --tenant … --region … --agent … (--ovmf … \| --firmware [REF]) --out … [--share-releaser-url …] [--secret NAME=PATH …] [--split-signer THUMBPRINT] [--build-container]` | runs the pinned builder container over your QCOW2 and writes the image into `--out`; `--secret` names an application secret, `--split-signer` holds an uncommitted one to your signature in split mode ([4b](#4b-application-secrets)) |
 | `occam-image verify OUT [--ovmf … \| --firmware [REF] [--cp …]] [--independent [--tdx-measure PATH]]` | recomputes what the outputs let it recompute, one PASS/FAIL/WARN/SKIP line per check, exit 1 on a FAIL; `--cp` defaults to the control plane the image was built for; `--independent` also recomputes the measurement with a tool oCCAM did not write ([2a](#2a-recompute-the-measurement-with-an-independent-tool)) |
-| `occam-image register OUT --cp … --client-secret-file … --key … [--key-password-file …] --policies … (--ovmf … \| --firmware [REF]) [--tcb-policy …] [--client-id …] [--tenant-id …] [--replace-secrets] [--kept-elsewhere] [--listen ADDR:PORT] [--ca-cert FILE \| --insecure] [--credential-out FILE [--credential-lifetime 30d] [--credential-max-nodes N]] [--secret-value NAME=FILE …]` | has the service compute the measurement, writes and signs the image's policy, stores the two disk keys and the application secrets' values, writes `OUT/registration.json`; with `--credential-out`, issues the image's enrolment credential (0600), which your tenant may already require (every tenant from 2026-12-01); `--kept-elsewhere` (split) registers on a machine that does not keep your shares ([3](#3-register)) |
+| `occam-image register OUT --cp … --client-id … --client-secret-file … --key … [--key-password-file …] --policies … (--ovmf … \| --firmware [REF]) [--tcb-policy …] [--tenant-id …] [--replace-secrets] [--kept-elsewhere] [--listen ADDR:PORT] [--ca-cert FILE \| --insecure] [--credential-out FILE [--credential-lifetime 30d] [--credential-max-nodes N]] [--secret-value NAME=FILE …]` | has the service compute the measurement, writes and signs the image's policy, stores the two disk keys and the application secrets' values, writes `OUT/registration.json`; with `--credential-out`, issues the image's enrolment credential (0600), which your tenant may already require (every tenant from 2026-12-01); `--kept-elsewhere` (split) registers on a machine that does not keep your shares ([3](#3-register)) |
 | `occam-image releaser OUT (--release-key FILE --release-log DIR\|URL \| --decision-plane-measurement HEX … \| --decision-plane-measurement-from-cp) [--listen ADDR:PORT] [--print-systemd-unit] [--ca-cert FILE] [--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--show-advisories] [--refuse-advisory ID] [--require-posture current]` | split or customer mode: runs your releaser for the image, from `registration.json` and the kept files (your shares, or in customer mode the whole keys); `--release-key` with `--release-log` (1.1.0) accepts the decision planes the operator's release log names ([4](#4-split-mode-your-share-releaser)); `--min-dp-snp-tcb` (1.1.0) holds the decision plane's own SEV-SNP evidence to a floor, and the releaser warns at start when none is given; `--min-snp-tcb` answers the shares only on a SEV-SNP result whose committed TCB meets your floor, refused for a TDX image ([Trusting the verifier](../attestation-service/reference/trusting-the-verifier.md)); `--refuse-advisory ID` and `--require-posture current` answer the shares only on a platform that meets those security bulletins, `--show-advisories` prints each result's advisories ([Release secrets](05-release-secrets.md#serve-your-share-only-against-a-result-you-verified-and-wrap-it)); for an image built with `--share-releaser-url http://10.0.2.2:<port>` (a TD on QEMU user networking) it listens on `127.0.0.1:<port>` by default ([4](#4-split-mode-your-share-releaser)) |
 
 Every flag is in `occam-image <command> --help`. `occam-share-releaser` is the
@@ -1087,7 +1096,9 @@ a reason and, before `register` writes anything, writes nothing:
 
 | Message (start) | Cause | What to do |
 |---|---|---|
-| `no container image occam-image-builder:0.3.0: build it with --build-container, or load it` | the builder container is not on this machine | add `--build-container` |
+| `docker not found on PATH: install Docker or pass --docker` | no `docker` command (or not the one `--docker` names) | install Docker, or pass `--docker` with its path |
+| `Docker is not running or not reachable (docker said: …): start it, or check that this user may use it` | the daemon is stopped, or this user may not use its socket | start Docker, or run as a user Docker admits (the `docker` group, or `sudo`) |
+| `no container image occam-image-builder:<version>: build it with --build-container, or load it` | the builder container is not on this machine | add `--build-container` |
 | `--ovmf has sha256 …, profile … names …` | not the profile's firmware | the profile's firmware (`occam-image profiles`) |
 | `--key-mode split needs --share-releaser-url: …` | split without the releaser's address | add `--share-releaser-url` |
 | `--key-mode customer needs --share-releaser-url: …` | customer without the releaser's address | add `--share-releaser-url` |

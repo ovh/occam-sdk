@@ -94,9 +94,11 @@ python -c "from occam import release_statement as r; \
 print(r.key_id(r.load_public_key(open('release-key.pub.pem','rb').read())))"
 ```
 
-`occam-agent fetch` and the installer make the first of those checks for
-you when given `--signing-key-sha256`; without it they trust the key the
-server sends, and the check proves nothing.
+`occam-agent fetch` makes the first of those checks for you: its
+`--signing-key-sha256` is required. The agent installer, `install.sh`, makes
+it only when given `--signing-key-sha256`; without it the installer trusts
+the key the server sends, says so in a warning, and the check proves
+nothing.
 
 ## When a value changes
 

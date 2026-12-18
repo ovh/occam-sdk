@@ -30,6 +30,7 @@ Three roles that do not mix, and the separation is the product:
 - **Tenant, facing the API** - :mod:`occam.client` drives measurements,
   whitelist, policies, enclaves, results, secrets, the audit log and the
   tenant's hardening report, with a ``client_credentials`` token;
+  :mod:`occam.fail_codes` explains a refused attestation's ``fail_code``;
   :mod:`occam.revocation_stream` reads the tenant's revocation stream, and
   :mod:`occam.k8s_controller` (``occam-k8s-controller``) asks a
   Kubernetes cluster to cordon and drain a revoked enclave's node;
@@ -84,6 +85,10 @@ from .measurement import MEASUREMENT_HEX_LENGTHS, measurement_hex
 # after a bare ``import occam``, as the guide spells it (the module needs the
 # standard library only). Every other module is imported by its own name.
 from . import relying_party_nonce  # noqa: F401
+# The meaning, cause and remedy of each ``fail_code`` (standard library only):
+# ``occam.fail_codes.explain(code)``, also exported as ``explain_fail_code``.
+from . import fail_codes  # noqa: F401
+from .fail_codes import explain as explain_fail_code
 from .verify import (
     RELEASE_RECEIPT_TYP,
     AttestationResult,
@@ -140,6 +145,7 @@ __all__ = [
     "check_certificate_revocation",
     "check_revocation",
     "discover",
+    "explain_fail_code",
     "fetch_jwks",
     "measurement_hex",
     "release_receipt_name_commitment",
@@ -155,4 +161,4 @@ __all__ = [
     "verify_result",
 ]
 
-__version__ = "1.1.1"
+__version__ = "1.1.2"

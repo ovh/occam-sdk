@@ -1661,6 +1661,7 @@ def check_customer_keys(args):
         raise SystemExit(CUSTOMER_KEYS_NEED)
 
 
+@_cli.interruptible
 def main(argv=None):
     """The releaser's command line; ``argv`` defaults to ``sys.argv[1:]``.
     Serves until interrupted (``occam-image releaser`` calls it with the
@@ -1717,7 +1718,7 @@ def main(argv=None):
     ap.add_argument("--audience", required=True, help="the aud your tokens carry")
     ap.add_argument("--issuer", default=None,
                     help="the iss your tokens carry (https://<domain>/api); checked when given")
-    ap.add_argument("--tenant", help="refuse tokens for any other tenant")
+    ap.add_argument("--tenant", "--tenant-id", dest="tenant", help="refuse tokens for any other tenant")
     ap.add_argument("--measurement", action="append", default=[], type=measurement_arg,
                     help="accept only these measurements, whole: 96 hex for SEV-SNP and TDX, "
                          "64 for a 32-byte value (repeatable)")
@@ -1775,6 +1776,7 @@ def main(argv=None):
     args = _cli.finish(ap, "occam-share-releaser").parse_args(argv)
     if args.insecure_jwks and args.ca_cert:
         raise SystemExit(TLS_ONE_OR_THE_OTHER)  # before a share is read
+    _cli.warn_insecure(args, "insecure_jwks", _cli.INSECURE_JWKS_WARNING)
     check_release_options(args)
     check_customer_keys(args)  # before a share is read
     release_keys = load_release_keys(args.release_key)

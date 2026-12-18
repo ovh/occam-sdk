@@ -59,7 +59,7 @@ real service.
 8. **A whole secret is stored only on an explicit, informed yes.**
    `put_secret(..., is_share=False)` is refused unless
    `acknowledge_operator_access=True`, which records that the operator can
-   read it. Prefer a split secret (recipe 3.6). Never set the flag on your
+   read it. Prefer a split secret (recipe 3.9). Never set the flag on your
    own.
 9. **https only.** Never pass `verify_tls=False`, `--insecure`,
    `allow_http=True` or a plain `http://` endpoint outside a loopback test.
@@ -70,10 +70,17 @@ real service.
 ## 2. Set up
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
+python3 -m venv .venv && . .venv/bin/activate     # Linux, macOS
 python -m pip install ovhcloud-occam              # verification, signing, the API client
 python -m pip install 'ovhcloud-occam[image]'     # adds sev-snp-measure: SEV-SNP measurements, occam-dp-bundle
 python -c "import occam; print(occam.__version__)"
+```
+
+On Windows (PowerShell), the first two lines are:
+
+```powershell
+py -m venv .venv; .venv\Scripts\Activate.ps1
+python -m pip install ovhcloud-occam
 ```
 
 Python 3.10 or later. The import name is `occam`. One required dependency,
@@ -262,12 +269,12 @@ try:
     client.get_enclave("<enclave id>")
 except occam.NotFound:
     ...                                # 404: the id is not in this tenant
+except occam.OccamConnectionError:     # before ApiError, of which it is a subclass
+    ...                                # the service or its token server unreachable: retry later
 except occam.ApiError as e:            # any other answer than a success
     print(e.status, e.error_code, e.request_id)
     print(e.explanation)               # what the code means
     print(e.remedy)                    # what to do about it
-except occam.OccamConnectionError:
-    ...                                # the service or its token server unreachable: retry later
 
 info = error_codes.explain("OCCAM_ERR_008")
 print(info.name, "-", info.meaning, "-", info.remedy)
@@ -275,14 +282,72 @@ print(info.name, "-", info.meaning, "-", info.remedy)
 
 Exception tree: `occam.OccamError` is the root; `ApiError` (with `NotFound`),
 `AuthError`, `OccamConnectionError` (both an `ApiError` and an `AuthError`),
-`VerificationError`, `SignatureNotConfirmed`. An attestation refused is in
-`list_attestations(status="fail")` with its `fail_code` (the list is
-`occam.FAIL_CODES`). Quote `e.request_id` to the operator: their logs find
-the request by it.
+`VerificationError` (with `RevocationCheckFailed`), `SignatureNotConfirmed`,
+`StreamEnded` (the revocation stream closed: reconnect with the last frame's
+id). `occam.RevocationCheckFailed` means the revocation lookup gave **no
+answer**, which is not "not revoked": refuse, as for any `VerificationError`.
+Quote `e.request_id` to the operator: their logs find the request by it.
 
-Chapter: [Troubleshooting](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/07-troubleshooting.md).
+The service's error codes (`occam.error_codes.ERROR_CODES` has the meaning
+and the remedy of each). "Retry" is whether sending the same request again
+can help; "you" is the caller:
 
-### 3.5 Approve what may run: images and measurements
+| Code | Name | Retry | Who acts |
+|---|---|---|---|
+| `OCCAM_ERR_001` | `MalformedQuote` | no | you (an enrolment credential for the node, most often), else the operator |
+| `OCCAM_ERR_002` | `CertExpiredOrRevoked` | no: get a new token, or a result that meets the secret's conditions | you |
+| `OCCAM_ERR_003` | `TenantMismatch` | no | you |
+| `OCCAM_ERR_004` | `InsufficientRole` | no | the operator |
+| `OCCAM_ERR_005` | `EnclaveNotFound` | no | you |
+| `OCCAM_ERR_006` | `AlreadyEnrolled` | not before the renewal window | the node owner |
+| `OCCAM_ERR_007` | `MrenclaveNotWhitelisted` | no | the tenant (register, then sign the whitelist) |
+| `OCCAM_ERR_008` | `TcbNonCompliant` | no | the node owner (firmware); the operator for collateral or a generation not admitted |
+| `OCCAM_ERR_009` | `PolicyViolation` | no | the tenant (sign the set) |
+| `OCCAM_ERR_010` | `EnclaveRevoked` | no | an administrator reinstates, or enrol as a new node |
+| `OCCAM_ERR_011` | `RateLimited` | yes, later and slower | you |
+| `OCCAM_ERR_012` | `KmsUnavailable` | yes, later | the operator if it lasts |
+| `OCCAM_ERR_013` | `DuplicateKmsKey` | no | the operator |
+| `OCCAM_ERR_014` | `ValidationFailed` | no: correct the body | you |
+| `OCCAM_ERR_015` | `ResourceNotFound` | no | you |
+| `OCCAM_ERR_016` | `AuditUnavailable` | yes (nothing was done) | the operator if it lasts |
+| `OCCAM_ERR_017` | `PolicyRetired` | no | the tenant (a policy in force) |
+| `OCCAM_ERR_018` | `EnrolmentCredentialRefused` | no | the tenant (`occam-credential issue`, recipe 3.8) |
+
+An attestation refused is not an exception: it is a record in
+`list_attestations(status="fail")` with its `fail_code` (one of
+`occam.FAIL_CODES`). `occam.fail_codes.explain(code)` gives its meaning,
+cause, remedy, whether a retry can help and who acts (tenant, node owner,
+operator), `None` for a code this version does not know (read it as
+`unclassified`):
+
+```python
+from occam import fail_codes
+
+for a in client.list_attestations(status="fail", latest=5):
+    info = fail_codes.explain(a.get("fail_code"))
+    if info is not None:
+        print(a.get("fail_code"), info.retry, ", ".join(info.who), "-", info.remedy)
+```
+
+Chapter: [Troubleshooting](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/07-troubleshooting.md)
+(every `fail_code` with its remedy, every error code).
+
+### 3.5 Fetch the pinned agent
+
+The agent that goes into an image is the package the control plane serves,
+checked against the agent signing key's SHA-256, a value you pin from
+[What you pin](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/trust-anchors.md),
+never from the service's answer:
+
+```bash
+occam-agent fetch --cp https://<domain> --signing-key-sha256 <64 hex, from What you pin> --out occam-agent
+```
+
+It refuses a package whose signature does not verify against that key, and
+writes nothing then. `--out` must not exist; `--agent-version` pins a
+version (default: the one the control plane names as latest).
+
+### 3.6 Approve what may run: images and measurements
 
 The tenant approves measurements, signed by its key. The shortest correct
 path is `occam-image`, which builds the image, recomputes its measurement,
@@ -300,6 +365,11 @@ occam-image register out/ --cp https://<domain> --client-id occam-<tenant> \
     --policies policies.json --firmware --credential-out enrolment.credential
 ```
 
+`--agent occam-agent` is the file recipe 3.5 wrote. `--firmware` fetches
+the profile's firmware from the control plane and checks its hash;
+`occam-firmware list` names the firmware it publishes (`publish` and
+`unpublish` are the operator's, never a customer's).
+
 Run `occam-image <command> --help` before each command: its options and
 examples are the reference, and they move with the version. `register`
 changes the tenant (section 5). A measurement computed by the service
@@ -314,10 +384,95 @@ change it. A split build with an application secret is refused without it.
 Chapters: [Build a confidential VM image](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/10-build-a-confidential-vm-image.md),
 [Enrol your enclave](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/03-enrol-your-enclave.md).
 
-### 3.6 Secrets
+### 3.7 Sign the policy set and the whitelist
 
-Prefer a **split** secret: the service holds one share, the customer's
-releaser the other, and neither alone is the secret.
+`occam-image register` signs what it writes. To sign after any other
+change (a policy edited, a measurement added or removed), sign on the
+tenant's machine with `occam.tenant_signing`, which ships in the wheel. The
+key is made once, on that machine:
+
+```bash
+occam-keys genkey --out tenant.pem --password-file tenant.pass --new-password
+occam-keys show tenant.pem --password-file tenant.pass    # the public key and the signer thumbprint
+```
+
+The first time, `occam.enable_signed_policies.enable_signed_policies(client,
+key, definitions)` registers the key and signs in the only safe order. After
+that:
+
+```python
+import json
+
+from occam import tenant_signing as ts
+
+TENANT = "<tenant id>"
+key = ts.load_key_file("tenant.pem", open("tenant.pass", "rb").readline().strip())
+POLICIES = json.load(open("policies.json", encoding="utf-8"))["policies"]   # every policy of the tenant
+MY_BUILDS = {"<96 hex>"}                                                   # every measurement you approve
+
+# The policy set: sign only if the stored policies are exactly your definitions.
+state = client.get_policy_signature()
+if ts.policy_digests(POLICIES) != {p["name"]: p["digest"] for p in state["policies"]}:
+    raise SystemExit("the stored policies differ from your file: nothing signed")
+epoch = int(state["set_epoch"] or 0) + 1
+client.submit_policy_signature_confirmed(epoch, ts.sign_policy_set(key, TENANT, epoch, POLICIES))
+
+# The whitelist: sign only if the stored measurements are exactly the ones you approve.
+rows = {r["mrenclave"].lower() for r in client.list_measurements()}
+if rows != MY_BUILDS:
+    raise SystemExit(f"the whitelist differs from your builds: {sorted(rows ^ MY_BUILDS)}")
+epoch = int(client.get_whitelist_signature()["set_epoch"] or 0) + 1
+client.submit_whitelist_signature_confirmed(epoch, ts.sign_whitelist(key, TENANT, epoch, sorted(rows)))
+```
+
+Never sign what the service lists without comparing it to your own record:
+a signature approves the set, and a row you did not put there would be
+approved with it. The `_confirmed` calls make sure the signature is stored
+through a lost answer (`occam.SignatureNotConfirmed` otherwise, saying what
+to run again). The example scripts `examples/resign_policies.py`,
+`examples/withdraw_measurement.py` and `examples/retire_policy.py` do these
+steps with every check; they ship in the source distribution and the public
+repository, **not in the wheel**.
+
+Chapter: [Enrol your enclave](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/03-enrol-your-enclave.md).
+
+### 3.8 Issue an enrolment credential
+
+A node enrols only with a credential the tenant drew and signed on its own
+machine (a tenant that requires one refuses any other enrolment with
+`OCCAM_ERR_018`). `occam-image register --credential-out` writes one; for
+any other node:
+
+```bash
+occam-credential issue --cp https://<domain> --client-id occam-<tenant> --client-secret-file client_secret \
+    --tenant <tenant id> --key tenant.pem --key-password-file tenant.pass \
+    --measurement <96 hex> --expires 30d --max-nodes 1 --out node.credential
+occam-credential list --cp https://<domain> --client-id occam-<tenant> --client-secret-file client_secret
+```
+
+`--measurement` (repeatable) binds it to the measurements it admits; none
+means any measurement of the whitelist. `--expires` is at most `365d`.
+`--max-nodes 1` suits a node that reboots. The file is written mode 600 and
+is a secret: give it to the node (`OCCAM_ENROLMENT_CREDENTIAL_FILE`) and
+nobody else. `occam-credential revoke` is final, and `occam-credential
+require` is one-way: both wait for a human (section 5).
+
+### 3.9 Secrets and key modes
+
+An image's disk keys are kept by its key mode (`occam-image build
+--key-mode`, `occam-k8s node-image build --key-mode`):
+
+| Mode | Who holds the keys | Build options | Use |
+|---|---|---|---|
+| `split` | 2-of-2: one share with oCCAM, one with your releaser (`occam-image releaser`) | `--share-releaser-url`, and `--split-signer` for application secrets | the default choice |
+| `customer` | your releaser, whole; oCCAM stores nothing and only attests | `--share-releaser-url` | no GPU image, no weights volume |
+| `whole` | oCCAM, whole: **the operator can open them without any attestation** | `--acknowledge-operator-access`, required | only on the human's explicit yes (rule 8) |
+| `okms` | your OKMS key, which releases them to an attested cVM; oCCAM stores nothing | `--okms-url`, `--okms-key-id`, `--okms-client-cert`, `--okms-client-key`, `--okms-ca-cert`, `--build-container` | **experimental**: never run against an OVHcloud OKMS; not for production |
+
+`--acknowledge-operator-access` is refused with any mode but `whole`, and
+`whole` is refused without it. An application secret follows the same
+rule: prefer a **split** secret: the service holds one share, the
+customer's releaser the other, and neither alone is the secret.
 
 ```bash
 occam-secret split --in secret.bin --held-out held.share --kept-out kept.share   # on the user's machine
@@ -341,7 +496,7 @@ only with `acknowledge_operator_access=True`, which only the human decides
 
 Chapter: [Release secrets](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/05-release-secrets.md).
 
-### 3.7 Confidential inference
+### 3.10 Confidential inference
 
 `occam-ci-proxy` serves an OpenAI-compatible API on 127.0.0.1. It verifies
 the inference VM's attestation before any byte of a request leaves, then
@@ -358,16 +513,19 @@ Run with `--check` first: it verifies and exits without serving.
 
 Chapter: [Confidential inference proxy](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/12-confidential-inference-proxy.md).
 
-### 3.8 Identity inside a confidential workload
+### 3.11 Identity inside a confidential workload
 
 A pod of a confidential Kubernetes node asks the node's agent for its own
 attestation and a Relying Party verifies it:
 `occam.k8s_pod.request_pod_attestation` and
-`occam.k8s_pod.verify_pod_result`.
+`occam.k8s_pod.verify_pod_result`. `occam-k8s` builds, registers,
+launches and upgrades a pool of confidential Kubernetes nodes (it changes
+the tenant: section 5); `occam-k8s-controller` cordons and drains the node
+of an enclave the tenant revoked, through `kubectl`.
 
 Chapter: [Kubernetes nodes](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/11-kubernetes-nodes.md).
 
-### 3.9 Verify the verifier
+### 3.12 Verify the verifier
 
 `occam-dp-bundle` fetches the decision plane's launch bundle, checks it
 against the service's record and recomputes its measurement with virtee's
@@ -385,17 +543,39 @@ occam-release-log --help               # the signed log of every released decisi
   `--help` before the first use of a subcommand.
 - Exit codes: 0 is success and anything else a failure; most commands exit
   1 on a refusal or a failed check and 2 on a usage error or when something
-  could not run. Read the exit code, then the output; never treat a non-zero
-  exit as a warning.
+  could not run. Every console script exits 130 with `interrupted` on
+  standard error when it is stopped by Ctrl-C (SIGINT): the work was cut
+  where it was, not finished. But the two long-running services, which
+  stop cleanly with exit 0 on Ctrl-C: `occam-ci-proxy` once it listens, and
+  `occam-k8s-controller` once it watches (without `--once`). Read the exit code, then the output; never
+  treat a non-zero exit as a warning.
 - `occam-doctor --json` and `occam-ci-proxy --check` are the read-only probes.
-- `occam-host audit` is read-only and ends `oCCAM READY`,
-  `oCCAM NOT READY` or `oCCAM PARTIAL`. `occam-host configure` prints its plan and applies it
-  only with `--yes`: run it without `--yes`, show the plan, and add `--yes`
+- `occam-host audit` is read-only and ends with one verdict line:
+  `oCCAM READY - TEE type: <type>`, `oCCAM NOT READY - ...` (checks failed)
+  or `oCCAM PARTIAL - TEE device not yet available` (no failed check, no TEE
+  device yet); it exits 0 only on `oCCAM READY`. `occam-host configure`
+  prints its plan and applies it only with `--yes`: run it without `--yes`, show the plan, and add `--yes`
   only after the human approved that plan.
 - No command prompts when its inputs are given as options and files; a
   prompt means an input is missing. Give it, do not script the prompt.
 - Every command that calls the API requires `--client-id`; give the secret
-  with `--client-secret-file`.
+  with `--client-secret-file`. `OCCAM_CP` and `OCCAM_CLIENT_ID` give `--cp`
+  and `--client-id` to the commands that take them: both to
+  `occam-credential`, `occam-doctor`, `occam-image register` and
+  `occam-k8s-controller`; `--cp` alone to `occam-agent fetch`,
+  `occam-firmware` but `verify`, `occam-image build` and `verify`, and
+  `occam-k8s node-image build`; `--client-id` alone to every other
+  `occam-k8s` command that calls the API. A flag on the command line wins
+  over the variable; a value taken from a variable is said on standard
+  error (`control plane from OCCAM_CP: <url>`). `--tenant` and `--tenant-id`
+  are one option, except on `occam-image build` and `occam-k8s node-image
+  build`, which take `--tenant` only. The full list: the API reference,
+  *Every command*.
+- Output for a program: `--json` on `occam-doctor`, `occam-credential list`
+  and `policy`, `occam-keys show`, `occam-image profiles` and `verify`,
+  `occam-firmware list` and `usage`, `occam-host audit`. `--json` never
+  changes an exit code. Warnings go to standard error: `--insecure` prints
+  one there, and is for a lab only (section 1).
 
 ## 5. Actions that wait for a human's explicit yes
 
@@ -407,7 +587,7 @@ what is trusted:
 | Effect | Methods and commands |
 |---|---|
 | Deletes or purges | `delete_tenant`, `purge_tenant`, `delete_enclave`, `delete_policy`, `delete_secret`, `remove_measurement`, `unpublish_firmware` |
-| Cuts a workload off | `revoke_enclave`, `revoke_certificate`, `revoke_enrolment_credential`, `retire_policy`, `set_stale_revocation` |
+| Cuts a workload off | `revoke_enclave`, `revoke_certificate`, `revoke_enrolment_credential`, `retire_policy`, `set_stale_revocation`, `occam-credential revoke`, `occam-credential require` |
 | Rotates trust | `rotate_root`, `retire_root`, `rotate_ca`, `rotate_api_client_secret`, `set_whitelist_key` |
 | Changes what may run or what is released | `add_measurement`, `create_policy`, `update_policy`, `set_enclave_policy`, `submit_policy_signature_confirmed`, `submit_whitelist_signature_confirmed`, `put_secret`, `issue_enrolment_credential`, `occam-image register`, `occam-k8s` |
 | Changes a server | `occam-host configure --yes` |
@@ -431,8 +611,9 @@ The guide, in order: [the SDK guide](https://github.com/ovh/occam-sdk/blob/main/
 | [04 Verify results](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/04-verify-results.md) | every check a Relying Party makes |
 | [05 Release secrets](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/05-release-secrets.md) | whole, split and customer-held keys |
 | [06 API reference](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/06-api-reference.md) | every method, its route and its answer |
-| [07 Troubleshooting](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/07-troubleshooting.md) | a message, its cause, its fix |
+| [07 Troubleshooting](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/07-troubleshooting.md) | a message, its cause, its fix; every `fail_code` |
 | [08 Limits and guarantees](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/08-limits-and-guarantees.md) | what is proven, what is not |
+| [09 Bind a node's disk](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/09-bind-a-node-disk.md) | operator-side (the operator's scripts, not in the SDK): a node whose disk opens only after attestation; a customer uses chapter 10 |
 | [10 Build a confidential VM image](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/10-build-a-confidential-vm-image.md) | `occam-image` end to end |
 | [11 Kubernetes nodes](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/11-kubernetes-nodes.md) | `occam-k8s`, pod identity |
 | [12 Confidential inference proxy](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/12-confidential-inference-proxy.md) | `occam-ci-proxy` |

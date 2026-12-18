@@ -717,8 +717,9 @@ Parties given the new tenant id and signer thumbprint. Nothing of the old
 tenant carries over.
 
 Before concluding it is lost, check the file you have:
-`occam-doctor --key tenant.pem --key-password-file tenant.pass` says whether
-it is the registered key.
+`occam-doctor --cp https://<domain> --client-id occam-<customer>
+--client-secret-file client_secret --key tenant.pem --key-password-file
+tenant.pass` says whether it is the registered key.
 
 ## After the full-length cutover
 

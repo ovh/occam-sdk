@@ -1,7 +1,7 @@
 ---
 title: "Troubleshooting"
 excerpt: "The real error texts of the SDK and the service, grepped from the code, with cause and fix"
-updated: 2026-12-08
+updated: 2026-12-18
 status: built
 ---
 
@@ -90,6 +90,64 @@ elif code not in occam.FAIL_CODES:
 | `ApiError` 400 `OCCAM_ERR_014`, "fail_code must be one of: …" | a value that is not a code; the message lists them |
 | `fail_code` absent from a record | the same older build; read `fail_reason` |
 | `unclassified` | a refusal recorded with no reason, or with a sentence no rule names (an old record, a verifier answer without its code) |
+
+### Every refusal code
+
+Each code, what it means, what to do, whether retrying the same
+attestation can help, and who acts: the **tenant** (policies, whitelist,
+signing key), the **node owner** (the machine, its firmware, its image and
+its agent) or the **operator** of the control plane, the first named acting
+first. The same table is `occam.fail_codes` (since occam-sdk 1.1.2:
+`occam.fail_codes.explain(code)`, or `occam.explain_fail_code(code)`), which returns `None` for a code it does
+not know: read that as `unclassified`. *depends*: the remedy says on what.
+
+```python
+from occam import fail_codes
+
+info = fail_codes.explain(rec["fail_code"])
+if info is not None:
+    print(info.meaning, "-", info.remedy, "- retry:", info.retry, "- who:", ", ".join(info.who))
+```
+
+| `fail_code` | Meaning | What to do | Retry | Who acts |
+|---|---|---|---|---|
+| `quote_rejected` | The verifier refused the TEE evidence itself. | Check that the node runs an agent the control plane serves on a genuine TEE; give the operator the time and the enclave id, the verifier's log names the check. | no | node owner, operator |
+| `platform_tcb_rejected` | The verifier's own TCB checks refused the platform, before any policy (permissive included). | Update the firmware fail_reason names (on SEV-SNP: the BIOS, then commit the TCB on the host and relaunch the guest); ask the operator when the generation is not admitted. | no | node owner, operator |
+| `verifier_error` | The verifier did not appraise the evidence: not a verdict on it. | Retry later; tell the operator if it lasts. | yes | operator |
+| `gpu_evidence_unverified` | A GPU's evidence does not verify against NVIDIA's references, refused before any policy. | Move to a driver whose RIM is current and run the GPU in CC mode on; differing measurements mean the GPU does not run what NVIDIA published for that driver and VBIOS. | no | node owner |
+| `gpu_revoked` | NVIDIA's OCSP says a GPU certificate (the device's, or its driver's or VBIOS's RIM) is revoked. | Decide: revoke the enclave, or wait for NVIDIA's fix (a driver or VBIOS with a new RIM). | no | tenant, node owner |
+| `gpu_certificate_on_hold` | NVIDIA's OCSP says a GPU certificate is on hold, refused before any policy. | As for gpu_revoked: a hold is NVIDIA's to lift. | no | tenant, node owner |
+| `gpu_tcb_unknown` | A GPU's TCB status could not be established; never a pass, permissive included. | Read fail_reason: a RIM not published, or one without reference values, is definitive (move to a driver or VBIOS NVIDIA publishes a RIM for); no GPU evidence points at the agent's GPU collector; otherwise retry, and tell the operator if NVIDIA's services stay unreachable. | depends | node owner, operator |
+| `nras_answer_unverified` | NVIDIA's NRAS answered and its answer does not verify, so nothing about a GPU is read from it. | Retry once (a key NRAS rotated is fetched again); if it persists, give the operator the time; a nonce mismatch means the evidence was not produced for this attestation. | depends | operator, node owner |
+| `gpu_evidence_missing` | No longer written: an older service refused a composite (GPU) attestation that carried no GPU evidence. | None on a current service; a policy with gpu_required and a secret with require_gpu_evidence still refuse a CPU-only result. | no | node owner |
+| `no_policy_applies` | No policy applies to this enclave. | Attach a policy to the enclave (set_enclave_policy), or sign a policy set. | no | tenant |
+| `policy_not_evaluated` | The verifier passed and the policy engine gave no usable verdict. | Check the enclave's policy still exists and attach one in force; otherwise give the operator the time and the enclave id. | depends | tenant, operator |
+| `policy_retired` | The deciding policy is retired, or only retired policies list the measurement. | Create another policy to admit the measurement: a retirement is one-way. | no | tenant |
+| `policy_set_not_signed` | The tenant registered a policy key and submitted no signed policy set. | Sign the policy set with the tenant key and submit the signature. | no | tenant |
+| `policy_set_signature_invalid` | The policy-set signature does not verify over the policies as stored; every attestation of the tenant is refused until it does. | Read the stored signature; if the change was yours, sign the set again; if it was not, investigate it. | no | tenant |
+| `policy_set_rollback` | An older signed policy set is in force than one already accepted for this tenant. | Investigate who rolled the set back, then restore your policies and sign them above the floor. | no | tenant, operator |
+| `policy_set_unreadable` | A policy row of the tenant could not be read or decrypted. | Retry; if it persists, tell the operator. | yes | operator |
+| `policy_set_unusable` | The stored policy set cannot be used as signed. | Fix what fail_reason names, and sign the set again. | no | tenant |
+| `no_signed_policy_lists_measurement` | No policy the tenant signed lists this enclave's measurement. | Add the measurement to a policy and sign the set again. | no | tenant |
+| `signed_policies_ambiguous` | Several signed policies list this measurement. | Make exactly one policy list it, and sign the set again. | no | tenant |
+| `signed_policy_changed` | The signed policy changed while it was being evaluated; the decision was withheld. | Retry; if it recurs, find what is writing the policies. | yes | tenant, operator |
+| `tee_type_not_allowed` | The evidence comes from a TEE type the policy does not list. | Run the workload on a listed TEE, or add its type to the policy (and sign the set again). | no | tenant |
+| `tee_type_refused` | The enclave's TEE type is one this service refuses whatever the policy says. | Enrol the VM again as a supported type (SEV_SNP, as the sentence names). | no | node owner |
+| `policy_identifies_nothing` | The policy lists no measurement and no signer, so it refuses everything. | List a measurement in it (and sign the set again). | no | tenant |
+| `measurement_not_whitelisted` | The enclave's measurement is not in the deciding policy's whitelist. | Register the measurement the node really runs and add it to the policy; sign the set again if the tenant signs its policies. | no | tenant |
+| `signer_not_whitelisted` | The enclave is signed by an identity the policy does not accept. | Check the build pipeline signed with the expected identity, or list it in the policy. | no | node owner, tenant |
+| `policy_min_svn_invalid` | The policy's stored minimum SVN is negative, which no valid policy holds. | Store a valid min_isvsvn. | no | tenant |
+| `svn_below_minimum` | The enclave's SVN is below the policy's minimum. | Deploy a current build; do not lower the floor. | no | node owner |
+| `tcb_status_not_accepted` | The platform's TCB status is outside the policy's tcb_policy. | Update the platform, or review the policy's tcb_policy (standard accepts NotPublished). | no | tenant, node owner |
+| `tcb_posture_behind` | The policy requires the firmware posture current, or named bulletins met, and the result's posture is not. | Install the firmware the bulletin names, or review the policy's tcb_posture_required. | no | node owner, tenant |
+| `gpu_requirement_not_met` | A GPU constraint of the policy is not met. | Bring the GPU within the constraint, or review the policy; for a GPU image use gpu_constrained with gpu_min_count, as occam-image register writes. | no | node owner, tenant |
+| `gpu_count_below_minimum` | Fewer GPUs were attested than the policy's gpu_min_count. | Attest with every GPU of the node, or lower the minimum. | no | node owner, tenant |
+| `gpu_devtools_mode_refused` | A GPU in NVIDIA's devtools mode under a policy that refuses it. | Set the GPU's CC mode to on. | no | node owner |
+| `gpu_tcb_status_not_accepted` | A GPU's own TCB status is outside the policy's tcb_policy. | Update the GPU's driver or VBIOS, or review tcb_policy. | no | node owner, tenant |
+| `gpu_driver_version_unreadable` | The GPU's driver version could not be read, so the policy's driver floor cannot be compared. | Report it to the operator with the time and the enclave id. | no | operator |
+| `measured_root_not_established` | The policy requires a measured root, and the measurement was registered without its root hash. | Register the measurement again with its root hash (occam-image register does). | no | tenant |
+| `measured_root_unverified` | The registered root hash could not be read or did not verify. | Register the measurement again; if it recurs, tell the operator. | no | tenant, operator |
+| `unclassified` | A refusal with no reason, or a sentence this build does not classify. | Read fail_reason; give the operator the time and the enclave id. | depends | operator |
 
 ### A composite (GPU) enclave
 
@@ -388,6 +446,20 @@ certificate will cause an exception in a future release of cryptography.
 | warns `no --measurement given: any enclave whose attestation passed, in this tenant, gets the share` | no enclave build pinned | pass `--measurement` (repeatable) |
 | answers `403 {"error": "refused"}` to the agent | the token failed one of its checks (evidence, nonce, audience, tenant, policy claim, measurement, or a recipient key other than the result's `enclave_encryption_key`); the reason is in the releaser's own log, not in the answer | read the releaser's log |
 | answers `400 {"error": "body is not JSON"}` | not an agent's request | nothing |
+
+## The commands (`occam-*`)
+
+| Message | Cause | Fix |
+|---|---|---|
+| `interrupted`, exit status 130 | the command was stopped by Ctrl-C (SIGINT); what it was doing was cut where it was (`occam-ci-proxy` listening and `occam-k8s-controller` watching stop cleanly with exit 0 instead) | run it again; a command that writes then signs names the command that finishes the work when it stops with something unsigned |
+| `control plane from OCCAM_CP: <url>` (or `client id from OCCAM_CLIENT_ID: <id>`) on standard error | `--cp` (or `--client-id`) was not given and the variable gave it; your client secret is sent to that control plane | nothing if it is yours; otherwise pass `--cp`, or `unset OCCAM_CP` |
+| `warning: --insecure-jwks: ...` on standard error | `occam-share-releaser` runs with `--insecure-jwks` | a lab only: drop it, and pass `--ca-cert` for a control plane under a private CA |
+| `warning: --insecure: TLS certificates are not verified, the server is not authenticated (testing only)` on standard error | the command runs with `--insecure` | a lab only: drop `--insecure`, and pass `--ca-cert` for a control plane under a private CA |
+| `--insecure and --ca-cert: give one or the other. ...` | both given | `--ca-cert` alone |
+| `the following arguments are required: --cp` (or `--client-id`), exit 2 | neither the flag nor `OCCAM_CP` (or `OCCAM_CLIENT_ID`) given | pass the flag, or export the variable ([Install and authenticate](02-install-and-authenticate.md)) |
+| `[occam-image] STOPPED: docker not found on PATH: install Docker or pass --docker` | `occam-image build` or `weights pack` found no `docker` command (or the one `--docker` names) | install Docker, or pass `--docker` with the command's path |
+| `[occam-image] STOPPED: Docker is not running or not reachable (docker said: ...): start it, or check that this user may use it` | the Docker daemon is stopped, or this user may not use its socket (`permission denied`) | start Docker (`sudo systemctl start docker`), or run as a user in the `docker` group, or with `sudo` |
+| `[occam-image] STOPPED: no container image ...: build it with --build-container, or load it` | Docker answers, but the builder image is not on this machine | add `--build-container` |
 
 ## Still stuck
 

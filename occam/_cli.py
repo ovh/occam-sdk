@@ -11,7 +11,10 @@ subcommand the description its ``help`` says, and puts the examples of
 from __future__ import annotations
 
 import argparse
-from typing import Iterator
+import functools
+import os
+import sys
+from typing import Any, Callable, Iterator, TypeVar
 
 from ._cli_examples import EXAMPLES
 
@@ -75,8 +78,121 @@ def finish(parser: argparse.ArgumentParser, prog: str, *, description: str | Non
     return parser
 
 
+#: The environment variables that give ``--cp`` and ``--client-id`` when the
+#: command line does not, the way ``OCCAM_CLIENT_SECRET`` gives the secret.
+CP_ENV = "OCCAM_CP"
+CLIENT_ID_ENV = "OCCAM_CLIENT_ID"
+
+#: The refusal of ``--insecure`` and ``--ca-cert`` given together.
+INSECURE_AND_CA_CERT = ("--insecure and --ca-cert: give one or the other. --ca-cert verifies the control "
+                        "plane's certificate against your CA; --insecure verifies no certificate (testing only)")
+
+#: The line ``--insecure`` prints on stderr when a command runs with it.
+INSECURE_WARNING = ("warning: --insecure: TLS certificates are not verified, the server is not authenticated "
+                    "(testing only)")
+
+#: The line ``occam-share-releaser --insecure-jwks`` prints on stderr.
+INSECURE_JWKS_WARNING = ("warning: --insecure-jwks: TLS certificates are not verified when the signer evidence "
+                         "is fetched, the control plane is not authenticated (testing only)")
+
+#: The exit status of a command interrupted by Ctrl-C (128 + SIGINT).
+INTERRUPTED_EXIT = 130
+
+
+class FromEnv(str):
+    """A value an environment variable gave, not the command line: a ``str``
+    that remembers the variable's name, so that :func:`say_env_defaults` and a
+    refusal can say where it came from. Any ``str`` method returns a plain
+    ``str``: read the origin on the value argparse produced."""
+
+    env: str
+
+    def __new__(cls, value: str, env: str) -> FromEnv:
+        self = super().__new__(cls, value)
+        self.env = env
+        return self
+
+
+def env_default(name: str) -> str | None:
+    """The value of the environment variable ``name``, ``None`` when unset or
+    empty; a :class:`FromEnv` that names it otherwise."""
+    value = os.environ.get(name)
+    return FromEnv(value, name) if value else None
+
+
+def from_env(value: object) -> str | None:
+    """The environment variable that gave ``value``, ``None`` when the command line did."""
+    return value.env if isinstance(value, FromEnv) else None
+
+
+def option_source(value: object, option: str) -> str:
+    """``option`` (``--cp``), or the variable that gave ``value`` instead: the
+    name a refusal of the value gives."""
+    return from_env(value) or option
+
+
+#: What each option taken from the environment is called on stderr.
+_ENV_NOTES = (("cp", "control plane"), ("client_id", "client id"))
+
+
+def say_env_defaults(args: argparse.Namespace) -> None:
+    """One line on stderr for each of ``--cp`` and ``--client-id`` the
+    environment gave rather than the command line: ``OCCAM_CP`` chooses where a
+    client secret is sent and what ``occam-image build`` measures, so it is
+    never chosen silently."""
+    for attr, what in _ENV_NOTES:
+        value = getattr(args, attr, None)
+        env = from_env(value)
+        if env is not None:
+            print(f"{what} from {env}: {value}", file=sys.stderr, flush=True)
+
+
+def cp_option(parser: Any, *, required: bool = False, help: str = "the control plane, https://<domain>",
+              **kwargs: Any) -> None:
+    """``--cp``, defaulting to ``OCCAM_CP``: required only when ``required``
+    and the variable is not set."""
+    default = env_default(CP_ENV)
+    parser.add_argument("--cp", required=required and default is None, default=default,
+                        help=f"{help} (default: {CP_ENV}{'; required without it' if required else ''})",
+                        **kwargs)
+
+
 def require_client_id(parser: argparse.ArgumentParser) -> None:
-    """``--client-id``, required: the OAuth client your operator gave you."""
-    parser.add_argument("--client-id", required=True, metavar="CLIENT_ID",
+    """``--client-id``, required unless ``OCCAM_CLIENT_ID`` gives it: the
+    OAuth client your operator gave you."""
+    default = env_default(CLIENT_ID_ENV)
+    parser.add_argument("--client-id", required=default is None, default=default, metavar="CLIENT_ID",
                         help="the OAuth client your operator gave you (occam-<customer>), the one of your "
-                             "client secret; required")
+                             f"client secret; required (default: {CLIENT_ID_ENV})")
+
+
+def client_id_option(parser: Any, help: str) -> None:
+    """``--client-id``, optional, defaulting to ``OCCAM_CLIENT_ID``."""
+    parser.add_argument("--client-id", default=env_default(CLIENT_ID_ENV),
+                        help=f"{help} (default: {CLIENT_ID_ENV})")
+
+
+def warn_insecure(args: argparse.Namespace, flag: str = "insecure", warning: str = INSECURE_WARNING) -> None:
+    """One line on stderr when the command runs with ``--insecure`` (or the
+    ``flag`` and ``warning`` given). Call it once the command has refused
+    ``--insecure`` with ``--ca-cert``: a refused command does not warn first."""
+    if getattr(args, flag, False):
+        print(warning, file=sys.stderr, flush=True)
+
+
+F = TypeVar("F", bound=Callable[..., int])
+
+
+def interruptible(main: F) -> F:
+    """A command's ``main``, which exits 130 with ``interrupted`` on stderr on
+    Ctrl-C instead of a traceback."""
+
+    @functools.wraps(main)
+    def wrapped(*args: Any, **kwargs: Any) -> int:
+        try:
+            return main(*args, **kwargs)
+        except KeyboardInterrupt:
+            print("interrupted", file=sys.stderr, flush=True)
+            return INTERRUPTED_EXIT
+
+    return wrapped  # type: ignore[return-value]

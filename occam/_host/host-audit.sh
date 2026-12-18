@@ -2743,6 +2743,65 @@ OCCAM_LOG_RETENTION_RULE="/etc/tmpfiles.d/occam-logs.conf"
 host_unit_dir() { printf '%s/etc/systemd/system' "${OCCAM_HOST_ROOT:-}"; }
 # <<< host-unit-list
 
+# >>> needrestart-occam
+# needrestart, run after each unattended upgrade, restarts a service whose
+# processes still use a replaced library. It must never restart an occam-*
+# unit: a guest that a oneshot unit launched can stay in that unit's control
+# group (needrestart then starts the unit again, once per upgrade), and a
+# releaser or a tunnel of the demo is a transient unit that does not come
+# back once stopped. This file has needrestart list them and leave them.
+# host-snp.sh writes it from this block; the audit checks it (section 9e).
+NEEDRESTART_OCCAM_FILE=etc/needrestart/conf.d/occam.conf
+needrestart_occam_text() {
+    printf '%s\n' \
+        '# oCCAM: needrestart lists occam-* units and never restarts them (host-snp.sh).' \
+        '$nrconf{override_rc}{qr(^occam-)} = 0;'
+}
+# needrestart_occam_rules: its input without comment and blank lines, the
+# rules needrestart reads.
+needrestart_occam_rules() {
+    grep -v -E '^[[:space:]]*(#|$)' || true
+}
+# needrestart_occam_verdict ROOT: "absent" (needrestart not installed under
+# ROOT), "ok" (the file holds this text's rules, and no other: the line the
+# Intel WARN gives, written alone by hand, is ok), "missing" or "differs".
+needrestart_occam_verdict() {
+    local f="${1}/${NEEDRESTART_OCCAM_FILE}"
+    [ -d "${1}/etc/needrestart" ] || { echo absent; return 0; }
+    [ -f "$f" ] || { echo missing; return 0; }
+    if [ "$(needrestart_occam_rules < "$f")" = "$(needrestart_occam_text | needrestart_occam_rules)" ]; then
+        echo ok
+    else
+        echo differs
+    fi
+}
+# <<< needrestart-occam
+
+# audit_needrestart: section 9e, read-only, in both modes (a customer's
+# host runs occam-* units too: a releaser, a VM's launcher). needrestart
+# installed and the oCCAM file missing or changed is a WARN naming what
+# writes it: the configure command on AMD (OCCAM_HOST_CONFIGURE_CMD, the one
+# the customer runs), the file's line itself on Intel, where configure does
+# not write it; the operator's host-snp.sh in operator mode. needrestart
+# absent is an INFO. Never a FAIL: it decides nothing about TEE.
+audit_needrestart() {
+    local v how
+    print_section "Unattended upgrades (needrestart)" "9e"
+    v=$(needrestart_occam_verdict "${OCCAM_HOST_ROOT:-}")
+    if [[ "$AUDIT_MODE" == operator ]]; then
+        how="deployment/host/host-snp.sh host writes it"
+    elif [[ "${PLATFORM:-}" == amd ]]; then
+        how="${OCCAM_HOST_CONFIGURE_CMD:-sudo ./host-tee.sh --configure} writes it"
+    else
+        how="write it, as root, holding the line: $(needrestart_occam_text | needrestart_occam_rules)"
+    fi
+    case "$v" in
+        ok)      check_pass "needrestart leaves occam-* units (/${NEEDRESTART_OCCAM_FILE})" ;;
+        absent)  check_info "needrestart not installed: no unit restarted after an upgrade" ;;
+        *)       check_warn "needrestart may restart occam-* units after an upgrade: /${NEEDRESTART_OCCAM_FILE} ${v} (${how})" ;;
+    esac
+}
+
 # audit_host_units: section 9c, read-only: each host unit of
 # OCCAM_HOST_UNITS installed or not, and when it is, its timer's enabled and
 # active states and its service's last result. An installed timer that is
@@ -2932,6 +2991,7 @@ main() {
     audit_versions
     audit_host_units
     audit_control_plane_health
+    audit_needrestart
     print_summary
 }
 

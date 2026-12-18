@@ -38,7 +38,7 @@ EXAMPLES: dict[str, list[str]] = {
         f"occam-image register out/ --cp https://<domain> {AUTH} --key tenant.pem --key-password-file tenant.pass "
         "--policies policies.json --firmware --credential-out enrolment.credential",
     ],
-    "occam-image profiles": ["occam-image profiles"],
+    "occam-image profiles": ["occam-image profiles", "occam-image profiles --json"],
     "occam-image nova-profile": [
         "occam-image nova-profile --name snp-nova-2c-2g --vcpus 2 --memory 2G --family 26 --model 2 "
         "--stepping 1 --out snp-nova-2c-2g.json",
@@ -53,7 +53,8 @@ EXAMPLES: dict[str, list[str]] = {
         "occam-image releaser out/ --release-key release-key.pub.pem --release-log https://<log-address>/",
         "occam-image releaser out/ --decision-plane-measurement <96-hex> --print-systemd-unit",
     ],
-    "occam-image verify": ["occam-image verify out/ --firmware", "occam-image verify out/ --ovmf OVMF.fd"],
+    "occam-image verify": ["occam-image verify out/ --firmware", "occam-image verify out/ --ovmf OVMF.fd",
+                           "occam-image verify out/ --ovmf OVMF.fd --json"],
     # occam-credential
     "occam-credential": [
         f"occam-credential issue --cp https://<domain> {AUTH} --tenant <tenant> --key tenant.pem "
@@ -73,7 +74,8 @@ EXAMPLES: dict[str, list[str]] = {
     "occam-credential resign": [
         f"occam-credential resign --cp https://<domain> {AUTH} --credential node.credential --key tenant.pem",
     ],
-    "occam-credential list": [f"occam-credential list --cp https://<domain> {AUTH}"],
+    "occam-credential list": [f"occam-credential list --cp https://<domain> {AUTH}",
+                              f"occam-credential list --cp https://<domain> {AUTH} --ca-cert ca.pem --json"],
     "occam-credential revoke": [
         f"occam-credential revoke --cp https://<domain> {AUTH} <id>",
         f"occam-credential revoke --cp https://<domain> {AUTH} <id> --revoke-enclaves",
@@ -198,7 +200,8 @@ EXAMPLES: dict[str, list[str]] = {
         "occam-keys genkey --out tenant.pem --password-file tenant.pass --new-password",
         "occam-keys genkey --out tenant.pem --password-file tenant.pass",
     ],
-    "occam-keys show": ["occam-keys show tenant.pem --password-file tenant.pass"],
+    "occam-keys show": ["occam-keys show tenant.pem --password-file tenant.pass",
+                        "occam-keys show tenant.pem --password-file tenant.pass --json"],
     # occam-doctor
     "occam-doctor": [
         f"occam-doctor --cp https://<domain> {AUTH}",

@@ -1,7 +1,7 @@
 ---
 title: "Check and prepare a TEE server"
 excerpt: "occam-host: audit a server for AMD SEV-SNP or Intel TDX, and on request prepare its operating system"
-updated: 2026-11-30
+updated: 2026-12-18
 status: partial
 ---
 
@@ -62,6 +62,19 @@ directory, for reading them or copying them to the server.
    - `oCCAM PARTIAL - TEE device not yet available`: nothing failed, but
      the kernel does not offer the TEE device yet (typically before the
      reboot `configure` asks for).
+
+   Section 9e, *Unattended upgrades (needrestart)*, says whether
+   needrestart, which runs after each unattended upgrade, could restart an
+   `occam-*` service (the share releaser, a cVM's launcher) and so stop
+   what it started: PASS when `/etc/needrestart/conf.d/occam.conf` holds the
+   line below, INFO when needrestart is not installed, WARN when the file
+   is missing or holds something else. Never a FAIL: it decides nothing
+   about the TEE. On AMD the WARN names `occam-host configure`, which
+   writes the file; on Intel it gives the line to write by hand, as root:
+
+   ```
+   $nrconf{override_rc}{qr(^occam-)} = 0;
+   ```
 
 2. **What is left to do**, one line per item (on AMD: the items are read
    from the SEV-SNP check, and an Intel host lists none, its FAILs above
@@ -179,6 +192,9 @@ there and changes nothing; `--dry-run` prints the plan alone.
   and `iommu=pt` removed, which turns SEV-SNP off; the previous GRUB file is
   kept beside it;
 - swap off, now and in `/etc/fstab`;
+- when needrestart is installed, `/etc/needrestart/conf.d/occam.conf`, so
+  that an unattended upgrade never restarts an `occam-*` service (the
+  audit's section 9e; the check's `needrestart` item);
 - AMD's QEMU for SEV-SNP guests, built from AMDSEV;
 - after the reboot it asks for: the audit again, and the kernel packages
   held so that an unattended upgrade does not move the kernel the server's
@@ -211,6 +227,9 @@ there and changes nothing; `--dry-run` prints the plan alone.
 - the quote service, and a watchdog that restarts it when Intel's
   certification service stops answering it.
 
+`configure` does not write needrestart's file on Intel: when the audit's
+section 9e warns, write the line it gives by hand.
+
 Every step is idempotent: run `configure`, reboot when it says so (setting
 the BIOS during that reboot), then run `configure` again until `audit` says
 `oCCAM READY`.
@@ -229,7 +248,7 @@ sudo occam-host configure --openstack --cp https://<domain> --dry-run
 sudo occam-host configure --openstack --cp https://<domain> --yes
 ```
 
-`configure --openstack` does the kernel, command line and swap steps above
+`configure --openstack` does the kernel, command line, swap and needrestart steps above
 (not AMD's QEMU), then: the SEV-SNP firmware copy and its QEMU descriptor,
 access to `/dev/sev` for libvirt's QEMU (a udev rule and an AppArmor line),
 and Nova's `ram_allocation_ratio = 1.0` when unset. `--cp` is your control

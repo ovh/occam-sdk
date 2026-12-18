@@ -1027,6 +1027,31 @@ host_swap_apply() {
     echo "no swap in use, none in ${FSTAB_FILE}"
 }
 
+# host_needrestart_load: the audit's needrestart-occam block (its file, its
+# text, its verdict) defined in this shell; exit 1 when the audit script has
+# none (an older one).
+host_needrestart_load() {
+    local nr_block
+    nr_block=$(sed -n '/^# >>> needrestart-occam$/,/^# <<< needrestart-occam$/p' "$AUDIT_SCRIPT" 2>/dev/null)
+    [ -n "$nr_block" ] || return 1
+    eval "$nr_block"
+}
+
+# host_needrestart_state: the audit's needrestart_occam_verdict on this host
+# (ok, absent, missing, differs); "unread" when the audit has no block.
+host_needrestart_state() {
+    host_needrestart_load || { echo unread; return 0; }
+    needrestart_occam_verdict "${OCCAM_HOST_ROOT:-}"
+}
+
+host_needrestart_apply() {
+    local f="${OCCAM_HOST_ROOT:-}/${NEEDRESTART_OCCAM_FILE}"
+    mkdir -p "$(dirname "$f")"
+    ( umask 022; needrestart_occam_text > "$f" )
+    [ "$(needrestart_occam_verdict "${OCCAM_HOST_ROOT:-}")" = ok ] || { echo "${f}: not the expected text after writing"; return 1; }
+    echo "${f}: occam-* units listed, never restarted"
+}
+
 host_amdsev_build() {
     local dir="$AMDSEV_DIR" q="${AMDSEV_DIR}/usr/local/bin/qemu-system-x86_64"
     if [ ! -d "${dir}/.git" ]; then
@@ -1099,6 +1124,13 @@ cmd_host_check() {
     esac
     if [ "$(swap_active "$PROC_SWAPS")" -eq 0 ] && [ -z "$(swap_fstab_lines "$FSTAB_FILE")" ]; then hc OK "swap" "none in use, none in ${FSTAB_FILE}"
     else hc TODO "swap" "$(swap_active "$PROC_SWAPS") in use, $(swap_fstab_lines "$FSTAB_FILE" | grep -c . || true) in ${FSTAB_FILE}: prepare turns it off"; fi
+    st=$(host_needrestart_state)
+    case "$st" in
+        ok) hc OK "needrestart" "/etc/needrestart/conf.d/occam.conf: occam-* units never restarted" ;;
+        absent) hc OK "needrestart" "not installed: no unit restarted after an upgrade" ;;
+        unread) hc SKIP "needrestart" "${AUDIT_SCRIPT} has no needrestart-occam block (an older audit script)" ;;
+        *) hc TODO "needrestart" "/etc/needrestart/conf.d/occam.conf ${st}: prepare writes it (occam-* units never restarted)" ;;
+    esac
     if [ "$target" = openstack ]; then
         hc SKIP "AMDSEV QEMU" "not needed: Nova runs the distribution's QEMU and libvirt"
     else
@@ -1185,6 +1217,25 @@ cmd_host_prepare() {
     else
         run_step "$name" host_swap_apply
     fi
+
+    name="host: needrestart leaves occam-* units"
+    # Loaded in this shell: host_needrestart_apply writes with the block's text.
+    if host_needrestart_load; then nr=$(needrestart_occam_verdict "${OCCAM_HOST_ROOT:-}"); else nr=unread; fi
+    case "$nr" in
+        unread) STEP_NAMES+=("$name"); STEP_RESULTS+=("SKIPPED"); STEP_DURS+=("-")
+                STEP_NOTES+=("no needrestart-occam block in ${AUDIT_SCRIPT}: an older audit script")
+                print_warning "${name}: skipped, ${AUDIT_SCRIPT} has no needrestart-occam block" ;;
+        ok)     ok_step "$name" "/${NEEDRESTART_OCCAM_FILE}" ;;
+        absent) ok_step "$name" "needrestart not installed" ;;
+        *)  if [ "$DRY_RUN" = true ]; then
+                print_section "$name"
+                echo "  write /${NEEDRESTART_OCCAM_FILE} (${nr}):"
+                needrestart_occam_text | sed 's/^/    /'
+                ok_step "$name" "would write it"
+            else
+                run_step "$name" host_needrestart_apply
+            fi ;;
+    esac
 
     name="host: AMDSEV QEMU (${AMDSEV_DIR})"
     if [ "$target" = openstack ]; then

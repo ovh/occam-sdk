@@ -1,7 +1,7 @@
 ---
 title: "Verify results"
 excerpt: "Relying Party: verify an Attestation Result with public GETs only, pin the signed policy, look up revocation, and check the key that signed it"
-updated: 2026-12-03
+updated: 2026-12-18
 status: built
 ---
 
@@ -458,8 +458,8 @@ a bundle and recomputes the measurement with virtee's `sev-snp-measure`,
 not with oCCAM's code:
 
 ```
-# the SDK with its image extra, from the release's wheel (or: pip install '.[image]' in a checkout)
-pip install 'ovhcloud_occam-1.1.1-py3-none-any.whl[image]'
+# the SDK with its image extra, from PyPI (or: pip install '.[image]' in a checkout)
+pip install 'ovhcloud-occam[image]'
 # https://<storage-host>/decision-plane: the base of the address GET /.well-known/decision-plane-bundle
 # records for the bundle (or: occam-dp-bundle fetch --cp https://<domain>, which reads it there)
 occam-dp-bundle fetch --base-url https://<storage-host>/decision-plane \
@@ -471,8 +471,10 @@ bundle to the value you pin, and the value to `sev-snp-measure`'s answer;
 any difference is a refusal. `occam-dp-bundle verify DIR --measurement HEX`
 checks a directory you already have, and `occam-dp-bundle command DIR`
 prints the `sev-snp-measure` command to run it yourself. In Python:
-`occam.dp_bundle.fetch(base_url, measurement, out)` then
-`occam.dp_bundle.verify(directory, measurement)`.
+`d = occam.dp_bundle.fetch(base_url, measurement, out)` (the bundle's
+directory, `out/<measurement>`) then `occam.dp_bundle.verify(d,
+pinned=measurement)`, which returns the lines to print and raises
+`BundleError` on the first failure.
 
 **Where the bundle is, from the control plane.** The
 control plane records each publication and answers, without a credential,

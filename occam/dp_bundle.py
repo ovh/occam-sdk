@@ -52,7 +52,7 @@ import urllib.error
 from typing import Any, BinaryIO, Callable
 
 from . import _cli
-from ._https import open_https
+from ._https import open_https, retrying
 from .errors import VerificationError
 
 SCHEMA = "occam-dp-bundle/v1"
@@ -287,8 +287,9 @@ def _https_get(url: str) -> BinaryIO:
     if not url.startswith("https://"):
         raise BundleError(f"{url}: https only")
     try:
-        # A redirect is followed to https only: never to http.
-        return open_https(url, timeout=60)
+        # A redirect is followed to https only: never to http. Opened again
+        # on no answer or a 502, 503 or 504.
+        return retrying(lambda: open_https(url, timeout=60))
     except urllib.error.HTTPError as e:
         raise BundleError(f"{url}: HTTP {e.code}") from None
     except (urllib.error.URLError, OSError) as e:
@@ -466,6 +467,7 @@ def default_measure_tool() -> str:
     return shutil.which("sev-snp-measure") or "sev-snp-measure"
 
 
+@_cli.interruptible
 def main(argv: list[str] | None = None) -> int:
     a = _parser().parse_args(argv)
     tool = getattr(a, "sev_snp_measure", None) or default_measure_tool()

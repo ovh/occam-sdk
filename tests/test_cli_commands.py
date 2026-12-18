@@ -13,6 +13,7 @@ import importlib
 import io
 import json
 import lzma
+import os
 import re
 import shlex
 import subprocess
@@ -153,10 +154,20 @@ def test_client_id_is_required(name, argv, monkeypatch, capsys):
     assert p.parse_args(argv + ["--client-id", "occam-acme"]).client_id == "occam-acme"
 
 
+def test_the_suite_never_reads_the_developers_variables():
+    # tests/conftest.py removes them for every test: none depends on the shell it runs in.
+    assert _cli.CP_ENV not in os.environ and _cli.CLIENT_ID_ENV not in os.environ
+
+
 def test_no_console_script_defaults_to_the_operators_client():
+    # A default is only ever the caller's own OCCAM_CLIENT_ID, never a client
+    # written in the code.
     for path in (SDK / "occam").glob("*.py"):
         text = path.read_text(encoding="utf-8")
-        assert not re.search(r'"--client-id",\s*default=', text), path.name
+        for m in re.finditer(r'"--client-id",[^\n]*default=([^,\n)]+)', text):
+            assert m.group(1).strip() in ("default", "client_id", "env_default(CLIENT_ID_ENV"), (path.name, m.group(0))
+        assert not re.search(r'"--client-id",[^\n]*default="', text), path.name
+    assert _cli.CLIENT_ID_ENV == "OCCAM_CLIENT_ID"
 
 
 def test_no_example_assumes_a_client():

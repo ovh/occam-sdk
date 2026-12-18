@@ -660,14 +660,19 @@ def _https_get(url: str, timeout: float = 60) -> bytes:
     bounds the one request (a releaser's read on demand gives less)."""
     import urllib.error  # noqa: PLC0415
 
-    from ._https import open_https  # noqa: PLC0415
+    from ._https import open_https, retrying  # noqa: PLC0415
     if not url.startswith("https://"):
         raise _refuse("log", f"{url}: https only")
     limit = rs.MAX_STATEMENT_BYTES
-    try:
+
+    def once() -> bytes:
         # A redirect is followed to https only: never to http.
         with open_https(url, timeout=timeout) as r:
-            data = r.read(limit + 1)
+            return r.read(limit + 1)
+
+    try:
+        # Sent again on no answer or a 502, 503 or 504; a 403 or 404 at once.
+        data = retrying(once)
     except urllib.error.HTTPError as e:
         if e.code in (403, 404):
             raise FetchAbsent(url) from None
@@ -1009,6 +1014,7 @@ def _main_keys(paths: Sequence[str]) -> list[ec.EllipticCurvePublicKey]:
     return keys
 
 
+@_cli.interruptible
 def main(argv: Sequence[str] | None = None) -> int:
     """``occam-release-log``: fetch a published copy of the log and verify
     it, or verify a directory, under the release keys the reader pins."""

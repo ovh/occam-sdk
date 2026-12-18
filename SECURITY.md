@@ -2,13 +2,14 @@
 
 ## Supported versions
 
-This repository publishes `occam-sdk`, the Python SDK for oCCAM. Only the
+This repository, `occam-sdk`, holds the Python SDK for oCCAM, published on
+PyPI as the package `ovhcloud-occam` (`pip install ovhcloud-occam`). Only the
 latest released version receives security fixes: a fix is released as a new
 version, and earlier versions are not patched.
 
 | Version | Supported |
 |---|---|
-| the latest released `occam-sdk` | yes |
+| the latest release of `ovhcloud-occam` on PyPI | yes |
 | earlier releases and tags | no |
 
 ## Reporting a vulnerability

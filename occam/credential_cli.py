@@ -79,7 +79,8 @@ def parse_credential_lifetime(text: str) -> int:
 
 def _client(args: argparse.Namespace) -> OccamClient:
     secret = Path(args.client_secret_file).read_text(encoding="utf-8").strip() if args.client_secret_file else None
-    return OccamClient(args.cp, client_secret=secret, client_id=args.client_id, verify_tls=not args.insecure)
+    return OccamClient(args.cp, client_secret=secret, client_id=args.client_id, verify_tls=not args.insecure,
+                       ca_cert=args.ca_cert)
 
 
 def _password(path: str | None) -> bytes | None:
@@ -217,15 +218,17 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="occam-credential", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--cp", required=True, help="the control plane, https://<domain>")
+    _cli.cp_option(common, required=True)
     common.add_argument("--client-secret-file", help="a file holding your tenant's OAuth client secret, the one of "
                              "--client-id (else OCCAM_CLIENT_SECRET)")
     _cli.require_client_id(common)
+    common.add_argument("--ca-cert", metavar="FILE",
+                        help="the control plane's CA certificate (PEM), if a private CA issued its TLS certificate")
     common.add_argument("--insecure", action="store_true", help="do not verify TLS (testing only)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("issue", parents=[common], help="draw a credential here, register its public key")
-    p.add_argument("--tenant", required=True, help="the tenant's UUID")
+    p.add_argument("--tenant", "--tenant-id", dest="tenant", required=True, help="the tenant's UUID")
     p.add_argument("--expires", required=True, type=parse_credential_lifetime,
                    help="lifetime: 30d, 12h, 90m, 3600s (365d at most, refused above)")
     p.add_argument("--max-nodes", type=int, default=None, help="distinct nodes it admits (1 for a node that reboots)")
@@ -254,7 +257,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_resign)
 
     p = sub.add_parser("list", parents=[common], help="the tenant's credentials")
-    p.add_argument("--tenant", help="a tenant's UUID: only for an administrator listing one tenant's")
+    p.add_argument("--tenant", "--tenant-id", dest="tenant",
+                   help="a tenant's UUID: only for an administrator listing one tenant's")
+    p.add_argument("--json", action="store_true", help="print the listing as JSON (what it prints in any case)")
     p.set_defaults(func=cmd_list)
 
     p = sub.add_parser("revoke", parents=[common], help="revoke a credential (final)")
@@ -263,19 +268,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_revoke)
 
     p = sub.add_parser("require", parents=[common], help="require a credential for the tenant (one-way)")
-    p.add_argument("--tenant", required=True, help="the tenant's UUID")
+    p.add_argument("--tenant", "--tenant-id", dest="tenant", required=True, help="the tenant's UUID")
     p.add_argument("--force", action="store_true", help="although agents enrolled without one renewed recently")
     p.set_defaults(func=cmd_require)
 
     p = sub.add_parser("policy", parents=[common], help="whether the tenant requires one, and its legacy count")
-    p.add_argument("--tenant", required=True, help="the tenant's UUID")
+    p.add_argument("--tenant", "--tenant-id", dest="tenant", required=True, help="the tenant's UUID")
+    p.add_argument("--json", action="store_true", help="print the policy as JSON (what it prints in any case)")
     p.set_defaults(func=cmd_policy)
     return _cli.finish(ap, "occam-credential", description="The tenant's enrolment credentials, drawn and "
                        "signed on its own machine: issue, renew, re-sign, list, revoke, require.")
 
 
+@_cli.interruptible
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.insecure and args.ca_cert:
+        print(f"[!!] {_cli.INSECURE_AND_CA_CERT}", file=sys.stderr)
+        return 1
+    _cli.say_env_defaults(args)
+    _cli.warn_insecure(args)
     try:
         return int(args.func(args))
     except (OccamError, OSError, ValueError) as exc:

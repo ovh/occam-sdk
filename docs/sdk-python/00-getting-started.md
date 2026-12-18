@@ -1,7 +1,7 @@
 ---
 title: "Getting started"
 excerpt: "Three short tracks from nothing to a first success: verify a result offline in five minutes, call your tenant's API, then build a confidential VM"
-updated: 2026-11-28
+updated: 2026-12-18
 status: built
 ---
 
@@ -24,17 +24,15 @@ what you have:
 | [B. Your tenant's API](#b-your-tenants-api) | the endpoint, a client id and secret from your operator | your enclaves listed and the newest result verified online |
 | [C. A confidential VM](#c-a-confidential-vm) | B, plus a Linux machine with Docker and a TEE host | your own image measured, registered and attested |
 
-Install the SDK first: `python -m pip install ovhcloud-occam` from PyPI, or
-take the wheel of the release from the public repository,
-`https://github.com/ovh/occam-sdk`, and check it against the `SHA256SUMS`
-file published beside it, or run `python -m pip install .` in a checkout of
-that repository ([Install](02-install-and-authenticate.md)):
+Install the SDK first, from PyPI, where it is published as `ovhcloud-occam`
+(the public repository, `https://github.com/ovh/occam-sdk`, holds its
+sources; `python -m pip install .` in a checkout of it works too,
+[Install](02-install-and-authenticate.md)):
 
 ```bash
-sha256sum -c SHA256SUMS --ignore-missing         # ovhcloud_occam-1.1.1-py3-none-any.whl: OK
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
-python -m pip install ovhcloud_occam-1.1.1-py3-none-any.whl
-python -c "import occam; print(occam.__version__)"   # 1.1.0
+python -m pip install ovhcloud-occam
+python -c "import occam; print(occam.__version__)"   # the latest release on PyPI
 ```
 
 ## A. Verify a result, offline (5 minutes)
@@ -190,7 +188,7 @@ Have these ready before you start:
   --new-password`, [Install and authenticate](02-install-and-authenticate.md));
 - signed policies on your tenant ([Enrol your enclave](03-enrol-your-enclave.md));
 - the SDK installed with its `image` extra
-  (`pip install "ovhcloud_occam-1.1.1-py3-none-any.whl[image]"`, or `pip install ".[image]"`
+  (`pip install "ovhcloud-occam[image]"`, or `pip install ".[image]"`
   in a checkout);
 - a Linux machine with Docker that can run a `--privileged` container;
 - the launch profile's firmware (`occam-image build --firmware` fetches and

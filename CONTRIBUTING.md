@@ -39,7 +39,9 @@ A **security** problem is never an issue: see [SECURITY.md](SECURITY.md).
   python -m pytest tests -q
   ```
 
-- `cryptography` 50.0.1 or later is required (ML-KEM-768 and X-Wing).
+- `cryptography` 50.0.1 or later is required: ML-KEM-768 (X-Wing, the
+  secret wrap v2) and ML-KEM-1024 (MLKEM1024-P384, the confidential
+  inference suite and the secret wrap v3).
 - A change to what the SDK verifies (a rule of `occam.verify`, a binding, a
   signature format) must keep the existing test vectors unchanged: those
   vectors are shared with the service, and changing one is a change of

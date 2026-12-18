@@ -9,13 +9,13 @@
   The Python SDK for oCCAM, the OVHcloud Confidential Computing Attestation Manager.
 </p>
 
-[![Status: alpha](https://img.shields.io/badge/status-alpha-orange)]()
-[![TEE: AMD SEV-SNP](https://img.shields.io/badge/TEE-AMD%20SEV--SNP-green)]()
-[![TEE: Intel TDX](https://img.shields.io/badge/TEE-Intel%20TDX-0071C5)]()
-[![GPU: NVIDIA confidential computing](https://img.shields.io/badge/GPU-NVIDIA%20CC-76B900)]()
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)]()
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
-[![RATS: RFC 9334](https://img.shields.io/badge/RATS-RFC%209334-orange)]()
+[![Status: alpha](https://img.shields.io/badge/status-alpha-orange)](https://github.com/ovh/occam-sdk/blob/main/CHANGELOG.md)
+[![TEE: AMD SEV-SNP](https://img.shields.io/badge/TEE-AMD%20SEV--SNP-green)](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/README.md)
+[![TEE: Intel TDX](https://img.shields.io/badge/TEE-Intel%20TDX-0071C5)](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/README.md)
+[![GPU: NVIDIA confidential computing](https://img.shields.io/badge/GPU-NVIDIA%20CC-76B900)](https://github.com/ovh/occam-sdk/blob/main/docs/sdk-python/README.md)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB)](https://pypi.org/project/ovhcloud-occam/)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](https://github.com/ovh/occam-sdk/blob/main/LICENSE)
+[![RATS: RFC 9334](https://img.shields.io/badge/RATS-RFC%209334-orange)](https://www.rfc-editor.org/rfc/rfc9334)
 
 > oCCAM's motto: the simplest and most direct service for attestation.
 
@@ -100,23 +100,16 @@ python -m pip install ovhcloud-occam              # verification, signing, the A
 python -m pip install 'ovhcloud-occam[image]'     # adds sev-snp-measure, to recompute SEV-SNP measurements
 ```
 
-It can also be installed from the public repository,
-[github.com/ovh/occam-sdk](https://github.com/ovh/occam-sdk), one of two ways.
+PyPI shows the SHA-256 of each file of a release on the project's
+*Download files* page, and `pip` checks what it downloads against the hash
+the index gives.
 
-**From a release**: download the wheel and the `SHA256SUMS` file published
-beside it, check the wheel against that file, then install it:
-
-```bash
-sha256sum -c SHA256SUMS --ignore-missing                             # ovhcloud_occam-1.1.1-py3-none-any.whl: OK
-python3 -m venv .venv && . .venv/bin/activate
-python -m pip install ovhcloud_occam-1.1.1-py3-none-any.whl              # verification, signing, the API client
-python -m pip install 'ovhcloud_occam-1.1.1-py3-none-any.whl[image]'     # adds sev-snp-measure, to recompute SEV-SNP measurements
-```
-
-**From a checkout** of the public repository, at the release's signed tag:
+It can also be installed from a checkout of the public repository,
+[github.com/ovh/occam-sdk](https://github.com/ovh/occam-sdk) (the repository
+is `occam-sdk`, the package `ovhcloud-occam`), at the release's signed tag:
 
 ```bash
-git clone --branch occam-sdk-v1.1.1 https://github.com/ovh/occam-sdk
+git clone --branch occam-sdk-v1.1.2 https://github.com/ovh/occam-sdk
 python -m pip install './occam-sdk[image]'
 ```
 
@@ -224,14 +217,20 @@ machine.
 | `occam-k8s` | build, register and run a pool of confidential Kubernetes nodes |
 | `occam-k8s-controller` | cordon and drain the node of a revoked enclave |
 | `occam-ci-proxy` | a local OpenAI-compatible endpoint for confidential inference |
-| `occam-host` | on your TEE server, as root: `audit` (read-only, ends `oCCAM READY` or `oCCAM NOT READY`), `configure` (prints its plan, applies it only with `--yes`; never reboots, never touches the BIOS), `scripts`, `version` |
+| `occam-host` | on your TEE server, as root: `audit` (read-only, ends `oCCAM READY`, `oCCAM NOT READY` or `oCCAM PARTIAL`: no failed check, no TEE device yet), `configure` (prints its plan, applies it only with `--yes`; never reboots, never touches the BIOS), `scripts`, `version` |
 | `occam-agent` | `fetch`: download the agent package the control plane serves, verify its signature against the signing-key fingerprint your operator gave you, write the agent binary |
 | `occam-secret` | `split` a secret 2-of-2 on your machine (a share for oCCAM, a share you keep), `combine` two shares |
 | `occam-keys` | `genkey`: create your tenant signing key (read back and checked to sign, with a reminder to back it up); `show`: print its public key and thumbprint |
 | `occam-doctor` | a read-only diagnosis of your setup: configuration, token (with the cause of a refusal), tenant, service, signing key and your key file, signed whitelist and policy set, enrolment credentials (a warning when one expires within 14 days); exit 1 on any failure, `--json` |
 
 Each takes `--help`, which ends with examples, and `--version`. Every
-command that calls the API requires `--client-id`, your OAuth client.
+command that calls the API requires `--client-id`, your OAuth client;
+`OCCAM_CP` and `OCCAM_CLIENT_ID` give `--cp` and `--client-id` to the
+commands that take them, a flag on the command line winning, and a value
+taken from a variable is said on standard error. Ctrl-C stops a command
+with exit status 130, but `occam-ci-proxy` and `occam-k8s-controller`
+serving, which stop cleanly with exit 0. The full list of options, and which command
+reads which variable: the API reference's *Every command*.
 
 ## Documentation
 
@@ -247,10 +246,10 @@ What changed in each version: [CHANGELOG.md](https://github.com/ovh/occam-sdk/bl
 ## Security and contributing
 
 Report a vulnerability privately, never in an issue:
-[SECURITY.md](SECURITY.md).
-How issues and pull requests are handled: [CONTRIBUTING.md](CONTRIBUTING.md).
-How we behave with each other: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+[SECURITY.md](https://github.com/ovh/occam-sdk/blob/main/SECURITY.md).
+How issues and pull requests are handled: [CONTRIBUTING.md](https://github.com/ovh/occam-sdk/blob/main/CONTRIBUTING.md).
+How we behave with each other: [CODE_OF_CONDUCT.md](https://github.com/ovh/occam-sdk/blob/main/CODE_OF_CONDUCT.md).
 
 ## Licence
 
-Apache License 2.0 (`LICENSE`).
+Apache License 2.0 ([LICENSE](https://github.com/ovh/occam-sdk/blob/main/LICENSE)).

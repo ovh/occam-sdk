@@ -583,7 +583,7 @@ def check_cp(m: dict[str, Any], cp: str | None) -> str | None:
     if cp is None:
         return built
     if built is not None and _cp_key(cp) != _cp_key(built):
-        raise ImageError(f"--cp {cp} is not the control plane image {m['image_id']} was built for ({built}): its "
+        raise ImageError(f"{_cli.option_source(cp, '--cp')} {cp} is not the control plane image {m['image_id']} was built for ({built}): its "
                          "agent enrols and attests there, and its measurement covers that address. Nothing was done")
     return cp
 
@@ -1078,6 +1078,26 @@ def stage_build_context(dest: str | os.PathLike[str], repo: pathlib.Path | None 
     return dest
 
 
+#: The builder is built without BuildKit's default attestations: each build
+#: adds a provenance manifest of its own, so the image's id (with the
+#: containerd image store, the manifest list's digest, which ``--container-digest``
+#: records in the image) moved at every build of identical layers and
+#: configuration, and two builds of one recipe never had one measurement.
+#: Without them the id is the manifest's, a function of the layers and the
+#: configuration. The legacy builder ignores the variable.
+BUILDER_BUILD_ENV = {"BUILDX_NO_DEFAULT_ATTESTATIONS": "1"}
+
+
+def builder_build_env() -> dict[str, str]:
+    """The environment of the builder's ``docker build``: this process's,
+    with :data:`BUILDER_BUILD_ENV` over it."""
+    return {**os.environ, **BUILDER_BUILD_ENV}
+
+
+def _builder_build_line(cmd: list[str]) -> str:
+    return " ".join(f"{k}={v}" for k, v in BUILDER_BUILD_ENV.items()) + " " + shlex.join(cmd)
+
+
 def _pin_args(sources: ImageSources | None = None) -> list[str]:
     p = build_pins(sources=sources)
     return ["--build-arg", f"BASE_DIGEST={p['BASE_DIGEST']}", "--build-arg", f"SNAPSHOT={p['SNAPSHOT']}"]
@@ -1098,6 +1118,36 @@ def build_pins(repo: pathlib.Path | None = None, sources: ImageSources | None = 
         if not pins.get(k):
             raise ImageError(f"{f}: no {k}")
     return pins
+
+
+def check_docker(docker: str, run: Callable[..., Any] = subprocess.run) -> None:
+    """Refuse a ``--docker`` that is not on PATH, before the first call to
+    it, in a sentence rather than a ``FileNotFoundError``. Only for the real
+    ``subprocess.run``: a test's ``run`` stands in for Docker itself."""
+    if run is subprocess.run and shutil.which(docker) is None:
+        raise ImageError(f"{docker} not found on PATH: install Docker or pass --docker")
+
+
+#: What Docker's client writes when it cannot reach its daemon (not running,
+#: or the socket not readable by this user).
+_DOCKER_UNREACHABLE = re.compile(r"cannot connect|permission denied|error during connect|daemon running|"
+                                 r"connection refused|dial unix|docker_engine", re.I)
+
+
+def container_digest(inspect: Sequence[str], image: str, run: Callable[..., Any] = subprocess.run) -> str:
+    """The builder container's id, by ``docker image inspect``. A failure
+    names Docker's own words, and says whether Docker could not be reached
+    at all or has no such image."""
+    r = run(list(inspect), check=False, capture_output=True, text=True)
+    digest = (r.stdout or "").strip()
+    if r.returncode == 0 and digest:
+        return digest
+    err = " ".join(str(getattr(r, "stderr", "") or "").split())[:400]
+    said = f" ({inspect[0]} said: {err})" if err else ""
+    if err and "no such image" not in err.lower() and _DOCKER_UNREACHABLE.search(err):
+        raise ImageError(f"Docker is not running or not reachable{said}: start it, or check that this user may "
+                         "use it")
+    raise ImageError(f"no container image {image}: build it with --build-container, or load it{said}")
 
 
 def build(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.run, log: Callable[[str], None] = print) -> int:
@@ -1255,28 +1305,27 @@ def build(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.run, lo
     if a.key_mode == "whole":
         log(f"[occam-image] acknowledged: {WHOLE_MODE_NOTICE}")
 
+    if not a.dry_run:
+        check_docker(a.docker, run)
     if a.build_container:
         src = sources or image_sources()
         log(f"[occam-image] builder context from {src.describe()}")
         if a.dry_run:
             log("[occam-image] would stage the builder and image-init.sh, then: "
-                + shlex.join([a.docker, "build", "-t", image, *_pin_args(src), "<staged context>"]))
+                + _builder_build_line([a.docker, "build", "-t", image, *_pin_args(src), "<staged context>"]))
         else:
             with tempfile.TemporaryDirectory(prefix="occam-image-ctx-") as ctx:
                 stage_build_context(ctx, sources=src)
                 cmd = [a.docker, "build", "-t", image, *_pin_args(src), ctx]
-                log("[occam-image] " + shlex.join(cmd))
-                if run(cmd, check=False).returncode != 0:
+                log("[occam-image] " + _builder_build_line(cmd))
+                if run(cmd, check=False, env=builder_build_env()).returncode != 0:
                     raise ImageError("docker build failed (its output is above)")
 
     inspect = [a.docker, "image", "inspect", "--format", "{{.Id}}", image]
     if a.dry_run:
         digest = "<" + shlex.join(inspect) + ">"
     else:
-        r = run(inspect, check=False, capture_output=True, text=True)
-        digest = (r.stdout or "").strip()
-        if r.returncode != 0 or not digest:
-            raise ImageError(f"no container image {image}: build it with --build-container, or load it")
+        digest = container_digest(inspect, image, run)
         pathlib.Path(a.out).mkdir(parents=True, exist_ok=True)
 
     cmd = docker_run_command(
@@ -1358,27 +1407,26 @@ def weights_pack(a: argparse.Namespace, *, run: Callable[..., Any] = subprocess.
             raise ImageError(f"{out.resolve().parent}: no such directory")
     uid, gid = _uid_gid(a.uid, a.gid)
     image = a.container_image or CONTAINER_IMAGE
+    if not a.dry_run:
+        check_docker(a.docker, run)
     if a.build_container:
         src = image_sources()
         log(f"[occam-image] builder context from {src.describe()}")
         if a.dry_run:
             log("[occam-image] would stage the builder, then: "
-                + shlex.join([a.docker, "build", "-t", image, *_pin_args(src), "<staged context>"]))
+                + _builder_build_line([a.docker, "build", "-t", image, *_pin_args(src), "<staged context>"]))
         else:
             with tempfile.TemporaryDirectory(prefix="occam-image-ctx-") as ctx:
                 stage_build_context(ctx, sources=src)
                 cmd = [a.docker, "build", "-t", image, *_pin_args(src), ctx]
-                log("[occam-image] " + shlex.join(cmd))
-                if run(cmd, check=False).returncode != 0:
+                log("[occam-image] " + _builder_build_line(cmd))
+                if run(cmd, check=False, env=builder_build_env()).returncode != 0:
                     raise ImageError("docker build failed (its output is above)")
     inspect = [a.docker, "image", "inspect", "--format", "{{.Id}}", image]
     if a.dry_run:
         digest = "<" + shlex.join(inspect) + ">"
     else:
-        r = run(inspect, check=False, capture_output=True, text=True)
-        digest = (r.stdout or "").strip()
-        if r.returncode != 0 or not digest:
-            raise ImageError(f"no container image {image}: build it with --build-container, or load it")
+        digest = container_digest(inspect, image, run)
     cmd = weights_pack_command(model_dir=model, out=out, key_mode=a.key_mode, uid=uid, gid=gid,
                                container_digest=digest, image=image, docker=a.docker)
     log(shlex.join(cmd))
@@ -1556,8 +1604,7 @@ def _tls(a: argparse.Namespace) -> ssl.SSLContext | None:
     unreadable CA file is named rather than reported as a bare ``[Errno 2]``."""
     insecure, ca_cert = getattr(a, "insecure", False), getattr(a, "ca_cert", None)
     if insecure and ca_cert:
-        raise ImageError("--insecure and --ca-cert: give one or the other. --ca-cert verifies the control "
-                         "plane's certificate against your CA; --insecure verifies no certificate (testing only)")
+        raise ImageError(_cli.INSECURE_AND_CA_CERT)
     if insecure:
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
@@ -3438,7 +3485,7 @@ def _parser() -> argparse.ArgumentParser:
                         "server certificate, the only one the build and the cVM trust for it")
     g_okms.add_argument("--okms-insecure-http", action="store_true",
                    help="--key-mode okms: admit an http --okms-url, for testing only")
-    g_cp.add_argument("--cp", required=True, help="the control plane's https:// URL")
+    _cli.cp_option(g_cp, required=True, help="the control plane's https:// URL")
     g_cp.add_argument("--tenant", required=True, help="the tenant's UUID")
     g_cp.add_argument("--region", required=True, help="OCCAM_REGION of the control plane, e.g. eu-west-gra")
     g_in.add_argument("--agent", required=True, help="the occam-agent binary the control plane's package carries")
@@ -3512,11 +3559,11 @@ def _parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("register", help="register a built image with the control plane")
     r.add_argument("out", help="the directory occam-image build wrote (its --out)")
-    r.add_argument("--cp", required=True, help="the control plane's https:// URL: the one the image was built "
-                                                 "for (manifest.json), another is refused")
+    _cli.cp_option(r, required=True, help="the control plane's https:// URL: the one the image was built "
+                                           "for (manifest.json), another is refused")
     r.add_argument("--client-secret-file", required=True, help="the tenant's OAuth client secret, first line")
     _cli.require_client_id(r)
-    r.add_argument("--tenant-id", help="only for an administrator acting on a tenant")
+    r.add_argument("--tenant-id", "--tenant", dest="tenant_id", help="only for an administrator acting on a tenant")
     r.add_argument("--key", required=True, help="the tenant key (PEM)")
     r.add_argument("--key-password-file", help="its password, first line")
     r.add_argument("--policies", required=True, help="your policy definitions file (the kit's policies.json)")
@@ -3567,7 +3614,8 @@ def _parser() -> argparse.ArgumentParser:
                    help="with --credential-out: distinct VMs it admits - each boot of an image is a new node "
                         "(its id is drawn per boot); default no bound")
 
-    sub.add_parser("profiles", help="list the launch profiles (the checkout's, else the SDK's packaged copy)")
+    pr = sub.add_parser("profiles", help="list the launch profiles (the checkout's, else the SDK's packaged copy)")
+    pr.add_argument("--json", action="store_true", help="print the profiles as a JSON list")
 
     np_ = sub.add_parser("nova-profile",
                          help="write a SEV-SNP profile for an OpenStack Nova compute host (-cpu host)")
@@ -3689,7 +3737,7 @@ def _parser() -> argparse.ArgumentParser:
                                   "(sev-snp-measure for SEV-SNP, the builder's tdx_launch for TDX)")
     v.add_argument("--firmware", nargs="?", const=PROFILE_FIRMWARE, metavar="REF",
                    help="instead of --ovmf: the profile's firmware from --cp, verified by its SHA-256")
-    v.add_argument("--cp", help="with --firmware: the control plane's https:// URL")
+    _cli.cp_option(v, help="with --firmware: the control plane's https:// URL")
     v.add_argument("--ca-cert", help="with --firmware: the control plane's CA certificate, if not publicly trusted")
     v.add_argument("--insecure", action="store_true", help="with --firmware: skip TLS verification (testing only)")
     v.add_argument("--independent", action="store_true",
@@ -3697,6 +3745,8 @@ def _parser() -> argparse.ArgumentParser:
                         "for TDX, register by register (sev-snp-measure is already one for SEV-SNP)")
     v.add_argument("--tdx-measure", metavar="PATH",
                    help="with --independent: the tdx-measure binary, if not on PATH")
+    v.add_argument("--json", action="store_true",
+                   help="print the checks as a JSON list of {status, name, detail} (the exit code unchanged)")
     return _cli.finish(ap, "occam-image", description="Build, register and verify a cVM (Confidential VM) "
                        "image, recompute its launch measurement, and run its key releaser.")
 
@@ -3762,15 +3812,26 @@ def _log_stderr(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
 
 
+@_cli.interruptible
 def main(argv: Sequence[str] | None = None) -> int:
     a = _parser().parse_args(argv)
+    _cli.say_env_defaults(a)
     try:
+        if getattr(a, "insecure", False) and getattr(a, "ca_cert", None):
+            raise ImageError(_cli.INSECURE_AND_CA_CERT)   # before the warning: a refused command does not warn
+        _cli.warn_insecure(a)
         if a.command == "build":
             return build(a, log=_log_flushed)
         if a.command == "weights":
             return weights_pack(a, log=_log_flushed)
         if a.command == "profiles":
             src = image_sources()
+            if a.json:
+                # The profiles as read, each TDX one with what the text
+                # listing says of its ACPI digests (null: an image launch).
+                print(json.dumps([{**p, "tdx_launch_problem": tdx_launch_problem(p)} if p["tee"] == "TDX" else p
+                                  for p in list_profiles(src)], indent=2))
+                return 0
             print(f"profiles of {src.describe()}:")
             for p in list_profiles(src):
                 print(f"{p['name']}  {p['tee']}  {p['vcpus']} vCPU  {p['memory']}  firmware sha256 "
@@ -3808,7 +3869,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 # The control plane the image was built for, when
                 # --cp is not given; another one is refused.
                 a.cp = check_cp(vm, a.cp)
-                resolve_firmware_arg(a, vm["profile"], log=lambda s: print(s, flush=True))
+                # With --json, stdout holds the JSON alone: the firmware's lines go to stderr.
+                resolve_firmware_arg(a, vm["profile"], log=_log_stderr if a.json else _log_flushed)
             tdx_tool = None
             if a.independent:
                 from . import tdx_xcheck
@@ -3820,6 +3882,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ImageError("--tdx-measure goes with --independent")
             extra = {"independent": True, "tdx_tool": tdx_tool} if a.independent else {}
             res = verify(a.out, ovmf=a.ovmf, **extra)
+            if a.json:
+                print(json.dumps([{"status": st, "name": n, "detail": d} for st, n, d in res], indent=2))
+                return 1 if any(st == "FAIL" for st, _, _ in res) else 0
             for status, name, detail in res:
                 print(f"{status:4}  {name}" + (f"  - {detail}" if detail else ""))
             fails = sum(1 for s, _, _ in res if s == "FAIL")
@@ -3856,7 +3921,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ApiError as e:
         print(f"[occam-image] STOPPED: {e.method} {e.path} answered {e.status}: {str(e.message)[:600]}", file=sys.stderr)
         return 1
-    except (OccamError, OSError) as e:
+    except (OccamError, OSError, ValueError) as e:
         print(f"[occam-image] STOPPED: {e}", file=sys.stderr)
         return 1
 

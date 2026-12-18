@@ -1,17 +1,17 @@
 ---
 title: "SDK reference"
-excerpt: "Every public symbol and command of occam-sdk 1.1.1, its signature as the code declares it, and one example"
-updated: 2026-12-05
+excerpt: "Every public symbol and command of the SDK (the package ovhcloud-occam), its signature as the code declares it, and one example"
+updated: 2026-12-18
 status: built
 ---
 
-# SDK reference, `occam-sdk` 1.1.1
+# SDK reference
 
 > **Status: built.** The signatures below are read from the code
-> (the package's `occam/*.py`) at the release tag
-> `occam-sdk-v1.1.1`. The released wheel, installed in a fresh environment,
-> was run against the live service. 1.1.0 was the first public release,
-> 1.1.1 is the current one (the SDK's `CHANGELOG.md`). A
+> (the package's `occam/*.py`) of the release this page is published with,
+> whose version `occam.__version__` gives. A released wheel, installed in a
+> fresh environment, was run against the live service. 1.1.0 was the first
+> public release; what each release changed is in the SDK's `CHANGELOG.md`. A
 > method or a command that has not run against the live service says so in
 > its row, or is listed in [Not yet available](#not-yet-available); the
 > service currently deployed carries every route this page names.
@@ -23,8 +23,8 @@ kit's pages 2 to 5.
 
 ## Install and import
 
-`pip install` the release's wheel or a checkout of the public repository
-([Install](02-install-and-authenticate.md));
+`pip install ovhcloud-occam` from PyPI, or a checkout of the public
+repository `occam-sdk` ([Install](02-install-and-authenticate.md));
 Python ≥ 3.10, `cryptography>=50.0.1`, and the `image` extra
 (`sev-snp-measure==0.0.13`) for `occam-image verify` on SEV-SNP.
 
@@ -36,52 +36,65 @@ from occam import enrolment_credential, firmware
 from occam.enable_signed_policies import enable_signed_policies
 ```
 
-`occam.__version__ == "1.1.0"`. Nine console commands come with the
-package: `occam-image` (`occam.image:main`), `occam-credential`
-(`occam.credential_cli:main`), `occam-firmware`
-(`occam.firmware:main`), `occam-share-releaser`
-(`occam.share_releaser:main`), `occam-k8s` (`occam.k8s:main`)
-and `occam-k8s-controller` (`occam.k8s_controller:main`),
-`occam-ci-proxy` (`occam.ci_proxy:main`), and
+`occam.__version__` is the installed release's version (`occam-image
+--version` prints it with the image builder's). Fourteen console commands
+come with the package (its `[project.scripts]`): `occam-image`
+(`occam.image:main`), `occam-credential` (`occam.credential_cli:main`),
+`occam-firmware` (`occam.firmware:main`), `occam-share-releaser`
+(`occam.share_releaser:main`), `occam-k8s-controller`
+(`occam.k8s_controller:main`), `occam-k8s` (`occam.k8s:main`),
+`occam-ci-proxy` (`occam.ci_proxy:main`),
 `occam-dp-bundle` (`occam.dp_bundle:main`: `fetch` with `--cp` or
-`--base-url`, `verify`, `command`; `sev-snp-measure` from the `image` extra)
-and `occam-release-log` (`occam.release_log:main`: `fetch` the release log
-from its published copy, `verify` a log directory), and
+`--base-url`, `verify`, `command`; `sev-snp-measure` from the `image` extra),
+`occam-release-log` (`occam.release_log:main`: `fetch` the release log
+from its published copy, `verify` a log directory),
 `occam-host` (`occam.host:main`: `audit`, `configure`, `scripts`, `version`;
-`audit --openstack` and `configure --openstack` for an OpenStack Nova
-SEV-SNP compute host, AMD only;
-[Check and prepare a TEE server](../attestation-service/how-to/check-and-prepare-a-server.md)).
+[The `occam-host` command](#the-occam-host-command)),
+`occam-agent` (`occam.agent_package:main`), `occam-secret`
+(`occam.secret_cli:main`), `occam-keys` (`occam.keys_cli:main`) and
+`occam-doctor` (`occam.doctor:main`), each described under
+[Every command](#every-command).
 Six other modules also
 run with `python -m`: `occam.k8s_node` and `occam.inference_node` (`apply`,
 `pins`), `occam.ci_api_keys` (`new`, `fingerprint`, `check`, `sign`),
 `occam.tdx_image`, `occam.tcb_posture` (`required`), and `occam.k8s_join` (`exec-k3s`, `net-config`,
 `ca-check`: the node's side, run inside a node image, not on your machine).
 
-**Which version against which service.** Use 1.1.0, the first public
-release ([Install](02-install-and-authenticate.md)).
+**Which version against which service.** Use the latest release on PyPI
+([Install](02-install-and-authenticate.md)): only the latest receives
+fixes.
 
 ## `occam` (top level)
 
-Re-exports `OccamClient`, `REVOCATION_REASONS`, `AUDIT_LEGACY_DETAILS_MARKER`,
-`AUDIT_KEY_DESTROYED_MARKER`,
-`FAIL_CODES` and `CA_ROTATION_MODES` and
-`ROOT_ROTATION_MODES` (1.1.0; all from `occam.client`),
-`verify`, `VerifyOptions`, `AttestationResult`, `audience_from_discovery`,
-`fetch_jwks`, `revocation_url`, `require_signed_policy`, `require_snp_tcb`,
-`check_revocation`, `check_certificate_revocation`, `RevocationStatus`,
-`ResultLifetime` and `result_lifetime_from_discovery` and `discover`, `require_gpu`, `verify_release_receipt`,
-`ReleaseReceipt`, `release_receipt_name_commitment` and
-`RELEASE_RECEIPT_TYP` (from `occam.verify`),
-`measurement_hex` and `MEASUREMENT_HEX_LENGTHS` (from `occam.measurement`)
-and the seven errors (`StreamEnded` among them).
+Re-exports exactly the 43 names of `occam.__all__`, from `occam.client`:
+`AUDIT_KEY_DESTROYED_MARKER`, `AUDIT_LEGACY_DETAILS_MARKER`,
+`CA_ROTATION_MODES`, `FAIL_CODES`, `ROOT_ROTATION_MODES`,
+`REVOCATION_REASONS`, `SIGNATURE_RETRIES` and `OccamClient`; from
+`occam.fail_codes`: `explain_fail_code`; from `occam.measurement`:
+`MEASUREMENT_HEX_LENGTHS` and `measurement_hex`; from `occam.verify`:
+`RELEASE_RECEIPT_TYP`, `AttestationResult`, `ReleaseReceipt`,
+`ResultLifetime`, `RevocationStatus`, `VerifyOptions`,
+`audience_from_discovery`, `check_certificate_revocation`,
+`check_revocation`, `discover`, `fetch_jwks`,
+`release_receipt_name_commitment`, `require_gpu`, `require_signed_policy`,
+`parse_snp_tcb_floor_by_generation`, `require_snp_tcb`, `snp_platform_of`,
+`require_tcb_posture`, `result_lifetime_from_discovery`, `revocation_url`,
+`verify_release_receipt` and `verify_result` (`occam.verify.verify`); and
+ten error classes, `ApiError`, `AuthError`, `NotFound`,
+`OccamConnectionError`, `OccamError`, `PolicyNotPassed`,
+`RevocationCheckFailed`, `SignatureNotConfirmed`, `StreamEnded` and
+`VerificationError` (each in [Errors](#errors-occamerrors),
+`PolicyNotPassed` defined in `occam.verify`). `occam.verify` stays the
+module: its `verify` is exported as `verify_result`.
+`occam.relying_party_nonce` (`new`, `check`,
+`require`, `NonceRefused`; the form the service carries a Relying Party
+nonce in, 11 to 86 characters of base64url) is imported with the package.
 `occam.signer_evidence`, `occam.tenant_signing`, `occam.secret_split`,
 `occam.secret_wrap`, `occam.tdx_measurement`, `occam.tdx_image`,
 `occam.enable_signed_policies`, `occam.enrolment_credential`,
 `occam.firmware`, `occam.image`, `occam.share_releaser` and
-`occam.relying_party_nonce` (`new`, `check`,
-`require`, `NonceRefused`; the form the service carries a Relying Party
-nonce in, 11 to 86 characters of base64url) and `occam.attest_binding`
-(the quote's binding of a Relying Party nonce) must be imported explicitly.
+`occam.attest_binding` (the quote's binding of a Relying Party nonce) must
+be imported explicitly.
 Importing `occam.verify` needs no credential, on purpose.
 
 | Symbol | Signature | Example |
@@ -104,6 +117,8 @@ Importing `occam.verify` needs no credential, on purpose.
 | `VerificationError` | a token, a signed-policy claim or a signer evidence did not verify, or a discovery document or a network helper's base URL was refused; the message names the rule | none |
 | `RevocationCheckFailed(message, *, status=None)` | subclass of `VerificationError`: a revocation lookup gave no answer - a 503, any other status, the service not reached, or a body that is not its answer about the object asked. Never to be read as not revoked | `.status` (the HTTP status, or `None`) |
 | `StreamEnded` | the server closed the revocation stream, which never ends on its own; reconnect with `Last-Event-ID` | none |
+| `PolicyNotPassed(policy_result, fail_code=None)` | subclass of `VerificationError`, defined in `occam.verify`: `verify_result` read a genuine result whose `policy_result` is not `pass`, the service having refused the enclave (`VerifyOptions(allow_failed=True)` returns such a result to inspect it instead) | `.policy_result`, `.fail_code` (`None` when absent) |
+| `SignatureNotConfirmed(message, *, what, tenant_id, epoch, state=None, cause=None, unsigned=None, remedy="")` | `submit_policy_signature_confirmed` or `submit_whitelist_signature_confirmed`: a submission had no answer, or a 502, 503 or 504, and reading the state back did not show it stored (the retries spent, the state unreadable, or another signature moved the epoch). A 4xx of the first submission is raised as the `ApiError` it is ([A signature confirmed through a transient failure](#a-signature-confirmed-through-a-transient-failure)) | `.what` (`"policy set"` or `"enrolment whitelist"`), `.tenant_id`, `.epoch`, `.state` (the last state read back, or `None`), `.cause`, `.unsigned` (`True` when that state matches no signature), `.remedy` |
 
 ```python
 try:
@@ -256,7 +271,7 @@ Standard library only.
 |---|---|---|
 | `packaged_baseline`, `load_baseline` | `packaged_baseline() -> Baseline`: the baseline this SDK release ships; `load_baseline(data: bytes \| str) -> Baseline`: yours, every key checked (`ValueError` naming the rule). `Baseline`: `revision, issued, digest` (SHA-256 of the bytes, the digest a claim names), `amd` entries (`id, cves, published, summary, source, fixed` per generation `{firmware, sev_firmware, min}`), `intel_of_interest`, and since revision 3 `tdx_platforms` (`{fmspc: {tcb_evaluation, tdx_modules, source}}`) and `intel_tdx` (`IntelEntry`: `id, cves, published, summary, source, fixed` per covered FMSPC, a `TdxFix` `{tcb_date, tcb_evaluation, min}`, `min` naming `sgx`, `pcesvn`, `tdx`, `tdx_module`), `.entry(id)` (an `IntelEntry` for an Intel advisory) | `packaged_baseline().entry("AMD-SB-3059").fixed["Turin"].min == {"snp": 8}` |
 | `required_tcb` | `required_tcb(baseline, generation) -> (dict, list[str])`: the TCB a platform of that generation needs to meet every bulletin, and the bulletins that give no value for it | `required_tcb(b, "Turin")` |
-| `snp_posture`, `tdx_posture` | `snp_posture(baseline, generation, snp_tcb) -> dict`, `tdx_posture(baseline, intel_tcb) -> dict` (`intel_tcb` is `cpu_claims.intel_tcb`, its FMSPC, PCK SGX components, PCESVN and `tee_tcb_svn`; an FMSPC not covered gives `unknown`): the claim recomputed, by one verdict rule | `snp_posture(b, "Turin", r.snp_tcb)["verdict"]`, `tdx_posture(b, r.intel_tcb)["verdict"]` |
+| `snp_posture`, `tdx_posture` | `snp_posture(baseline, generation, levels) -> dict` (`levels` is `cpu_claims.snp_tcb`), `tdx_posture(baseline, intel_tcb) -> dict` (`intel_tcb` is `cpu_claims.intel_tcb`, its FMSPC, PCK SGX components, PCESVN and `tee_tcb_svn`; an FMSPC not covered gives `unknown`): the claim recomputed, by one verdict rule | `snp_posture(b, "Turin", r.snp_tcb)["verdict"]`, `tdx_posture(b, r.intel_tcb)["verdict"]` |
 | `read_claim` | `read_claim(value) -> Posture`: a claim read and checked (an unknown key ignored, a known one malformed refused) | `read_claim(r.tcb_posture).verdict` |
 | `list_advisories` | `list_advisories(result, baseline=None, *, generation=None) -> list[Advisory]`: each bulletin as the claim and the recomputation say it; `Advisory`: `id, status, cves, url, missing, claim_status, recomputed_status, firmware, sev_firmware, of_interest`, `tcb_date` (TDX: the date of Intel's level that fixes it), `.disagrees` | `[a for a in list_advisories(r) if a.disagrees]` |
 | `generation_baseline`, `right_firmware` | `generation_baseline(baseline, generation) -> Optional[dict]`: the component-wise highest `min` of every bulletin giving a value for that generation, `None` when none does; `right_firmware(baseline) -> list[dict]`: per generation (`Milan`, `Genoa`, `Turin`) that TCB, the firmware (PI) and SEV firmware names its bulletins give, the bulletins naming it and those without a value; `tdx_platform_min(baseline, fmspc) -> Optional[dict]` and `right_tdx(baseline) -> list[dict]`: the same for Intel TDX, per covered FMSPC | `right_firmware(packaged_baseline())`, `right_tdx(packaged_baseline())` |
@@ -793,7 +808,7 @@ certificate it replaces; the service refuses it as a request reason
 (`400`), so it is not in the tuple.
 
 `FAIL_CODES` - the refusal codes of
-`occam_shared::fail_code::FailCode` (37 in 1.1.0,
+`occam_shared::fail_code::FailCode` (37,
 `tcb_posture_behind` among them, `unclassified` the last; among them `tee_type_refused` and the GPU codes, such as
 `gpu_count_below_minimum`, `gpu_devtools_mode_refused`,
 `gpu_tcb_status_not_accepted` and `gpu_driver_version_unreadable`), in its
@@ -837,14 +852,14 @@ calls the API: none assumes a client.
 | `ci/github-actions.yml` | a CI job: `occam-image verify`, then `verify_decision_plane.py` and `relying_party_verify.py` | not run |
 | `relying_party_verify.py --issuer … --token-file … (--nonce … or --no-nonce) [--audience …] [--measurement <96 or 64 hex, whole>] [--policy-signer … --policy-digest name=… --min-set-epoch …] [--check-revocation] [--allow-http]` | discovery → JWKS → `verify` → checks | a local issuer only. `--audience` defaults to the discovery document's (`audience_from_discovery`) |
 | `verify_decision_plane.py --issuer … --measurement <96 hex> … [--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--token-file … --audience … --nonce … or --no-nonce] [--allow-http]` | the signer evidence of the result header's `kid` with `--token-file` (the guest that signed it), of the answering guest without; then the result against that key only | a local stub only, for its refusals (a plain-`http` issuer, an `okms` document); its accepting path has not run |
-| `onboard_tenant.py --cp … [--tenant-id …] [--client-secret-file F [--client-id ID]] --key … [--key-password-file F] [--create-key] --policies … --policy … [--tcb-policy …] [--tee-type SEV_SNP\|TDX] (--measurement HEX \| (--ovmf … \| --firmware REF) [--kernel … --initrd … --cmdline …] [--vcpus … --vcpu-type …] [--memory … --acpi-dir …] [--tdx-image F] [--root-hash HEX] [--require-measured-root]) [--require-signed-whitelist] [--issue-credential F [--credential-lifetime 30d] [--credential-max-nodes 1] [--credential-label L] [--replace-credential]] [--gpu-required [--gpu-model M]... [--gpu-min-count N] [--gpu-isolation K]... [--gpu-min-driver X] [--gpu-vbios V]...] [--insecure] [--retries N]` | measure (or take an `observed` value with `--measurement`) → define → sign in the safe order; `--policies` a list or `{"policies": [...]}`, written back in its own shape; secrets from files; `--firmware` fetches the published firmware in place of `--ovmf`; `--issue-credential` also issues the image's enrolment credential, written 0600 with its `.meta` | run against the live service on SEV-SNP and on TDX (`--tdx-image`) |
-| `withdraw_measurement.py --cp … [--tenant-id …] [--client-secret-file F [--client-id ID]] --key … [--key-password-file F] --policies … (--measurement <96 hex, or 64 for a pre-cutover row> \| --unused [--keep HEX …] [--apply]) [--revoke-stale] [--retire-emptied [--abandon-secret NAME …]] [--vouch-row HEX …] [--insecure] [--retries N]` | check `enclaves_using` and that no policy would be emptied; a stale enclave stops it unless `--revoke-stale`, which re-reads each (still `stale`), revokes it and reads the count again (0); a policy the value is the only measurement of stops it unless `--retire-emptied`, which **retires** that policy (one-way, value kept, `"retired": true` written back) - refused (exit 3, nothing changed) while it holds a secret not named with `--abandon-secret`; a retired policy is left as it is → policies, set re-signed → row removed, whitelist re-signed | run against the live service, `--revoke-stale` and `--retire-emptied` included |
-| `retire_policy.py --cp … [--tenant-id …] [--client-secret-file F [--client-id ID]] --key … [--key-password-file F] --policies … --policy NAME [--insecure] [--retries N]` | retire the policy (`POST /policies/{id}/retire`) → `"retired": true` written to your file at once → for a signed tenant, digests compared and the set re-signed at the next epoch | run against the live service (an image's policy retired and the set re-signed) |
-| `resign_policies.py --cp … [--tenant-id …] [--client-secret-file F [--client-id ID]] --key … [--key-password-file F] --policies … [--apply NAME … \| --delete NAME] [--drop-deleted-retired] [--dry-run] [--insecure] [--retries N]` | sign the stored set again when every stored policy is your definition; `--apply NAME` (repeatable) creates or updates that policy from your file, `--delete NAME` deletes it, and the set is signed at once; `--drop-deleted-retired` drops from your file a retired policy the service no longer holds | run against the live service (it signed a stored set again, ending the refusals after a policy was deleted from the dashboard) |
-| `set_policy_gpu.py --cp … [--tenant-id …] [--client-secret-file F [--client-id ID]] --key … [--key-password-file F] --policies … --policy NAME (--gpu-required [--gpu-model M]... [--gpu-min-count N] [--gpu-isolation K]... [--gpu-min-driver X] [--gpu-vbios V]... \| --remove) [--dry-run] [--insecure]` | set, change or remove an existing policy's GPU part in your file, then write it and sign the set with `resign_policies.py --apply`'s code; the file written back once that succeeded; refused for a policy naming any type but the composite ones | a local stub of the service only |
-| `release_split_secret.py store --cp … --name … --policy-id … [--tenant-id …] [--client-id ID] [--client-secret-file F] --in … --kept-out … [--require-gpu-evidence] [--insecure]` / `release --issuer … [--audience …] --token-file … (--nonce … or --no-nonce) --kept … --out … [--tenant …] [--measurement …] [--policy-signer …] [--require-gpu N [--gpu-hwmodel H]...] [--check-revocation] [--allow-http]` | split and store (`--require-gpu-evidence`: read back, deleted again on a service that does not hold it); verify and write your share (`--require-gpu`: `occam.verify.require_gpu`) | a local issuer only (the GPU options against the composite fixture's claims) |
+| `onboard_tenant.py --cp … --client-id ID [--tenant-id …] [--client-secret-file F] --key … [--key-password-file F] [--create-key] --policies … --policy … [--tcb-policy …] [--tee-type SEV_SNP\|TDX] (--measurement HEX \| (--ovmf … \| --firmware REF) [--kernel … --initrd … --cmdline …] [--vcpus … --vcpu-type …] [--memory … --acpi-dir …] [--tdx-image F] [--root-hash HEX] [--require-measured-root]) [--require-signed-whitelist] [--issue-credential F [--credential-lifetime 30d] [--credential-max-nodes 1] [--credential-label L] [--replace-credential]] [--gpu-required [--gpu-model M]... [--gpu-min-count N] [--gpu-isolation K]... [--gpu-min-driver X] [--gpu-vbios V]...] [--insecure] [--retries N]` | measure (or take an `observed` value with `--measurement`) → define → sign in the safe order; `--policies` a list or `{"policies": [...]}`, written back in its own shape; secrets from files; `--firmware` fetches the published firmware in place of `--ovmf`; `--issue-credential` also issues the image's enrolment credential, written 0600 with its `.meta` | run against the live service on SEV-SNP and on TDX (`--tdx-image`) |
+| `withdraw_measurement.py --cp … --client-id ID [--tenant-id …] [--client-secret-file F] --key … [--key-password-file F] --policies … (--measurement <96 hex, or 64 for a pre-cutover row> \| --unused [--keep HEX …] [--apply]) [--revoke-stale] [--retire-emptied [--abandon-secret NAME …]] [--vouch-row HEX …] [--insecure] [--retries N]` | check `enclaves_using` and that no policy would be emptied; a stale enclave stops it unless `--revoke-stale`, which re-reads each (still `stale`), revokes it and reads the count again (0); a policy the value is the only measurement of stops it unless `--retire-emptied`, which **retires** that policy (one-way, value kept, `"retired": true` written back) - refused (exit 3, nothing changed) while it holds a secret not named with `--abandon-secret`; a retired policy is left as it is → policies, set re-signed → row removed, whitelist re-signed | run against the live service, `--revoke-stale` and `--retire-emptied` included |
+| `retire_policy.py --cp … --client-id ID [--tenant-id …] [--client-secret-file F] --key … [--key-password-file F] --policies … --policy NAME [--insecure] [--retries N]` | retire the policy (`POST /policies/{id}/retire`) → `"retired": true` written to your file at once → for a signed tenant, digests compared and the set re-signed at the next epoch | run against the live service (an image's policy retired and the set re-signed) |
+| `resign_policies.py --cp … --client-id ID [--tenant-id …] [--client-secret-file F] --key … [--key-password-file F] --policies … [--apply NAME … \| --delete NAME] [--drop-deleted-retired] [--dry-run] [--insecure] [--retries N]` | sign the stored set again when every stored policy is your definition; `--apply NAME` (repeatable) creates or updates that policy from your file, `--delete NAME` deletes it, and the set is signed at once; `--drop-deleted-retired` drops from your file a retired policy the service no longer holds | run against the live service (it signed a stored set again, ending the refusals after a policy was deleted from the dashboard) |
+| `set_policy_gpu.py --cp … --client-id ID [--tenant-id …] [--client-secret-file F] --key … [--key-password-file F] --policies … --policy NAME (--gpu-required [--gpu-model M]... [--gpu-min-count N] [--gpu-isolation K]... [--gpu-min-driver X] [--gpu-vbios V]... \| --remove) [--dry-run] [--insecure]` | set, change or remove an existing policy's GPU part in your file, then write it and sign the set with `resign_policies.py --apply`'s code; the file written back once that succeeded; refused for a policy naming any type but the composite ones | a local stub of the service only |
+| `release_split_secret.py store --cp … --name … --policy-id … --client-id ID [--tenant-id …] [--client-secret-file F] --in … --kept-out … [--require-gpu-evidence] [--insecure]` / `release --issuer … [--audience …] --token-file … (--nonce … or --no-nonce) --kept … --out … [--tenant …] [--measurement …] [--policy-signer …] [--require-gpu N [--gpu-hwmodel H]...] [--check-revocation] [--allow-http]` | split and store (`--require-gpu-evidence`: read back, deleted again on a service that does not hold it); verify and write your share (`--require-gpu`: `occam.verify.require_gpu`) | a local issuer only (the GPU options against the composite fixture's claims) |
 | `k8s_pod_identity.py pod [--socket /run/occam-pod/pod.sock] --out F --key-out F` / `verify --issuer … --audience … --decision-plane-measurement HEX96 … --answer F --cluster-ca F --namespace … --pod-uid … --pod-key-spki F --image … --node-measurement … [--snp-tcb-floor FLOOR] [--min-dp-snp-tcb FLOOR]` | in the pod, asks the node for the pod's result (`request_pod_attestation`); at the Relying Party, verifies it (`verify_pod_result`) | see `occam.k8s_pod` above |
-| `occam_image.py <build\|register\|verify\|releaser\|profiles\|weights> …` | the same as the `occam-image` command, from a checkout | see [`occam-image`](#the-occam-image-command) |
+| `occam_image.py <build\|register\|verify\|releaser\|profiles\|nova-profile\|nova-commands\|weights> …` | the same as the `occam-image` command, from a checkout | see [`occam-image`](#the-occam-image-command) |
 
 ## The `occam-image` command
 
@@ -852,16 +867,37 @@ calls the API: none assumes a client.
 cVM (Confidential VM) image from an Ubuntu cloud QCOW2, and runs the share
 releaser for a split-key image. The full procedure, its outputs and its
 refusals are on [Build a cVM image](10-build-a-confidential-vm-image.md).
-`occam-image --version` prints the builder's version.
+`occam-image --version` prints the SDK's version and the image builder's
+(`occam-image <version> (builder <version>)`).
 
 | Subcommand | Arguments, as the parser declares them | Does |
 |---|---|---|
-| `build` | `--qcow2 F --profile NAME\|FILE --key-mode whole\|split\|customer [--acknowledge-operator-access] --cp URL --tenant UUID --region REGION --agent F --out DIR` (all required), and `--ovmf F` or `--firmware [REF]`, `[--ca-cert F] [--share-releaser-url URL] [--data-size 4G] [--kernel-version V] [--image-id 12HEX] [--net dhcp\|static:<cidr>,<gw>,<dns>] [--ephemeral] [--build-container] [--container-image I] [--docker docker] [--uid N] [--gid N] [--dry-run] [--secret NAME=PATH]… [--secret-value NAME=FILE]… [--plain-volume NAME=PATH:SIZE[:follow-symlinks]]… [--weights-size S \| --weights-image F --weights-root-hash HEX [--weights-cpu-dev]]` | runs the pinned builder container (`--privileged`) over the QCOW2; `--dry-run` prints the `docker` command; `--secret` names an application secret the running agent claims, checked by the builder's own rule before any container; since 1.1.0: `--key-mode whole` refused without `--acknowledge-operator-access` (the operator can open a key stored whole), `--key-mode customer` (oCCAM stores no value; needs `--share-releaser-url`, refused on a GPU profile), and `--secret-value NAME=FILE`, an application secret's value read here so that its commitment is measured into the image; without it that secret is measured as uncommitted, a value the host can still substitute in the key modes split and customer. |
-| `verify` | `OUT [--ovmf F \| --firmware [REF] [--cp URL] [--ca-cert F \| --insecure]]` | recomputes what can be recomputed from the outputs; with the firmware, the measurement (`sev-snp-measure` for SEV-SNP, needs the `image` extra; the builder's `tdx_launch` for TDX). `--firmware` takes the control plane from the image's `manifest.json` unless `--cp` is given |
-| `register` | `OUT --cp URL --client-secret-file F --key tenant.pem --policies F` (required), and `--ovmf F` or `--firmware [REF]`, `--client-id ID` (required), `[--tenant-id UUID] [--key-password-file F] [--tcb-policy standard] [--listen ADDR:PORT] [--ca-cert F \| --insecure] [--replace-secrets] [--kept-elsewhere] [--credential-out F [--credential-lifetime 30d] [--credential-max-nodes N]] [--secret-value NAME=FILE]… [--ci-api-keys-unsigned] [--weights-cpu-dev] [--retries N]` | has the **service** compute the measurement (`source = build` with `root_hash`), refuses a value different from the builder's and a `--cp` other than the image's, signs policy `image-<id>` and both sets, uploads the disk keys and the application secrets' values as `<id>-NAME`, writes `OUT/registration.json`; `--credential-out` issues the image's enrolment credential; requires only the files it reads (`manifest.json`, `cmdline`, `vmlinuz`, `initrd.img`, the key files it uploads), checks a split image's `keys/*.kept` before writing anything, and `--kept-elsewhere` skips that check where your shares are not kept (refused for a whole-key image); `--ca-cert` reaches a control plane under a private CA - the token request, every call and `--firmware` through it, the releaser commands it prints carrying it - and is refused with `--insecure`; since 1.1.0: a whole image's keys stored with `acknowledge_operator_access`, a `customer` image's stored nowhere (an image whose `<id>-*` secrets the service holds refused, an application secret's value written to `keys/NAME.kept`), the image's key mode declared on `image-<id>` before anything is stored, a `--secret-value` whose commitment is not the manifest's refused before anything is written, and `--secret-value ci-api-keys=FILE` signed with `--key` before it is stored (`--ci-api-keys-unsigned` stores it as given, for an inference image built before 1.1.0) |
-| `releaser` | `OUT (--decision-plane-measurement HEX96 … \| --decision-plane-measurement-from-cp \| --release-key F … (--release-statements PATH \| --release-log DIR\|URL [--min-statement-age DAYS --release-log-state F] [--release-log-min-index N] [--max-statement-age DAYS])) [--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--listen ADDR:PORT] [--print-systemd-unit] [--ca-cert F] [--gpu-hwmodel H] [--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]]` | runs `occam-share-releaser` for a split image from `OUT/registration.json` and `OUT/keys/*.kept`, the application secrets' shares included; `--listen` defaults to the host and port of the image's `--share-releaser-url`; `--decision-plane-measurement-from-cp` is trust on first use (`evidence_measurement`) - prefer pinning; `--ca-cert` fetches the decision plane's evidence through that CA, in the trust on first use and in the share releaser it starts, and the printed unit carries it as an absolute path; for a `customer` image (1.1.0) it passes `--customer-keys`, `--tenant`, `--measurement` and `--policy-signer` and refuses `--decision-plane-measurement-from-cp`; `--release-key` and the release log as for `occam-share-releaser` below |
-| `profiles` | none | lists the launch profiles (the checkout's, else the package's copy) |
+| `build` | `--qcow2 F --profile NAME\|FILE --key-mode whole\|split\|customer\|okms [--acknowledge-operator-access] --cp URL --tenant UUID --region REGION --agent F --out DIR` (all required), and `--ovmf F` or `--firmware [REF]`, `[--ca-cert F] [--share-releaser-url URL] [--split-signer THUMBPRINT] [--data-size 4G] [--kernel-version V] [--image-id 12HEX] [--net dhcp\|static:<cidr>,<gw>,<dns>] [--ephemeral] [--target image-guest\|nova [--nova-custom-cpu]] [--build-container] [--container-image I] [--docker docker] [--uid N] [--gid N] [--dry-run] [--secret NAME=PATH]… [--secret-value NAME=FILE]… [--plain-volume NAME=PATH:SIZE[:follow-symlinks]]… [--weights-size S \| --weights-image F --weights-root-hash HEX [--weights-cpu-dev]]`; with `--key-mode okms`, `--okms-url URL --okms-key-id UUID --okms-client-cert F --okms-client-key F [--okms-ca-cert F \| --okms-insecure-http]` and `--build-container` | runs the pinned builder container (`--privileged`) over the QCOW2; `--dry-run` prints the `docker` command; `--secret` names an application secret the running agent claims, checked by the builder's own rule before any container; since 1.1.0: `--key-mode whole` refused without `--acknowledge-operator-access` (the operator can open a key stored whole), `--key-mode customer` (oCCAM stores no value; needs `--share-releaser-url`, refused on a GPU profile), and `--secret-value NAME=FILE`, an application secret's value read here so that its commitment is measured into the image; without it that secret is measured as uncommitted, a value the host can still substitute in the key modes split and customer. `--split-signer THUMBPRINT` (split mode): your tenant key's RFC 7638 thumbprint, measured, so that the cVM takes an application secret given no `--secret-value` only signed by that key, which `register` does; required in that mode for such a secret. `--key-mode okms` (**experimental**, built and tested against a test OKMS only, never run against an OVHcloud OKMS): oCCAM stores nothing, the image's keys travel in the image encrypted under your OKMS key (`--okms-key-id`, one per image), which releases them to an attested cVM; `--okms-ca-cert` is required for an `https` OKMS, `--okms-insecure-http` admits an `http` one for testing only. `--target nova`: an OpenStack Nova direct kernel boot (SEV-SNP, `--net dhcp`), the manifest naming the Glance images and properties, the enrolment credential the instance's user data; `--nova-custom-cpu` for a profile naming `snp.vcpu_type`, the compute host running Nova's `cpu_mode = custom` with that model (without it such a profile is refused; Nova's default `-cpu host` needs a profile with `snp.vcpu_sig`, `nova-profile`). |
+| `verify` | `OUT [--ovmf F \| --firmware [REF] [--cp URL] [--ca-cert F \| --insecure]] [--independent [--tdx-measure PATH]] [--json]` | recomputes what can be recomputed from the outputs; with the firmware, the measurement (`sev-snp-measure` for SEV-SNP, needs the `image` extra; the builder's `tdx_launch` for TDX). `--firmware` takes the control plane from the image's `manifest.json` unless `--cp` is given. `--independent` also recomputes the measurement with a tool oCCAM did not write: virtee's `tdx-measure` for TDX, register by register (`sev-snp-measure` is already one for SEV-SNP); `--tdx-measure PATH` names that binary when it is not on `PATH`. `--json` (1.1.2) prints the checks as a JSON list of `{"status", "name", "detail"}` (`status` `PASS`, `FAIL`, ...; `detail` empty when there is none) instead of the text lines; the exit code is unchanged, 1 when a check is `FAIL`, else 0 |
+| `register` | `OUT --cp URL --client-secret-file F --key tenant.pem --policies F` (required), and `--ovmf F` or `--firmware [REF]`, `--client-id ID` (required), `[--tenant-id UUID (or --tenant)] [--key-password-file F] [--tcb-policy standard] [--listen ADDR:PORT] [--ca-cert F \| --insecure] [--replace-secrets] [--kept-elsewhere] [--credential-out F [--credential-lifetime 30d] [--credential-max-nodes N]] [--secret-value NAME=FILE]… [--ci-api-keys-unsigned] [--weights-cpu-dev] [--okms-min-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--retries N]` | has the **service** compute the measurement (`source = build` with `root_hash`), refuses a value different from the builder's and a `--cp` other than the image's, signs policy `image-<id>` and both sets, uploads the disk keys and the application secrets' values as `<id>-NAME`, writes `OUT/registration.json`; `--credential-out` issues the image's enrolment credential; requires only the files it reads (`manifest.json`, `cmdline`, `vmlinuz`, `initrd.img`, the key files it uploads), checks a split image's `keys/*.kept` before writing anything, and `--kept-elsewhere` skips that check where your shares are not kept (refused for a whole-key image); `--ca-cert` reaches a control plane under a private CA - the token request, every call and `--firmware` through it, the releaser commands it prints carrying it - and is refused with `--insecure`; since 1.1.0: a whole image's keys stored with `acknowledge_operator_access`, a `customer` image's stored nowhere (an image whose `<id>-*` secrets the service holds refused, an application secret's value written to `keys/NAME.kept`), the image's key mode declared on `image-<id>` before anything is stored, a `--secret-value` whose commitment is not the manifest's refused before anything is written, and `--secret-value ci-api-keys=FILE` signed with `--key` before it is stored (`--ci-api-keys-unsigned` stores it as given, for an inference image built before 1.1.0); `--okms-min-snp-tcb`, for an `okms` image (SEV-SNP), writes that committed TCB floor into `OUT/okms-policy.json`, the policy to set on your OKMS key |
+| `releaser` | `OUT (--decision-plane-measurement HEX96 … \| --decision-plane-measurement-from-cp \| --release-key F … (--release-statements PATH \| --release-log DIR\|URL [--min-statement-age DAYS --release-log-state F] [--release-log-min-index N] [--max-statement-age DAYS])) [--min-dp-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--listen ADDR:PORT] [--print-systemd-unit] [--ca-cert F] [--gpu-hwmodel H]… [--min-snp-tcb BL,TEE,SNP,UCODE[,FMC]] [--show-advisories] [--refuse-advisory ID]… [--require-posture current]` | runs `occam-share-releaser` for a split image from `OUT/registration.json` and `OUT/keys/*.kept`, the application secrets' shares included; `--listen` defaults to the host and port of the image's `--share-releaser-url`; `--decision-plane-measurement-from-cp` is trust on first use (`evidence_measurement`) - prefer pinning; `--ca-cert` fetches the decision plane's evidence through that CA, in the trust on first use and in the share releaser it starts, and the printed unit carries it as an absolute path; for a `customer` image (1.1.0) it passes `--customer-keys`, `--tenant`, `--measurement` and `--policy-signer` and refuses `--decision-plane-measurement-from-cp`; `--release-key` and the release log as for `occam-share-releaser` below; `--min-snp-tcb` (a SEV-SNP image; refused for a TDX one), `--show-advisories`, `--refuse-advisory ID` and `--require-posture current` are handed to the share releaser, as for `occam-share-releaser` |
+| `profiles` | `[--json]` | lists the launch profiles (the checkout's, else the package's copy); `--json` (1.1.2) prints them as a JSON list, each profile as the SDK reads it (`name`, `tee`, `vcpus`, `memory`, `ovmf` with its `sha256` and `source`, `snp`, `tdx`, `version`, `gpu` for a GPU profile, ...), and each TDX profile with `tdx_launch_problem`: `null` when its ACPI digests are an image launch, else the sentence the text listing prints after `REFUSED -` |
 | `weights pack` | `--model-dir DIR --out weights.img [--key-mode split\|whole] [--build-container] [--container-image I] [--docker docker] [--uid N] [--gid N] [--dry-run]` | the model owner's sealed weights volume for a GPU image; [Build a cVM image](10-build-a-confidential-vm-image.md) |
+| `nova-profile` | `--name NAME --vcpus N --memory SIZE --family F --model M --stepping S --out FILE` (all required) | writes a SEV-SNP launch profile for an OpenStack Nova compute host (`-cpu host`): `--family`, `--model` and `--stepping` read from the compute host's `/proc/cpuinfo`, `--vcpus` the flavor's, `--memory` with its unit (not measured); `--out` must not exist |
+| `nova-commands` | `OUT [--flavor F] [--network N] [--server NAME] [--credential FILE]` | prints the shell script that uploads an image built `--target nova` to Glance and launches a cVM: `--flavor` (its vCPUs the profile's, an ephemeral disk), `--network` (DHCP, a router for metadata), `--server` the server's name, `--credential` the enrolment credential handed as the instance's user data |
+
+Since 1.1.2, `build` and `weights pack` (not with `--dry-run`) look for
+`--docker` on `PATH` before anything else and stop with `docker not found on
+PATH: install Docker or pass --docker` when it is not there. When Docker
+cannot be reached (the daemon not running, or its socket not readable by
+this user) they stop with `Docker is not running or not reachable (docker
+said: ...): start it, or check that this user may use it`, Docker's own
+words in the parentheses; a builder image that is not on the machine is
+still `no container image ...: build it with --build-container, or load
+it`. A value refused while reading the inputs (a `ValueError`) stops the
+command with `[occam-image] STOPPED: <reason>` and exit 1, as every other
+refusal does, instead of a traceback. The builder container itself is built
+with `BUILDX_NO_DEFAULT_ATTESTATIONS=1` (printed on its `docker build`
+line), so that its image id, which the image records as the builder
+container's, is the same at every build of the same recipe, also under
+Docker's containerd image store. `--cp` of `build`, `register` and `verify` defaults to
+`OCCAM_CP`, `--client-id` of `register` to `OCCAM_CLIENT_ID`; `--insecure`
+prints its warning line ([Every command](#every-command)).
 
 ## The `occam-share-releaser` command
 
@@ -870,8 +906,10 @@ refusals are on [Build a cVM image](10-build-a-confidential-vm-image.md).
 releaser of your kept shares: options and behaviour on
 [Release secrets](05-release-secrets.md#serve-your-share-only-against-a-result-you-verified-and-wrap-it).
 Required: `--signer-evidence URL`, at least one `--decision-plane-measurement
-HEX96`, `--audience`, and one or more `--share NAME=FILE`. Optional:
-`--policy-signer`, `--min-set-epoch` (default 1), `--tenant`,
+HEX96` or one `--release-key FILE` (below; either, or both), `--audience`,
+and one or more `--share NAME=FILE`. Optional: `--issuer URL`, the `iss`
+your results carry (`https://<domain>/api`), checked only when given (an
+absent `--issuer` leaves `iss` unchecked), `--policy-signer`, `--min-set-epoch` (default 1), `--tenant`,
 `--measurement` (repeatable), `--listen` (default `127.0.0.1:8099`),
 `--ca-cert FILE` (the control plane's CA, when a private CA issued
 its certificate), `--insecure-jwks` (labs; refused with `--ca-cert`),
@@ -1015,6 +1053,72 @@ run as `python -m occam.<module>`, and ends its `--help` (and each
 subcommand's) with examples. Every command that calls the API requires
 `--client-id`, your tenant's OAuth client: none defaults to the operator's.
 
+Since 1.1.2:
+
+- **`OCCAM_CP` and `OCCAM_CLIENT_ID`.** Where a command takes them, `--cp`
+  defaults to the environment variable `OCCAM_CP` and `--client-id` to
+  `OCCAM_CLIENT_ID`, the way `--client-secret-file` falls back to
+  `OCCAM_CLIENT_SECRET`. A flag given on the command line wins over the
+  variable; an empty variable counts as unset; an option that was required
+  stays required when neither is given (`--help` says `default:
+  OCCAM_CP` or `OCCAM_CLIENT_ID`). A value taken from a variable is said
+  on standard error, one line each: `control plane from OCCAM_CP: <url>`,
+  `client id from OCCAM_CLIENT_ID: <id>`; nothing is said of a flag. A
+  control plane `occam-image register` or `verify` refuses (not the one the
+  image was built for) is named by where it came from: `OCCAM_CP <url> is
+  not the control plane image ...` or `--cp <url> is not ...`. `OCCAM_CP`
+  is read by `occam-agent
+  fetch`, `occam-credential` (every subcommand), `occam-doctor`,
+  `occam-firmware list`, `fetch`, `publish`, `usage` and `unpublish`,
+  `occam-image build`, `register` and `verify`, `occam-k8s node-image
+  build` and `occam-k8s-controller`. It is not read by `occam-firmware
+  verify` (`--sha256` or `--cp`, one or the other, so never implied),
+  `occam-dp-bundle`, `occam-host configure --openstack`,
+  `occam-release-log`, `occam-share-releaser`, nor by the `occam-k8s`
+  commands that take the control plane from the pool's `pool.json`.
+  `OCCAM_CLIENT_ID` is read by `occam-credential`, `occam-doctor`,
+  `occam-image register`, every `occam-k8s` command that calls the API, and
+  `occam-k8s-controller`; not by `occam-firmware`, whose `--client-id` is
+  an administrator's client. The SDK's classes read neither: `OccamClient`
+  takes its endpoint and `client_id` as arguments.
+- **`--tenant` and `--tenant-id` are one option**, either spelling, where a
+  command names the tenant it acts on or reads: `occam-credential issue`,
+  `list`, `require` and `policy`, `occam-doctor`, `occam-image register`,
+  every `occam-k8s` command that calls the API, `occam-k8s-controller` and
+  `occam-share-releaser`. Not on `occam-image build` and `occam-k8s
+  node-image build`, whose `--tenant` is the tenant measured into the
+  image: `--tenant-id` is refused there (exit 2).
+- **Ctrl-C** stops every console script with `interrupted` on standard
+  error and exit status **130** (128 + SIGINT), not a Python traceback,
+  but the two long-running services, which stop cleanly with exit **0** on
+  Ctrl-C: `occam-ci-proxy` once it listens, and `occam-k8s-controller`
+  once it watches (without `--once`; also on SIGTERM; exit 1 when its
+  stream reader had died before). What a command was doing is cut where it
+  was: run it again (the commands that write then sign say how to finish,
+  above).
+- **`--insecure`** (a lab only) prints one line on standard error when a
+  command runs with it: `warning: --insecure: TLS certificates are not
+  verified, the server is not authenticated (testing only)`. Every command
+  that takes `--insecure` prints it (`occam-credential`, `occam-doctor`,
+  `occam-firmware`, `occam-image register` and `verify`, `occam-k8s`,
+  `occam-k8s-controller`), and `occam-share-releaser --insecure-jwks` its
+  own: `warning: --insecure-jwks: TLS certificates are not verified when
+  the signer evidence is fetched, the control plane is not authenticated
+  (testing only)`; standard output is unchanged. `--insecure` with
+  `--ca-cert` is refused with one sentence, the same in every command that
+  takes both, before the warning is printed: `--insecure and --ca-cert:
+  give one or the other. ...` (exit 1, `occam-doctor` and
+  `occam-k8s-controller` 2).
+- **The public downloads are sent again on a transient failure**: the agent
+  package (`occam-agent fetch`, `occam.agent_package.fetch`), the release
+  log (`occam-release-log`, `occam.release_log`, the share releaser's
+  `--release-log URL`) and the decision plane's launch bundle
+  (`occam-dp-bundle`, `occam.dp_bundle`). Each `GET` is sent at most twice
+  more, after 1 s then 3 s, and only when no answer came (a connection
+  refused or reset, a timeout) or the answer was 502, 503 or 504; never on
+  another status (a 403 or 404 at once), a refused redirect, a TLS failure
+  (a certificate not verified, a handshake refused) or a body too large. The API client's own retries are `retries=` (below), unchanged.
+
 ## The `occam-agent` command
 
 `occam.agent_package`: `occam-agent fetch --cp https://<domain>
@@ -1054,7 +1158,10 @@ password and writes it to `--password-file` first. It reads the file back
 with its password and makes it sign before it says the key is written, then
 prints `occam.keys_cli.BACKUP_REMINDER`: the file and its password are the
 only way to sign for your tenant, to back up before registering. `occam-keys
-show tenant.pem [--password-file F]` prints them for an existing key.
+show tenant.pem [--password-file F] [--json]` prints them for an existing key;
+with `--json` (1.1.2), one JSON object, `{"public_key_sec1": "<130 hex>",
+"signer_thumbprint": "<thumbprint>"}`, the same values as
+`occam.tenant_signing.public_sec1_hex` and `signer_thumbprint`.
 
 ## The `occam-doctor` command
 
@@ -1067,6 +1174,11 @@ failed (a WARN does not fail), 1 otherwise. `--tenant` is for an
 administrator's client (its token names no tenant). `--json` prints the
 checks as a list of `{name, status, detail, remedy, code}`. Only `GET`
 requests, and the token request.
+
+Since 1.1.2 `--cp` defaults to `OCCAM_CP` and `--client-id` to
+`OCCAM_CLIENT_ID` (a flag wins), `--tenant-id` is the same option as
+`--tenant`, and `--insecure` prints its warning line on standard error
+([Every command](#every-command)).
 
 ## The `occam-credential` command
 
@@ -1093,6 +1205,21 @@ client), `--insecure` (a lab only).
 
 Exit 1 with the reason on a refusal; the credential is never printed.
 
+Since 1.1.2:
+
+- `--ca-cert FILE` (common to every subcommand): the control plane's CA
+  certificate (PEM), when a private CA issued its TLS certificate; the
+  token request and every call go through it. Refused with `--insecure`
+  (exit 1, `[!!] --insecure and --ca-cert: give one or the other. ...`),
+  before anything is sent.
+- `list --json` and `policy --json`: the listing (a JSON list, one object
+  per credential, `credential_id` among its keys) and the policy (a JSON
+  object, `tenant_id` among its keys). Both already print JSON; the flag
+  says so to a script and changes nothing in the output.
+- `--tenant-id` is the same option as `--tenant` (`issue`, `list`,
+  `require`, `policy`); `--cp` defaults to `OCCAM_CP`, `--client-id` to
+  `OCCAM_CLIENT_ID`, a flag winning ([Every command](#every-command)).
+
 ## The `occam-firmware` command
 
 `occam.firmware`: `list [--json]`, `fetch REF --out FILE`
@@ -1109,6 +1236,50 @@ subcommands, with the same administrator options: `usage SHA256 [--json]`
 [--acknowledge-not-recorded]` (a superseded firmware nothing uses; nothing is
 sent without `--yes`). Every subcommand that reaches the service takes `--cp`,
 `--ca-cert`, `--insecure` and `--allow-http`.
+
+## The `occam-host` command
+
+`occam.host`, run on the TEE server itself (Linux, as root), with the host
+scripts the package carries (`occam/_host/`, run by the `bash` on `PATH`).
+It never reboots and never touches the BIOS. The procedure:
+[Check and prepare a TEE server](../attestation-service/how-to/check-and-prepare-a-server.md).
+
+- `audit [--openstack] [--json]`: read-only. The platform audit (CPU,
+  kernel and its command line, the SEV-SNP or TDX state the kernel
+  reports, on a TDX host SGX, the registration with Intel and the quote
+  service, swap, the network services attestation needs, and since 1.1.2
+  section 9e, *Unattended upgrades (needrestart)*: PASS when
+  `/etc/needrestart/conf.d/occam.conf` keeps needrestart from restarting an
+  `occam-*` service after an unattended upgrade, INFO when needrestart is
+  not installed, WARN when the file is missing or differs, never a FAIL),
+  then what is left to do (on AMD each item `OK`, `TODO`, `REBOOT`, `BIOS`
+  or `REFUSED`, a `needrestart` item among them).
+  It ends with one verdict: `oCCAM READY - TEE type: <type>`, `oCCAM NOT
+  READY`, or `oCCAM PARTIAL` (no failed check, no TEE device yet). `--json`
+  prints one JSON document instead of the report: `verdict` (`READY`, `NOT
+  READY`, `PARTIAL`, or `unknown` when no verdict line was read),
+  `tee_type`, `counts`, `findings` (each FAIL and WARN line), `items` and
+  `left` (the AMD check's: `[]` and `null` on Intel) and `tcb_posture` (the
+  platform against the security bulletins, `null` when not judged). Exit 0
+  only when the audit said `oCCAM READY` and the check ran to its end.
+  `--openstack`: an OpenStack Nova SEV-SNP compute host (AMD only).
+- `configure [--openstack --cp URL] [--dry-run | --yes]`: prints its plan
+  (the platform script's dry run) and changes nothing without `--yes`;
+  with `--yes`, as root, the plan again, then applied. `--dry-run` prints
+  the plan alone. Without either it prints the plan and exits non-zero.
+  `--openstack` requires `--cp https://<domain>`, the control plane the
+  AmdSev firmware of a Nova-launched cVM is fetched from (`occam-firmware`,
+  verified by its SHA-256); `--cp` without `--openstack` is refused. Its
+  exit status is the scripts'. Run it again after the reboot it asks for.
+  Since 1.1.2, on AMD (with or without `--openstack`) it writes
+  `/etc/needrestart/conf.d/occam.conf` when needrestart is installed and
+  the file is missing or differs (the dry run prints its text); on Intel it
+  does not, and the audit's WARN gives the line to write by hand.
+- `scripts --out DIR [--force]`: writes the host scripts and the cVM
+  launcher `image-guest.sh` to `DIR`, to read or run by hand (`sudo
+  ./host-tee.sh --audit`); a file of the same name that differs is
+  overwritten only with `--force`.
+- `version`: the SDK's version and each script's SHA-256.
 
 ## The `occam-k8s-controller` command
 
@@ -1228,7 +1399,10 @@ argparse require `--to`, `--host`, `--host-image-dir`, `--image-guest`,
 usage error (exit 2) before anything is read or sent. Every
 subcommand that calls the
 service takes `--client-secret-file`, `--client-id` (required),
-`--tenant-id`, `--ca-cert` and `--insecure`; the control plane is the one the
+`--tenant-id`, `--ca-cert`, `--insecure` and `--retries N` (0 to 10,
+default 7: a request sent again on no answer or a 502, 503 or 504, never on
+a 4xx, a signature read back before it is sent again at the same epoch;
+0 turns it off); the control plane is the one the
 image was built for. Exit 0, 1 with `STOPPED` and the reason, 2 on a usage
 error. What the Kubernetes API declares is labelled `declared by the
 Kubernetes server, not attested` and decides nothing. `occam.k8s_controller.Kubectl.nodes`

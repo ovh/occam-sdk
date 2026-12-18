@@ -50,3 +50,12 @@ def pytest_configure(config: pytest.Config) -> None:
     why = refusal(cryptography.__version__, declared_minimum(pyproject.read_text(encoding="utf-8")))
     if why:
         pytest.exit(why, returncode=4)
+
+
+@pytest.fixture(autouse=True)
+def _no_occam_cp_or_client_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reads the developer's own `OCCAM_CP` or `OCCAM_CLIENT_ID`:
+    each would give `--cp` or `--client-id` to every command that takes it.
+    A test that wants one sets it."""
+    for name in ("OCCAM_CP", "OCCAM_CLIENT_ID"):
+        monkeypatch.delenv(name, raising=False)

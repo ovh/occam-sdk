@@ -330,6 +330,7 @@ def parser() -> argparse.ArgumentParser:
     return _cli.finish(ap, "occam-host")
 
 
+@_cli.interruptible
 def main(argv: list[str] | None = None) -> int:
     a = parser().parse_args(argv)
     try:

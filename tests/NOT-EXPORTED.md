@@ -7,8 +7,11 @@ the tests in this directory says nothing about what they cover.
 
 | Test file | Why it is not here |
 |---|---|
+| `test_agents_md.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_cli_options_documented.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_client.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
+| `test_docs_version.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
+| `test_fail_codes.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_firmware.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_getting_started.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |
 | `test_gpu_binding.py` | reads files of the source repository (the service, its tools or its deployment), which is not public |

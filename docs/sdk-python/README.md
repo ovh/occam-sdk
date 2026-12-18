@@ -1,7 +1,7 @@
 ---
 title: "oCCAM SDK kit for Python: start here"
 excerpt: "What you are handed, who does what, and the path from an empty tenant to a verified enclave and a released secret"
-updated: 2026-12-08
+updated: 2026-12-18
 status: built
 ---
 
@@ -10,9 +10,9 @@ status: built
 > **Status: built.** Every step of this kit has run through the SDK against
 > the live control plane on real hardware: steps 1 to 9 on AMD SEV-SNP
 > (AMD EPYC, Turin), Intel TDX enrolment and attestation (Intel Xeon), and
-> step 10 from a `pip`-installed `occam-sdk` on both. The current release,
-> 1.1.0, installed from its wheel, passes the SDK's end-to-end checks against
-> the live service. What is not yet available is listed at the end of this
+> step 10 from a `pip`-installed SDK on both. A released wheel, installed
+> in a fresh environment, passed the SDK's end-to-end checks against the
+> live service. What is not yet available is listed at the end of this
 > page and of each page.
 
 ## What works today
@@ -118,27 +118,26 @@ on its own.
 | 3 | [Enrol your enclave](03-enrol-your-enclave.md) | a measured image, a signed whitelist and policy set, an enclave in `verified` |
 | 4 | [Verify results](04-verify-results.md) | a Relying Party check that refuses what it should |
 | 5 | [Release secrets](05-release-secrets.md) | a secret only your attested enclave can obtain, optionally split so that oCCAM holds half |
-| 6 | [SDK reference](06-api-reference.md) | every public symbol and command of `occam-sdk` 1.1.1 |
+| 6 | [SDK reference](06-api-reference.md) | every public symbol and command of the SDK |
 | 7 | [Troubleshooting](07-troubleshooting.md) | the real error texts, what causes each, and the fix |
 | 8 | [Limits and guarantees](08-limits-and-guarantees.md) | what is measured, what is not, and what the operator can and cannot do |
 | 9 | [Bind a node's disk](09-bind-a-node-disk.md) | optional: a node whose `/data` opens only after it attests, its key split 2-of-2 with your releaser, rotated and revoked by you |
 | 10 | [Build a cVM image](10-build-a-confidential-vm-image.md) | optional: your Ubuntu cloud QCOW2 turned by `occam-image` into a cVM (Confidential VM) whose encrypted, dm-verity-checked root and encrypted `/data` open only after it attests, its keys whole, split 2-of-2 or held by your releaser alone (key mode `customer`), and a fourth, `okms`, released by your own OKMS, not available yet (built and tested against a fake OKMS only) - whole, split and `customer` keys verified on real hardware, SEV-SNP and TDX |
-| 11 | [A pool of confidential Kubernetes nodes](11-kubernetes-nodes.md) | occam-sdk 1.1.0, run so far by the operator, not yet by a customer: `occam-k8s` builds a node image, registers it with its join secret, issues its credential, launches, lists and removes N nodes on your VM host, SEV-SNP or TDX, the Kubernetes server never trusted |
+| 11 | [A pool of confidential Kubernetes nodes](11-kubernetes-nodes.md) | since occam-sdk 1.1.0, run so far by the operator, not yet by a customer: `occam-k8s` builds a node image, registers it with its join secret, issues its credential, launches, lists and removes N nodes on your VM host, SEV-SNP or TDX, the Kubernetes server never trusted |
 | - | [What you pin](trust-anchors.md) | the endpoint of each region, the agent package's signing key, the release log and its key: the values published outside the service, to check the service against |
+| 12 | [Confidential inference from an OpenAI client](12-confidential-inference-proxy.md) | since occam-sdk 1.1.0, its `Proxy` driven against a gateway, the command itself not yet run end to end: `occam-ci-proxy` on 127.0.0.1, your OpenAI client's `base_url` changed, every request encrypted to a key born in an attested VM, sent only after that VM is verified |
 | 13 | [Test your code](13-test-kit.md) | `occam.testing`: the offline vectors and an in-process stub control plane for your own tests, the client's timeout and retries, and the runnable examples that use them |
-| 12 | [Confidential inference from an OpenAI client](12-confidential-inference-proxy.md) | occam-sdk 1.1.0, its `Proxy` driven against a gateway, the command itself not yet run end to end: `occam-ci-proxy` on 127.0.0.1, your OpenAI client's `base_url` changed, every request encrypted to a key born in an attested VM, sent only after that VM is verified |
 
 ## What you need before you start
 
 **From the operator** (none of it is a secret except the client secret):
 
-- nothing for the **SDK** itself: you take it from the public repository,
-  `https://github.com/ovh/occam-sdk`, as the release's wheel
-  `ovhcloud_occam-1.1.1-py3-none-any.whl`, checked against the `SHA256SUMS` file
-  published beside it, or as a checkout ([Install](02-install-and-authenticate.md)).
+- nothing for the **SDK** itself: you install it from PyPI,
+  `python -m pip install ovhcloud-occam` (the package is `ovhcloud-occam`),
+  or from a checkout of the public repository `occam-sdk`,
+  `https://github.com/ovh/occam-sdk` ([Install](02-install-and-authenticate.md)).
   The example scripts the kit runs (`examples/onboard_tenant.py` and the
-  others) are not in the wheel: they are in the checkout and in the
-  release's sdist `ovhcloud_occam-1.1.1.tar.gz`;
+  others) are not in the wheel: they are in the checkout;
 - the **endpoint**, for example `https://<domain>`: the address of each
   region is published in [What you pin](trust-anchors.md), beside the other
   values you check the service against;
@@ -204,11 +203,16 @@ under `tee_types_refused`. See
 
 - The SDK: [its README](../../README.md), with
   runnable examples in its `examples/` directory.
-- The SDK's own commands (1.1.0): `occam-image`, which builds, verifies and
+- The SDK's own commands: `occam-image`, which builds, verifies and
   registers a cVM image and runs the releaser for it (step 10),
   `occam-share-releaser`, the reference share releaser (step 5),
-  `occam-credential`, your nodes' enrolment credentials (step 3), and
-  `occam-firmware`, the firmware the control plane publishes; and
+  `occam-credential`, your nodes' enrolment credentials (step 3),
+  `occam-firmware`, the firmware the control plane publishes,
+  `occam-keys`, your tenant signing key, `occam-secret`, a secret split
+  2-of-2 on your machine, and `occam-doctor`, a read-only diagnosis of your
+  setup (step 2); `occam-agent`, the agent package fetched and its
+  signature checked (step 10), and `occam-host`, which checks and prepares
+  a TEE server, on the server as root; and
   `occam-k8s`, `occam-k8s-controller` (chapter 11),
   `occam-ci-proxy` (chapter 12), `occam-dp-bundle`
   and `occam-release-log`, which fetch the decision plane's launch bundle

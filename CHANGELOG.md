@@ -4,6 +4,118 @@ All notable changes to `occam-sdk`. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 1.1.2
+
+**Alpha.** Interfaces can still change between releases. Nothing below
+changes a method, a module or a result; what a script that drives the
+commands may notice is said under *Command line*.
+
+### Confidential VM images
+
+- **The builder container is reproducible under Docker's containerd image
+  store.** `occam-image build --build-container` and `occam-image weights
+  pack --build-container` now build it with `BUILDX_NO_DEFAULT_ATTESTATIONS=1`
+  (shown on the `docker build` line). With BuildKit's default provenance
+  attestation, the builder's image id, which the image records as its
+  builder container, moved at every build under the containerd image store,
+  and with it the image's measurement, so two builds of one recipe never
+  matched. Docker's classic image store was not affected. An image already
+  built and registered keeps working and needs nothing. One built under the
+  containerd image store cannot be reproduced byte for byte: to have an
+  image whose measurement a rebuild confirms, build it again with this
+  release and register that build.
+- `build` and `weights pack` check Docker before they start, in a sentence:
+  `docker not found on PATH: install Docker or pass --docker`, or `Docker is
+  not running or not reachable (docker said: ...): start it, or check that
+  this user may use it`.
+- `occam-image profiles --json` prints the launch profiles as a JSON list,
+  each TDX profile with `tdx_launch_problem` (`null` when its ACPI digests
+  are an image launch). `occam-image verify --json` prints the checks as a
+  JSON list of `{status, name, detail}`; its exit code is unchanged.
+- A value refused while reading the inputs stops `occam-image` with
+  `[occam-image] STOPPED: <reason>` and exit 1, like every other refusal,
+  instead of a traceback.
+
+### Servers (`occam-host`)
+
+- **needrestart never restarts an oCCAM service.** After an unattended
+  upgrade, needrestart restarts the services still using a replaced
+  library, and could restart an `occam-*` unit: a releaser stopped, a cVM's
+  launcher run again. `occam-host configure` on an AMD SEV-SNP server (and
+  with `--openstack`) now writes `/etc/needrestart/conf.d/occam.conf` when
+  needrestart is installed, and the server's check lists a `needrestart`
+  item. `occam-host audit` has a new section, *9e. Unattended upgrades
+  (needrestart)*, in both modes: PASS with the file, INFO without
+  needrestart, a WARN when the file is missing or differs (never a FAIL).
+  On an Intel TDX server `configure` does not write it: the WARN gives the
+  one line to write by hand. The check compares the file's rules, not its
+  comments and blank lines: that one line alone is a PASS, any other rule
+  a WARN.
+
+### API client
+
+- **`occam.fail_codes`** says what each attestation `fail_code` means: its
+  cause, the remedy, whether retrying can help and who acts (the tenant,
+  the node owner or the operator). `occam.fail_codes.explain(code)`, also
+  `occam.explain_fail_code`, returns a `FailCodeInfo`, or `None` for a code
+  this release does not know (read it as `unclassified`). The
+  troubleshooting chapter's table of refusal codes is the same table.
+
+### Command line
+
+- **`OCCAM_CP` and `OCCAM_CLIENT_ID`** give `--cp` and `--client-id` to the
+  commands that take them, as `OCCAM_CLIENT_SECRET` gives the secret: `--cp`
+  to `occam-agent fetch`, `occam-credential`, `occam-doctor`,
+  `occam-firmware` (but `verify`), `occam-image build`, `register` and
+  `verify`, `occam-k8s node-image build` and `occam-k8s-controller`;
+  `--client-id` to `occam-credential`, `occam-doctor`, `occam-image
+  register`, every `occam-k8s` command that calls the API and
+  `occam-k8s-controller`. A flag on the command line wins. A value taken
+  from a variable is said on standard error, `control plane from OCCAM_CP:
+  <url>` or `client id from OCCAM_CLIENT_ID: <id>`: the control plane is
+  where the client secret is sent, and what `occam-image build` measures.
+  A control plane refused as not the image's is named `OCCAM_CP` when the
+  variable gave it. A command that refused a missing `--cp` or `--client-id` now
+  runs with the variable when it is set in its environment.
+- **`--tenant` and `--tenant-id` are one option** in `occam-credential`,
+  `occam-doctor`, `occam-image register`, `occam-k8s` (every command that
+  calls the API), `occam-k8s-controller` and `occam-share-releaser`. Not in
+  `occam-image build` and `occam-k8s node-image build`, whose `--tenant` is
+  measured into the image.
+- `occam-credential --ca-cert FILE` reaches a control plane under a private
+  CA; refused with `--insecure`. `occam-credential list --json` and
+  `policy --json` say that their output is JSON (it already was).
+  `occam-keys show --json` prints the public key and the signer thumbprint
+  as one JSON object.
+- **Ctrl-C** stops every command with `interrupted` on standard error and
+  exit status 130, not a traceback, but the two long-running services,
+  which stop cleanly with exit 0 on Ctrl-C: `occam-ci-proxy` once it
+  listens, `occam-k8s-controller` once it watches (without `--once`).
+- **`--insecure`** prints one warning line on standard error in every
+  command that takes it, and `occam-share-releaser --insecure-jwks` one of
+  its own; standard output is unchanged. A script that reads standard error
+  sees that line. `--insecure` with `--ca-cert` is refused with one
+  sentence, the same in `occam-credential`, `occam-doctor`,
+  `occam-firmware`, `occam-image`, `occam-k8s` and `occam-k8s-controller`,
+  before the warning: `--insecure and --ca-cert: give one or the other.
+  ...` (`occam-doctor` refuses it as a usage error, exit 2, before any
+  check).
+- `occam-image verify --firmware --json`: the firmware's line goes to
+  standard error, standard output holding the JSON alone.
+- The public downloads, the agent package (`occam-agent fetch`), the
+  release log and the decision plane's launch bundle, are sent again at most
+  twice, after 1 s then 3 s, when no answer came or the answer was 502, 503
+  or 504; never on another status, nor on a TLS failure (a certificate not
+  verified, a handshake refused).
+
+### Documentation
+
+- PyPI (`pip install ovhcloud-occam`) is the install route the guide gives;
+  a checkout of the public repository at a release's tag still installs.
+- The API reference is complete for every command and option, `occam-host`
+  included; `AGENTS.md` lists every command, the service's error codes, and
+  the exit codes (130 included).
+
 ## 1.1.1
 
 **Alpha.** Interfaces can still change between releases; the one change

@@ -18,16 +18,23 @@ through this module instead:
 - **Reads bounded.** A body larger than the caller's bound is refused rather
   than read into memory; see the ``MAX_*`` constants for the bound each kind
   of answer gets.
+
+A public idempotent ``GET`` may be sent again (:func:`retrying`,
+:func:`fetch_retrying`): twice more at most, after a short wait, and only
+when no answer came (a connection refused or reset, a timeout) or the answer
+was a 502, 503 or 504. Never on another status, a refused redirect or a body
+too large.
 """
 
 from __future__ import annotations
 
 import ipaddress
 import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping, TypeVar
 
 __all__ = [
     "MAX_API_BYTES",
@@ -37,10 +44,13 @@ __all__ = [
     "TooLarge",
     "check_url",
     "fetch",
+    "fetch_retrying",
     "is_loopback",
+    "is_transient",
     "open_https",
     "open_request",
     "read_bounded",
+    "retrying",
 ]
 
 #: A public document: a key set, signer evidence, a revocation answer, the
@@ -185,3 +195,60 @@ def open_https(url: str, timeout: float) -> Any:
     if not isinstance(url, str) or not url.startswith("https://"):
         raise ValueError(f"{url}: https only")
     return open_request(url, timeout=timeout)
+
+
+#: The answers a public ``GET`` is sent again on: a proxy or the service
+#: momentarily unable to answer.
+RETRY_STATUSES = frozenset({502, 503, 504})
+
+#: The waits, in seconds, before the second and the third attempt.
+RETRY_WAITS = (1.0, 3.0)
+
+# Replaced by the tests only, so that a retry does not wait.
+_sleep = time.sleep
+
+T = TypeVar("T")
+
+
+def is_transient(exc: BaseException) -> bool:
+    """Whether ``exc`` is worth sending the same ``GET`` again: no answer (a
+    connection refused, reset or timed out) or a 502, 503 or 504. A refused
+    redirect, a body too large, a TLS failure (a certificate not verified,
+    a handshake refused: the same server says the same again) and every
+    other status are final."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in RETRY_STATUSES
+    if isinstance(exc, (TooLarge, ssl.SSLError)):
+        return False
+    if isinstance(exc, urllib.error.URLError):
+        return isinstance(exc.reason, OSError) and not isinstance(exc.reason, ssl.SSLError)
+    return isinstance(exc, (ConnectionError, TimeoutError))
+
+
+def retrying(call: Callable[[], T], *, waits: tuple[float, ...] = RETRY_WAITS) -> T:
+    """``call()``, called again after each wait of ``waits`` while it raises
+    a transient ``OSError`` (:func:`is_transient`); the last error is raised."""
+    for wait in (*waits, None):
+        try:
+            return call()
+        except OSError as exc:
+            if wait is None or not is_transient(exc):
+                raise
+        _sleep(wait)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def fetch_retrying(url: str, *, waits: tuple[float, ...] = RETRY_WAITS, **kwargs: Any) -> tuple[int, bytes]:
+    """:func:`fetch`, sent again on no answer or a 502, 503 or 504 (see
+    :func:`retrying`); the last answer is returned."""
+    for wait in (*waits, None):
+        try:
+            status, body = fetch(url, **kwargs)
+        except OSError as exc:
+            if wait is None or not is_transient(exc):
+                raise
+        else:
+            if wait is None or status not in RETRY_STATUSES:
+                return status, body
+        _sleep(wait)
+    raise AssertionError("unreachable")  # pragma: no cover

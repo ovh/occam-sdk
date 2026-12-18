@@ -404,11 +404,12 @@ def _local_key(ts: Any, key_file: str | os.PathLike[str], password: bytes | str 
 
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="occam-doctor")
-    ap.add_argument("--cp", help="the control plane, https://<domain>")
-    ap.add_argument("--client-id", help="the OAuth client your operator gave you (occam-<customer>)")
+    _cli.cp_option(ap)
+    _cli.client_id_option(ap, "the OAuth client your operator gave you (occam-<customer>)")
     ap.add_argument("--client-secret-file",
                     help="a file holding that client's secret, first line (else OCCAM_CLIENT_SECRET)")
-    ap.add_argument("--tenant", help="the tenant to diagnose, for an administrator's client only")
+    ap.add_argument("--tenant", "--tenant-id", dest="tenant",
+                    help="the tenant to diagnose, for an administrator's client only")
     ap.add_argument("--key", help="your tenant signing key file (tenant.pem), to check you hold the registered key")
     ap.add_argument("--key-password-file", help="a file holding the password of an encrypted --key")
     ap.add_argument("--ca-cert", help="the control plane's CA certificate (PEM), when it is not publicly trusted")
@@ -431,8 +432,14 @@ def _print(checks: list[SetupCheck]) -> None:
           f"{sum(c.status == WARN for c in checks)} WARN")
 
 
+@_cli.interruptible
 def main(argv: list[str] | None = None) -> int:
     a = _parser().parse_args(argv)
+    if a.insecure and a.ca_cert:
+        # A usage refusal, before any check runs and before the warning.
+        _parser().error(_cli.INSECURE_AND_CA_CERT)
+    _cli.say_env_defaults(a)
+    _cli.warn_insecure(a)
     from .client import OccamClient
 
     secret: str | None = None

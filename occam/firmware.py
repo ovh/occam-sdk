@@ -439,7 +439,7 @@ def _tls_choice(args: argparse.Namespace) -> tuple[bool, str | None]:
     """
     insecure, ca_cert = bool(getattr(args, "insecure", False)), getattr(args, "ca_cert", None)
     if insecure and ca_cert:
-        raise FirmwareError("--insecure verifies nothing and --ca-cert verifies against one CA: one or the other")
+        raise FirmwareError(_cli.INSECURE_AND_CA_CERT)
     return insecure, ca_cert
 
 
@@ -626,7 +626,10 @@ def _parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="command", required=True)
 
     def reach(p: argparse.ArgumentParser, cp_required: bool = True) -> None:
-        p.add_argument("--cp", required=cp_required, help="the control plane, https://<domain>")
+        if cp_required:
+            _cli.cp_option(p, required=True)
+        else:  # verify: --sha256 or --cp, one or the other; no default from the environment
+            p.add_argument("--cp", help="the control plane, https://<domain>")
         p.add_argument("--ca-cert", help="its CA certificate, when not publicly trusted")
         p.add_argument("--insecure", action="store_true", help="skip TLS verification (labs only)")
         p.add_argument("--allow-http", action="store_true", help="an http:// control plane (a local test only)")
@@ -690,6 +693,7 @@ def _parser() -> argparse.ArgumentParser:
     return _cli.finish(ap, "occam-firmware")
 
 
+@_cli.interruptible
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args, extra = parser.parse_known_args(argv)
@@ -701,6 +705,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.ref, extra = extra[0], []
     if extra:
         parser.error("unrecognized arguments: " + " ".join(extra))
+    _cli.say_env_defaults(args)
+    if not (args.insecure and args.ca_cert):  # refused below, by _tls_choice
+        _cli.warn_insecure(args)
     commands = {"list": _cmd_list, "fetch": _cmd_fetch, "verify": _cmd_verify, "publish": _cmd_publish,
                 "usage": _cmd_usage, "unpublish": _cmd_unpublish}
     try:
